@@ -1,0 +1,157 @@
+package com.parrasoftware.fidelidac.ui.songlist
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.parrasoftware.fidelidac.R
+
+@Composable
+internal fun SongGridPage(
+    tab: ListTab,
+    content: TabContent?,
+    gridState: LazyGridState,
+    playingSongId: Long?,
+    bottomPadding: Dp,
+    onEntryClick: (GridEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxSize()) {
+        if (content == null) return@Box
+
+        if (content.entries.isEmpty()) {
+            BasicText(
+                text = tab.emptyText,
+                style = TextStyle(color = FidelColors.TextSecondary, fontSize = 16.sp),
+                modifier = Modifier.align(Alignment.Center),
+            )
+            return@Box
+        }
+
+        val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(116.dp),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = bottomPadding + navBar + 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items(items = content.entries, key = { it.key }, contentType = { "cover" }) { entry ->
+                CoverCell(
+                    entry = entry,
+                    isPlaying = entry.songId != null && entry.songId == playingSongId,
+                    onClick = { onEntryClick(entry) },
+                )
+            }
+        }
+
+        if (tab.alphabetical) {
+            AlphabetScroller(
+                content = content,
+                gridState = gridState,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(bottom = bottomPadding),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CoverCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(
+        targetValue = if (isPlaying) FidelColors.SurfaceHigh else Color.Transparent,
+        label = "playingBg",
+    )
+    Column(
+        Modifier
+            .pressable(pressedScale = 0.96f, onClick = onClick)
+            .clip(RoundedCornerShape(18.dp))
+            .background(bg)
+            .padding(8.dp)
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(FidelColors.SurfaceHigh)
+        ) {
+            val context = LocalContext.current
+            val request = remember(entry.cover) {
+                ImageRequest.Builder(context)
+                    .data(entry.cover)
+                    .size(400) // suficiente para ~130dp en pantallas densas; ahorra RAM y decodifica rápido
+                    .crossfade(180)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (entry.isHiRes) {
+                Image(
+                    painter = painterResource(R.drawable.hires_audio_badge),
+                    contentDescription = "Hi-Res Audio",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .fillMaxWidth(0.27f)
+                        .aspectRatio(1f),
+                )
+            }
+        }
+        BasicText(
+            text = entry.title,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(color = FidelColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+            modifier = Modifier.padding(top = 10.dp, start = 4.dp),
+        )
+        BasicText(
+            text = entry.subtitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(color = FidelColors.TextSecondary, fontSize = 12.sp),
+            modifier = Modifier.padding(top = 1.dp, start = 4.dp),
+        )
+    }
+}

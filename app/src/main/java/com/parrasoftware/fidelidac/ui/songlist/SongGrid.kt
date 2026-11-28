@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.parrasoftware.fidelidac.R
+import com.parraanimation.parraamp.R
 
 @Composable
 internal fun SongGridPage(

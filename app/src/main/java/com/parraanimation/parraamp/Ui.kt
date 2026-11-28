@@ -173,6 +173,54 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     }
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
 
+    // ---- Arranque: entrar directo al reproductor con la última canción ----
+    val lastSession = remember { LastSession(ctx) }
+    var startupDone by remember { mutableStateOf(false) }
+    var restoreCalled by remember { mutableStateOf(false) }
+    LaunchedEffect(state.ready, granted, tracks, state.item) {
+        if (startupDone || !state.ready) return@LaunchedEffect
+        when {
+            state.item != null -> startupDone = true        // la música siguió sonando: solo se reconecta
+            !granted -> startupDone = true
+            restoreCalled -> Unit                           // esperando a que aparezca la canción
+            else -> {
+                val saved = lastSession.load()
+                if (saved == null) startupDone = true       // primera vez: no hay nada guardado
+                else if (tracks.isNotEmpty()) {
+                    val byId = tracks.associateBy { it.id }
+                    val queue = saved.ids.mapNotNull { byId[it] }
+                    if (queue.isEmpty()) startupDone = true
+                    else {
+                        val currentId = saved.ids.getOrNull(saved.index)
+                        val idx = queue.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+                        restoreCalled = true
+                        state.restore(queue, idx, saved.positionMs)
+                    }
+                }
+            }
+        }
+    }
+    // Plan B por si algo tarda demasiado
+    LaunchedEffect(Unit) { delay(3000); startupDone = true }
+    // Si de verdad no hay nada que reproducir, se abre la lista en vez de una pantalla vacía
+    LaunchedEffect(startupDone, state.item) {
+        if (startupDone && state.item == null && stack.last() == Screen.PLAYER) stack.removeAt(stack.lastIndex)
+    }
+    // Guardar la sesión (nunca se guarda una cola vacía)
+    LaunchedEffect(state.queue) {
+        if (state.queue.isNotEmpty()) lastSession.saveIds(state.queue.mapNotNull { it.mediaId.toLongOrNull() })
+    }
+    LaunchedEffect(state.index, startupDone) {
+        if (startupDone && state.queue.isNotEmpty()) lastSession.saveIndex(state.index)
+    }
+    LaunchedEffect(state.isPlaying) {
+        if (state.isPlaying) {
+            while (true) { delay(5000); lastSession.savePosition(state.positionMs) }
+        } else if (state.queue.isNotEmpty()) {
+            lastSession.savePosition(state.positionMs)
+        }
+    }
+
     // ---- Datos de la lista de canciones (favoritos y "más escuchadas") ----
     val favs = remember { Favorites(ctx) }
     val playCounts = remember { PlayCounts(ctx) }
@@ -359,23 +407,8 @@ private fun NowPlayingScreen(state: PlayerState, onOpenLibrary: () -> Unit) {
     val favs = remember { Favorites(ctx) }
 
     if (state.item == null) {
-        Box(Modifier.fillMaxSize().background(PlayerBg).statusBarsPadding(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    painter = painterResource(R.drawable.home_logo),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(LogoGold),
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier.width(96.dp)
-                )
-                Spacer(Modifier.height(28.dp))
-                Text("No hay nada reproduciéndose", color = Muted, fontSize = 15.sp)
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onOpenLibrary, colors = ButtonDefaults.buttonColors(containerColor = Light)) {
-                    Text("Abrir biblioteca", color = Color.Black)
-                }
-            }
-        }
+        // Sin canción: negro un instante. HiFiApp abre la lista si de verdad no hay nada que reproducir.
+        Box(Modifier.fillMaxSize().background(PlayerBg))
         return
     }
 

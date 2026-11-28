@@ -30,6 +30,8 @@ class PlayerState {
     var format by mutableStateOf<Format?>(null); private set
     var queue by mutableStateOf<List<MediaItem>>(emptyList()); private set
     var index by mutableIntStateOf(0); private set
+    // true cuando ya terminó de conectarse con el servicio de reproducción (con o sin éxito)
+    var ready by mutableStateOf(false); private set
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -50,6 +52,7 @@ class PlayerState {
                 syncQueue(c)
                 sync(c)
             }
+            ready = true
         }, ContextCompat.getMainExecutor(ctx))
     }
 
@@ -87,6 +90,14 @@ class PlayerState {
         val c = controller ?: return
         positionMs = c.currentPosition
         if (c.duration != C.TIME_UNSET) durationMs = c.duration
+    }
+
+    // Recupera la última sesión: deja la canción cargada en su posición, en pausa (no empieza a sonar sola)
+    fun restore(tracks: List<Track>, index: Int, positionMs: Long) {
+        val c = controller ?: return
+        if (tracks.isEmpty()) return
+        c.setMediaItems(tracks.map { it.toMediaItem() }, index.coerceIn(0, tracks.lastIndex), positionMs)
+        c.prepare()
     }
 
     fun play(tracks: List<Track>, index: Int) {

@@ -16,7 +16,9 @@ data class Track(
     val durationMs: Long,
     val mime: String? = null,
     val albumId: Long = 0,
-    val year: Int = 0
+    val year: Int = 0,
+    val dateAdded: Long = 0,
+    val genre: String? = null
 ) {
     val uri: Uri get() = ContentUris.withAppendedId(audioCollection(), id)
 
@@ -39,9 +41,10 @@ fun audioCollection(): Uri =
 
 fun loadTracks(ctx: Context): List<Track> {
     val out = mutableListOf<Track>()
-    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.MIME_TYPE, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.YEAR)
+    val projection = mutableListOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.MIME_TYPE, MediaStore.Audio.Media.ALBUM_ID, MediaStore.Audio.Media.YEAR, MediaStore.Audio.Media.DATE_ADDED)
+    if (Build.VERSION.SDK_INT >= 30) projection += MediaStore.Audio.Media.GENRE
     val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 20000"
-    ctx.contentResolver.query(audioCollection(), projection, selection, null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")
+    ctx.contentResolver.query(audioCollection(), projection.toTypedArray(), selection, null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")
         ?.use { c ->
             val iId = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val iTitle = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
@@ -51,10 +54,13 @@ fun loadTracks(ctx: Context): List<Track> {
             val iMime = c.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             val iAlbumId = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             val iYear = c.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
+            val iDate = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val iGenre = if (Build.VERSION.SDK_INT >= 30) c.getColumnIndex(MediaStore.Audio.Media.GENRE) else -1
             while (c.moveToNext()) {
                 val artist = c.getString(iArtist)?.takeIf { it != "<unknown>" } ?: "Artista desconocido"
                 val album = c.getString(iAlbum)?.takeIf { it != "<unknown>" } ?: "Álbum desconocido"
-                out += Track(c.getLong(iId), c.getString(iTitle) ?: "Sin título", artist, album, c.getLong(iDur), c.getString(iMime), c.getLong(iAlbumId), c.getInt(iYear))
+                out += Track(c.getLong(iId), c.getString(iTitle) ?: "Sin título", artist, album, c.getLong(iDur), c.getString(iMime), c.getLong(iAlbumId), c.getInt(iYear),
+                    c.getLong(iDate), if (iGenre >= 0) c.getString(iGenre)?.takeIf { it.isNotBlank() && it != "<unknown>" } else null)
             }
         }
     return out

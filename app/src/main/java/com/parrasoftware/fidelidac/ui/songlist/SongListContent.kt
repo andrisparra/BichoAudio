@@ -8,16 +8,12 @@ internal fun buildTabContent(tab: ListTab, songs: List<UiSong>): TabContent {
         ListTab.RECENT -> songs.sortedByDescending { it.dateAddedSec }.take(200).map(::songEntry)
         ListTab.MOST_PLAYED -> songs.filter { it.playCount > 0 }
             .sortedByDescending { it.playCount }.take(200).map(::songEntry)
-        ListTab.ARTISTS -> groupEntries(tab, songs, { it.artist }) { _, l -> countText(l.size) }
+        ListTab.ARTISTS -> groupEntries(tab, songs) { _, l -> countText(l.size) }.sortedByKey { it.title }
+        ListTab.ALBUMS -> groupEntries(tab, songs) { _, l -> l.firstOrNull()?.artist ?: "" }
             .sortedByKey { it.title }
-        ListTab.ALBUMS -> groupEntries(tab, songs, { it.album }) { _, l ->
-            l.firstOrNull()?.artist ?: ""
-        }.sortedByKey { it.title }
-        ListTab.GENRES -> groupEntries(tab, songs, { it.genre }) { _, l -> countText(l.size) }
-            .sortedByKey { it.title }
-        ListTab.YEAR -> groupEntries(tab, songs, { it.year?.takeIf { y -> y > 0 }?.toString() }) { _, l ->
-            countText(l.size)
-        }.sortedByDescending { it.title.toIntOrNull() ?: -1 }
+        ListTab.GENRES -> groupEntries(tab, songs) { _, l -> countText(l.size) }.sortedByKey { it.title }
+        ListTab.YEAR -> groupEntries(tab, songs) { _, l -> countText(l.size) }
+            .sortedByDescending { it.title.toIntOrNull() ?: -1 }
     }
 
     if (!tab.alphabetical) return TabContent(entries, CharArray(0), emptyMap())
@@ -28,12 +24,27 @@ internal fun buildTabContent(tab: ListTab, songs: List<UiSong>): TabContent {
     return TabContent(entries, letters, start)
 }
 
+/** Canciones que pertenecen a un artista / álbum / año / género (para reproducirlas al tocar el grupo). */
+fun songsInGroup(tab: ListTab, groupKey: String, songs: List<UiSong>): List<UiSong> =
+    songs.filter { groupName(tab, it) == groupKey }
+
+private fun groupName(tab: ListTab, s: UiSong): String {
+    val raw = when (tab) {
+        ListTab.ARTISTS -> s.artist
+        ListTab.ALBUMS -> s.album
+        ListTab.GENRES -> s.genre
+        ListTab.YEAR -> s.year?.toString()
+        else -> null
+    }
+    return raw?.takeIf { it.isNotBlank() } ?: "Unknown"
+}
+
 private fun songEntry(s: UiSong) = GridEntry(
     key = "s${s.id}",
     title = s.title,
     subtitle = "${s.artist} - ${s.album}",
     cover = s.cover,
-    isHiRes = s.isHiRes,
+    mime = s.mime,
     songId = s.id,
     groupKey = null,
 )
@@ -41,17 +52,16 @@ private fun songEntry(s: UiSong) = GridEntry(
 private fun groupEntries(
     tab: ListTab,
     songs: List<UiSong>,
-    selector: (UiSong) -> String?,
     subtitle: (String, List<UiSong>) -> String,
 ): List<GridEntry> =
-    songs.groupBy { selector(it)?.takeIf(String::isNotBlank) ?: "Unknown" }
+    songs.groupBy { groupName(tab, it) }
         .map { (name, list) ->
             GridEntry(
                 key = "g${tab.name}:$name",
                 title = name,
                 subtitle = subtitle(name, list),
                 cover = list.firstOrNull { it.cover != null }?.cover,
-                isHiRes = false,
+                mime = null,
                 songId = null,
                 groupKey = name,
             )

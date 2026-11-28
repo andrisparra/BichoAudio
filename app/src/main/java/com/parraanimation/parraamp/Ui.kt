@@ -127,6 +127,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.sin
+import com.parrasoftware.fidelidac.ui.songlist.NowPlayingUi
+import com.parrasoftware.fidelidac.ui.songlist.PlayCounts
+import com.parrasoftware.fidelidac.ui.songlist.SongListScreen
+import com.parrasoftware.fidelidac.ui.songlist.UiSong
+import com.parrasoftware.fidelidac.ui.songlist.rememberSongListState
+import com.parrasoftware.fidelidac.ui.songlist.songsInGroup
 
 // ---- Paleta: negro profundo, naranja de acento, dorado Hi-Res ----
 val Bg = Color(0xFF0A0A0B)
@@ -151,6 +157,7 @@ private enum class Screen { SONGS, PLAYER }
 
 @Composable
 fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequestPermission: () -> Unit) {
+    val ctx = LocalContext.current
     // La app abre en el reproductor. Con el gesto/barra "atrás" se pasa a la lista de canciones y otro "atrás" sale.
     val stack = remember { mutableStateListOf(Screen.SONGS, Screen.PLAYER) }
     val screen = stack.last()
@@ -166,17 +173,94 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     }
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
 
+    // ---- Datos de la lista de canciones (favoritos y "más escuchadas") ----
+    val favs = remember { Favorites(ctx) }
+    val playCounts = remember { PlayCounts(ctx) }
+    // El reproductor tiene su propio botón de favorito: al volver a la lista se relee.
+    LaunchedEffect(screen) { if (screen == Screen.SONGS) favs.reload() }
+    // Cuenta una reproducción cuando una canción suena al menos 10 segundos.
+    val currentId = state.item?.mediaId
+    LaunchedEffect(currentId) {
+        val id = currentId?.toLongOrNull() ?: return@LaunchedEffect
+        delay(10_000)
+        if (state.isPlaying) playCounts.increment(id)
+    }
+
+    val favIds = favs.ids
+    val counts = playCounts.counts
+    val songs = remember(tracks, favIds, counts) {
+        tracks.map { t ->
+            UiSong(
+                id = t.id, title = t.title, artist = t.artist, album = t.album,
+                year = t.year.takeIf { it > 0 }, genre = t.genre, cover = t.uri, mime = t.mime,
+                dateAddedSec = t.dateAdded, playCount = counts[t.id] ?: 0,
+                isFavorite = t.id.toString() in favIds
+            )
+        }
+    }
+    val listState = rememberSongListState(songs)
+
+    val playQueue: (List<Long>, Int) -> Unit = { ids, start ->
+        val byId = tracks.associateBy { it.id }
+        val queue = ids.mapNotNull { byId[it] }
+        if (queue.isNotEmpty()) {
+            state.play(queue, start.coerceIn(0, queue.lastIndex))
+            go(Screen.PLAYER)
+        }
+    }
+
+    val nowPlaying = remember(state.item, state.isPlaying) {
+        val item = state.item
+        val id = item?.mediaId?.toLongOrNull()
+        if (item == null || id == null) null else NowPlayingUi(
+            songId = id,
+            title = item.mediaMetadata.title?.toString() ?: "",
+            artist = item.mediaMetadata.artist?.toString() ?: "",
+            cover = ContentUris.withAppendedId(audioCollection(), id),
+            isPlaying = state.isPlaying
+        )
+    }
+    // Se lee al dibujar (no recompone la pantalla en cada avance de la barra)
+    val progress: () -> Float = remember(state) {
+        { (state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) }
+    }
+
     Column(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.weight(1f)) {
             when (screen) {
-                Screen.SONGS -> LibraryScreen(tracks, granted, state, onRequestPermission) { index ->
-                    state.play(tracks, index); go(Screen.PLAYER)
+                Screen.SONGS -> if (granted) {
+                    SongListScreen(
+                        listState = listState,
+                        nowPlaying = nowPlaying,
+                        playbackProgress = progress,
+                        onSongClick = { id, queue -> playQueue(queue, queue.indexOf(id)) },
+                        onGroupClick = { tab, key -> playQueue(songsInGroup(tab, key, songs).map { it.id }, 0) },
+                        onEqualizerClick = {
+                            Toast.makeText(ctx, "Equalizer coming soon", Toast.LENGTH_SHORT).show()
+                        },
+                        onMiniPlayerClick = { go(Screen.PLAYER) },
+                        onPlayPauseClick = { state.togglePlay() },
+                        onNextClick = { state.next() },
+                    )
+                } else {
+                    PermissionScreen(onRequestPermission)
                 }
                 Screen.PLAYER -> NowPlayingScreen(state, openLibrary)
             }
         }
-        // El mini reproductor solo aparece en la lista, y solo si hay algo cargado
-        if (screen == Screen.SONGS && state.item != null) MiniPlayer(state) { go(Screen.PLAYER) }
+    }
+}
+
+@Composable
+private fun PermissionScreen(onRequestPermission: () -> Unit) {
+    Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("I need access to your music", color = Muted)
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onRequestPermission, colors = ButtonDefaults.buttonColors(containerColor = Light)) {
+                Text("Grant permission", color = Color.Black)
+            }
+        }
     }
 }
 
@@ -836,6 +920,10 @@ class Favorites(ctx: Context) {
         ids = n
         prefs.edit().putStringSet("ids", n).apply()
     }
+
+    fun reload() {
+        ids = prefs.getStringSet("ids", emptySet())?.toSet() ?: emptySet()
+    }
 }
 
 // ------------------------------- Utilidades -------------------------------
@@ -907,7 +995,7 @@ private fun hintInfo(mime: String?): AudioInfo? {
 private val infoCache = LruCache<Long, AudioInfo>(3000)
 
 @Composable
-private fun rememberAudioInfo(id: Long?, hintMime: String?): AudioInfo? {
+internal fun rememberAudioInfo(id: Long?, hintMime: String?): AudioInfo? {
     val ctx = LocalContext.current
     return produceState<AudioInfo?>(id?.let { infoCache.get(it) } ?: hintInfo(hintMime), id) {
         if (id != null) {

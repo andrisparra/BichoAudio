@@ -1,9 +1,10 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import java.text.Normalizer
 
-/** Modelo de UI. Mapea desde tu modelo actual de canción (MediaStore / Media3). */
+/** Modelo de UI de una canción (se arma desde tu Track en HiFiApp). */
 @Immutable
 data class UiSong(
     val id: Long,
@@ -12,9 +13,8 @@ data class UiSong(
     val album: String,
     val year: Int?,
     val genre: String?,
-    /** Lo que use tu cargador de portadas (Uri, ByteArray, File...). Se pasa tal cual a Coil. */
-    val cover: Any?,
-    val isHiRes: Boolean,
+    val cover: Uri?,
+    val mime: String?,
     val dateAddedSec: Long,
     val playCount: Int,
     val isFavorite: Boolean,
@@ -25,7 +25,7 @@ data class NowPlayingUi(
     val songId: Long,
     val title: String,
     val artist: String,
-    val cover: Any?,
+    val cover: Uri?,
     val isPlaying: Boolean,
 )
 
@@ -47,8 +47,8 @@ data class GridEntry(
     val key: String,
     val title: String,
     val subtitle: String,
-    val cover: Any?,
-    val isHiRes: Boolean,
+    val cover: Uri?,
+    val mime: String?,
     val songId: Long?,
     val groupKey: String?,
 )

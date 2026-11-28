@@ -25,11 +25,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,12 +60,39 @@ import kotlin.math.roundToInt
 
 private const val SelectedScale = 1.55f
 
+/**
+ * Estado de la pantalla, pensado para vivir arriba (en HiFiApp): así al abrir el reproductor y volver,
+ * la lista queda en la misma sección y en el mismo punto de scroll, sin recalcular nada.
+ */
+@Stable
+class SongListState internal constructor(
+    val pagerState: PagerState,
+    val gridStates: List<LazyGridState>,
+) {
+    var content by mutableStateOf<Map<ListTab, TabContent>>(emptyMap())
+        internal set
+}
+
+@Composable
+fun rememberSongListState(songs: List<UiSong>): SongListState {
+    val pager = rememberPagerState(pageCount = { ListTab.entries.size })
+    val grids = ListTab.entries.map { rememberLazyGridState() }
+    val state = remember(pager, grids) { SongListState(pager, grids) }
+    // Ordenar y agrupar fuera del hilo principal, una sola vez por cambio de biblioteca.
+    LaunchedEffect(songs) {
+        state.content = withContext(Dispatchers.Default) {
+            ListTab.entries.associateWith { buildTabContent(it, songs) }
+        }
+    }
+    return state
+}
+
 @Composable
 fun SongListScreen(
-    songs: List<UiSong>,
+    listState: SongListState,
     nowPlaying: NowPlayingUi?,
     playbackProgress: () -> Float,
-    onSongClick: (songId: Long) -> Unit,
+    onSongClick: (songId: Long, queue: List<Long>) -> Unit,
     onGroupClick: (tab: ListTab, groupKey: String) -> Unit,
     onEqualizerClick: () -> Unit,
     onMiniPlayerClick: () -> Unit,
@@ -71,16 +102,8 @@ fun SongListScreen(
 ) {
     val tabs = ListTab.entries
     val scope = rememberCoroutineScope()
-
-    // Ordenar/agrupar una sola vez y fuera del hilo principal.
-    val contentByTab by produceState<Map<ListTab, TabContent>>(emptyMap(), songs) {
-        value = withContext(Dispatchers.Default) {
-            tabs.associateWith { buildTabContent(it, songs) }
-        }
-    }
-
-    val pagerState = rememberPagerState(pageCount = { tabs.size })
-    val gridStates = tabs.map { rememberLazyGridState() } // cada sección conserva su scroll
+    val pagerState = listState.pagerState
+    val gridStates = listState.gridStates
 
     BackHandler(enabled = pagerState.currentPage != 0) {
         scope.launch { pagerState.animateScrollToPage(0) }
@@ -111,15 +134,21 @@ fun SongListScreen(
                 ),
             ) { page ->
                 val tab = tabs[page]
+                val tabContent = listState.content[tab]
                 SongGridPage(
                     tab = tab,
-                    content = contentByTab[tab],
+                    content = tabContent,
                     gridState = gridStates[page],
                     playingSongId = nowPlaying?.songId,
                     bottomPadding = miniPlayerSpace,
                     onEntryClick = { entry ->
-                        if (entry.songId != null) onSongClick(entry.songId)
-                        else if (entry.groupKey != null) onGroupClick(tab, entry.groupKey)
+                        if (entry.songId != null) {
+                            // La cola es la lista de la sección donde tocaste (favoritos, recientes, etc.)
+                            val queue = tabContent?.entries?.mapNotNull { it.songId } ?: listOf(entry.songId)
+                            onSongClick(entry.songId, queue)
+                        } else if (entry.groupKey != null) {
+                            onGroupClick(tab, entry.groupKey)
+                        }
                     },
                     modifier = Modifier.graphicsLayer {
                         // Las páginas vecinas se atenúan y encogen un poco al deslizar.

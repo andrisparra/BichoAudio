@@ -1,6 +1,12 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,13 +28,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -36,9 +40,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import com.parraanimation.parraamp.Quality
 import com.parraanimation.parraamp.R
+import com.parraanimation.parraamp.quality
+import com.parraanimation.parraamp.rememberAudioInfo
 
 @Composable
 internal fun SongGridPage(
@@ -112,30 +117,25 @@ private fun CoverCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit)
                 .clip(RoundedCornerShape(12.dp))
                 .background(FidelColors.SurfaceHigh)
         ) {
-            val context = LocalContext.current
-            val request = remember(entry.cover) {
-                ImageRequest.Builder(context)
-                    .data(entry.cover)
-                    .size(400) // suficiente para ~130dp en pantallas densas; ahorra RAM y decodifica rápido
-                    .crossfade(180)
-                    .build()
-            }
-            AsyncImage(
-                model = request,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (entry.isHiRes) {
+            CoverImage(uri = entry.cover, px = 360, modifier = Modifier.fillMaxSize())
+
+            // HiRes se detecta con el mismo análisis que ya usa tu app; el logo aparece con un pequeño "pop".
+            val info = if (entry.songId != null) rememberAudioInfo(entry.songId, entry.mime) else null
+            AnimatedVisibility(
+                visible = info?.quality == Quality.HIRES,
+                enter = fadeIn(tween(250)) + scaleIn(spring(dampingRatio = 0.6f), initialScale = 0.6f),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .fillMaxWidth(0.27f)
+                    .aspectRatio(1f),
+            ) {
                 Image(
                     painter = painterResource(R.drawable.hires_audio_badge),
                     contentDescription = "Hi-Res Audio",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .fillMaxWidth(0.27f)
-                        .aspectRatio(1f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }

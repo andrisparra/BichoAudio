@@ -40,15 +40,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 
 /** Minireproductor: solo existe (con animación) cuando hay una canción en reproducción. */
 @Composable
@@ -120,14 +116,9 @@ fun MiniPlayer(
 @Composable
 private fun SongInfo(song: NowPlayingUi) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val context = LocalContext.current
-        val request = remember(song.cover) {
-            ImageRequest.Builder(context).data(song.cover).size(160).crossfade(150).build()
-        }
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        CoverImage(
+            uri = song.cover,
+            px = 160,
             modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(FidelColors.SurfaceHigh),
         )
         Column(Modifier.padding(start = 12.dp)) {

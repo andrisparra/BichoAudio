@@ -267,68 +267,6 @@ private fun PermissionScreen(onRequestPermission: () -> Unit) {
 // ------------------------------- Biblioteca -------------------------------
 
 @Composable
-private fun LibraryScreen(
-    tracks: List<Track>, granted: Boolean, state: PlayerState,
-    onRequestPermission: () -> Unit, onPlay: (Int) -> Unit
-) {
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)) {
-            Text("FIDELIDAC", color = Light, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-            Text("Todas las canciones", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
-            if (granted) Text("${tracks.size} canciones", color = Muted, fontSize = 13.sp)
-        }
-        when {
-            !granted -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Necesito acceso a tu música", color = Muted)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = onRequestPermission, colors = ButtonDefaults.buttonColors(containerColor = Light)) {
-                        Text("Dar permiso", color = Color.Black)
-                    }
-                }
-            }
-            tracks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No se encontró música en el dispositivo", color = Muted)
-            }
-            else -> LazyColumn(contentPadding = PaddingValues(bottom = 12.dp + (if (state.item == null) navBottom else 0.dp))) {
-                itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
-                    TrackRow(t, selected = state.item?.mediaId == t.id.toString()) { onPlay(i) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TrackRow(t: Track, selected: Boolean, onClick: () -> Unit) {
-    val info = rememberAudioInfo(t.id, t.mime)
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(Panel), contentAlignment = Alignment.Center) {
-            Icon(
-                if (selected) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote, null,
-                tint = if (selected) Accent else Muted
-            )
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                t.title, color = if (selected) Accent else Color.White, fontSize = 15.sp,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Text("${t.artist} · ${t.album}", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(8.dp))
-        QualityBadge(info, 11.sp)
-        Spacer(Modifier.width(10.dp))
-        Text(fmt(t.durationMs), color = Muted, fontSize = 12.sp)
-    }
-}
-
-@Composable
 internal fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
     val md = state.item?.mediaMetadata
     val uri = state.item?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }

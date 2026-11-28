@@ -1,12 +1,9 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -121,21 +119,32 @@ private fun CoverCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit)
 
             // HiRes se detecta con el mismo análisis que ya usa tu app; el logo aparece con un pequeño "pop".
             val info = if (entry.songId != null) rememberAudioInfo(entry.songId, entry.mime) else null
-            AnimatedVisibility(
-                visible = info?.quality == Quality.HIRES,
-                enter = fadeIn(tween(250)) + scaleIn(spring(dampingRatio = 0.6f), initialScale = 0.6f),
-                exit = fadeOut(tween(150)),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .fillMaxWidth(0.27f)
-                    .aspectRatio(1f),
-            ) {
+            val showBadge = info?.quality == Quality.HIRES
+            val badgeScale by animateFloatAsState(
+                targetValue = if (showBadge) 1f else 0.6f,
+                animationSpec = spring(dampingRatio = 0.6f),
+                label = "badgeScale",
+            )
+            val badgeAlpha by animateFloatAsState(
+                targetValue = if (showBadge) 1f else 0f,
+                animationSpec = tween(250),
+                label = "badgeAlpha",
+            )
+            if (badgeAlpha > 0f) {
                 Image(
                     painter = painterResource(R.drawable.hires_audio_badge),
                     contentDescription = "Hi-Res Audio",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .fillMaxWidth(0.27f)
+                        .aspectRatio(1f)
+                        .graphicsLayer {
+                            scaleX = badgeScale
+                            scaleY = badgeScale
+                            alpha = badgeAlpha
+                        },
                 )
             }
         }

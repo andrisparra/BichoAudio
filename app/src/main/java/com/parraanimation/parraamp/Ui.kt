@@ -74,6 +74,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -490,6 +492,7 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
     }
 
     // Pausa: la portada de adelante se encoge un poco
+    val bassPulse = rememberBassPulse(state.isPlaying)
     val pauseScale = animateFloatAsState(
         if (state.isPlaying) 1f else 0.93f,
         spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
@@ -520,7 +523,7 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
     Box(Modifier.fillMaxSize()) {
         // Carrusel de portadas: la de adelante es la que suena
         Box(Modifier.fillMaxWidth().height(carouselH)) {
-            CoverStack(state.queue, carousel, pauseScale, onSettle, onTapFront, scope, Modifier.fillMaxSize())
+            CoverStack(state.queue, carousel, pauseScale, bassPulse, onSettle, onTapFront, scope, Modifier.fillMaxSize())
             // Fundido inferior hacia el negro
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
@@ -637,11 +640,18 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
 
 // Pila vertical de portadas, estilo coverflow: la de adelante es grande y las vecinas se achican, se oscurecen
 // y quedan detrás. Se coloca con una Layout propia para leer la posición solo al colocar y dibujar.
+// Cuánto se desenfocan las portadas de fondo (en dp) y cuánto late la de adelante con los graves (0.05 = 5 %)
+private const val COVER_BLUR_DP = 5f
+private const val BASS_PULSE_SCALE = 0.05f
+
+private fun smooth(t: Float) = t * t * (3f - 2f * t)
+
 @Composable
 private fun CoverStack(
     queue: List<MediaItem>,
     carousel: CarouselState,
     pauseScale: State<Float>,
+    bass: State<Float>,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
     scope: CoroutineScope,
@@ -713,10 +723,17 @@ private fun CoverStack(
                     val dy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
                     val front = max(0f, 1f - ap)
                     val k = sc * (1f - (1f - ps) * front)
+                    // Desenfoque suave (Android 12+): las portadas de fondo no compiten con la que suena
+                    val blurPx = COVER_BLUR_DP.dp.toPx() * smooth((ap / 1.2f).coerceIn(0f, 1f))
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
-                        scaleX = k
-                        scaleY = k
+                        // La de adelante late con los graves (solo se lee aquí, al dibujar: no recompone)
+                        val pulse = 1f + BASS_PULSE_SCALE * bass.value * front
+                        scaleX = k * pulse
+                        scaleY = k * pulse
                         alpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
+                        if (Build.VERSION.SDK_INT >= 31 && blurPx > 0.5f) {
+                            renderEffect = BlurEffect(blurPx, blurPx, TileMode.Decal)
+                        }
                     }
                 }
             }

@@ -126,6 +126,8 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.sin
@@ -646,6 +648,14 @@ private const val BASS_PULSE_SCALE = 0.05f
 
 private fun smooth(t: Float) = t * t * (3f - 2f * t)
 
+// Los efectos de desenfoque se reutilizan (en pasos de medio píxel) en vez de crear uno nuevo en cada cuadro
+private val blurCache = arrayOfNulls<BlurEffect>(64)
+
+private fun blurEffectFor(radiusPx: Float): BlurEffect {
+    val idx = (radiusPx * 2f).roundToInt().coerceIn(1, 63)
+    return blurCache[idx] ?: BlurEffect(idx / 2f, idx / 2f, TileMode.Decal).also { blurCache[idx] = it }
+}
+
 @Composable
 private fun CoverStack(
     queue: List<MediaItem>,
@@ -727,12 +737,12 @@ private fun CoverStack(
                     val blurPx = COVER_BLUR_DP.dp.toPx() * smooth((ap / 1.2f).coerceIn(0f, 1f))
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         // La de adelante late con los graves (solo se lee aquí, al dibujar: no recompone)
-                        val pulse = 1f + BASS_PULSE_SCALE * bass.value * front
+                        val pulse = if (front > 0.001f) 1f + BASS_PULSE_SCALE * bass.value * front else 1f
                         scaleX = k * pulse
                         scaleY = k * pulse
                         alpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
                         if (Build.VERSION.SDK_INT >= 31 && blurPx > 0.5f) {
-                            renderEffect = BlurEffect(blurPx, blurPx, TileMode.Decal)
+                            renderEffect = blurEffectFor(blurPx)
                         }
                     }
                 }
@@ -744,7 +754,7 @@ private fun CoverStack(
 @Composable
 private fun StackCover(item: MediaItem, index: Int, carousel: CarouselState, pauseScale: State<Float>) {
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
-    val bmp = rememberArt(uri, 800)
+    val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
     Box(
         Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Panel)
             .drawWithContent {
@@ -1029,6 +1039,11 @@ private fun hintInfo(mime: String?): AudioInfo? {
 
 private val infoCache = LruCache<Long, AudioInfo>(3000)
 
+// Al arrancar se piden muchas portadas y análisis de archivos a la vez y el teléfono se satura (se siente trabado).
+// Estas compuertas dejan pasar pocas tareas a la vez; el resto espera su turno.
+internal val coverGate = Semaphore(3)
+private val probeGate = Semaphore(2)
+
 @Composable
 internal fun rememberAudioInfo(id: Long?, hintMime: String?): AudioInfo? {
     val ctx = LocalContext.current
@@ -1038,8 +1053,10 @@ internal fun rememberAudioInfo(id: Long?, hintMime: String?): AudioInfo? {
             if (cached != null) {
                 value = cached
             } else {
-                val loaded = withContext(Dispatchers.IO) {
-                    probeAudio(ctx, ContentUris.withAppendedId(audioCollection(), id))
+                val loaded = probeGate.withPermit {
+                    withContext(Dispatchers.IO) {
+                        probeAudio(ctx, ContentUris.withAppendedId(audioCollection(), id))
+                    }
                 }
                 if (loaded != null) {
                     infoCache.put(id, loaded)
@@ -1130,14 +1147,16 @@ private val artCache = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) 
 }
 
 @Composable
-private fun rememberArt(uri: Uri?, px: Int): ImageBitmap? {
+private fun rememberArt(uri: Uri?, px: Int, distance: () -> Int = { 0 }): ImageBitmap? {
     val ctx = LocalContext.current
     return produceState<ImageBitmap?>(uri?.let { artCache.get("$it@$px") }, uri, px) {
         value = if (uri == null) null else {
             val key = "$uri@$px"
             val cached = artCache.get(key)
             if (cached != null) cached else {
-                val loaded = withContext(Dispatchers.IO) { loadArt(ctx, uri, px) }
+                val d = distance()
+                if (d > 0) delay(90L * d) // las portadas de atrás esperan un poco: la de adelante carga primero
+                val loaded = coverGate.withPermit { withContext(Dispatchers.IO) { loadArt(ctx, uri, px) } }
                 if (loaded != null) artCache.put(key, loaded)
                 loaded
             }

@@ -23,8 +23,10 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.parraanimation.parraamp.coverGate
 import com.parraanimation.parraamp.loadArt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 private val coverCache = object : LruCache<String, ImageBitmap>(64 * 1024 * 1024) {
@@ -38,7 +40,7 @@ internal fun CoverImage(uri: Uri?, px: Int, modifier: Modifier = Modifier) {
     val bitmap = produceState<ImageBitmap?>(uri?.let { coverCache.get("$it@$px") }, uri, px) {
         value = if (uri == null) null else {
             val key = "$uri@$px"
-            coverCache.get(key) ?: withContext(Dispatchers.IO) { loadArt(ctx, uri, px) }
+            coverCache.get(key) ?: coverGate.withPermit { withContext(Dispatchers.IO) { loadArt(ctx, uri, px) } }
                 ?.also { coverCache.put(key, it) }
         }
     }.value

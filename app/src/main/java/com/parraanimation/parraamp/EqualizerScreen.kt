@@ -139,11 +139,12 @@ private fun bandOf(freq: Float): Int =
 
 private fun glow(x: Float) = (x * 1.3f).coerceIn(0f, 1f)
 
-// ------------------------------- Panel que entra desde la izquierda -------------------------------
+// ------------------------------- Página del ecualizador (a la derecha de "reproduciendo") -------------------------------
 
 /**
- * El ecualizador es un panel a pantalla completa que vive a la izquierda de "reproduciendo".
- * [progress]: 0 = cerrado, 1 = abierto. Sigue al dedo mientras arrastras y al soltar termina solo con un resorte.
+ * El ecualizador es una página a pantalla completa colocada a la DERECHA de la pantalla actual.
+ * [progress]: 0 = cerrado, 1 = abierto. Al deslizar, la pantalla de atrás se va a la izquierda y el
+ * ecualizador entra por la derecha, pegados como páginas de un libro. Al soltar, termina solo con un resorte.
  */
 @Stable
 class EqualizerDrawer(private val scope: CoroutineScope) {
@@ -173,7 +174,9 @@ class EqualizerDrawer(private val scope: CoroutineScope) {
 }
 
 /**
- * Gesto horizontal que abre (hacia la derecha) o cierra (hacia la izquierda) el panel.
+ * Gesto horizontal de la página del ecualizador.
+ * [opening] = true: se arrastra hacia la IZQUIERDA y entra el ecualizador (se usa abajo en "reproduciendo").
+ * [opening] = false: se arrastra hacia la DERECHA y el ecualizador se va (se usa dentro del ecualizador).
  * Solo reacciona a deslizamientos horizontales que nadie más haya tomado: la barra de progreso y el
  * carrusel de portadas siguen funcionando igual que siempre.
  */
@@ -184,37 +187,37 @@ fun Modifier.drawerSwipe(drawer: EqualizerDrawer, opening: Boolean): Modifier = 
         tracker.addPosition(down.uptimeMillis, down.position)
         var overshoot = 0f
         val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-            if ((opening && over > 0f) || (!opening && over < 0f)) {
+            if ((opening && over < 0f) || (!opening && over > 0f)) {
                 overshoot = over
                 change.consume()
             }
         } ?: return@awaitEachGesture
         val w = size.width.toFloat()
-        drawer.dragBy(overshoot / w)
+        drawer.dragBy(-overshoot / w) // dedo a la izquierda = el progreso sube
         tracker.addPosition(first.uptimeMillis, first.position)
         horizontalDrag(first.id) { change ->
             tracker.addPosition(change.uptimeMillis, change.position)
-            drawer.dragBy(change.positionChange().x / w)
+            drawer.dragBy(-change.positionChange().x / w)
             change.consume()
         }
         val vx = tracker.calculateVelocity().x
         val open = when {
-            vx > 900f -> true
-            vx < -900f -> false
+            vx < -900f -> true  // un empujón rápido hacia la izquierda lo abre
+            vx > 900f -> false  // y hacia la derecha lo cierra
             else -> drawer.progress > 0.5f
         }
-        drawer.settle(open, vx / w)
+        drawer.settle(open, -vx / w)
     }
 }
 
-/** El panel en sí: se dibuja desplazado a la izquierda según el progreso y tapa lo que hay detrás. */
+/** La página en sí: entra desde la derecha según el progreso y tapa lo que hay detrás. */
 @Composable
 fun EqualizerOverlay(state: PlayerState, drawer: EqualizerDrawer) {
-    BackHandler { drawer.close() } // el botón atrás cierra el panel antes que cualquier otra cosa
+    BackHandler { drawer.close() } // el botón atrás cierra la página antes que cualquier otra cosa
     Box(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { translationX = (drawer.progress - 1f) * size.width }
+            .graphicsLayer { translationX = (1f - drawer.progress) * size.width }
             .background(Color.Black)
             .pointerInput(Unit) { detectTapGestures { } } // absorbe los toques para que no lleguen a la pantalla de atrás
     ) {
@@ -336,7 +339,7 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
 
         Spacer(Modifier.height(16.dp))
         BasicText(
-            "Drag a wheel up or right to raise it. Double-tap to reset. Swipe left to close.",
+            "Drag a wheel up or right to raise it. Double-tap to reset. Swipe right to go back.",
             style = TextStyle(color = Color(0xFF6E6E73), fontSize = 12.sp, textAlign = TextAlign.Center),
             modifier = Modifier.fillMaxWidth()
         )

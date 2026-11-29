@@ -173,7 +173,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     }
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
 
-    // ---- Panel del ecualizador (se abre deslizando a la derecha en "reproduciendo" o con la perilla de la lista) ----
+    // ---- Página del ecualizador (a la derecha: se abre deslizando a la izquierda abajo en "reproduciendo" o con la perilla de la lista) ----
     val eqScope = rememberCoroutineScope()
     val eqDrawer = remember { EqualizerDrawer(eqScope) }
     val eqVisible by remember { derivedStateOf { eqDrawer.progress > 0f } }
@@ -280,6 +280,8 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
 
     Column(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.weight(1f)) {
+            // La pantalla actual se desliza a la izquierda mientras entra el ecualizador por la derecha
+            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -eqDrawer.progress * size.width }) {
             when (screen) {
                 Screen.SONGS -> if (granted) {
                     SongListScreen(
@@ -298,7 +300,8 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
                 }
                 Screen.PLAYER -> NowPlayingScreen(state, openLibrary, eqDrawer)
             }
-            // Ecualizador: panel que entra desde la izquierda por encima de cualquier pantalla
+            }
+            // Ecualizador: página que entra desde la derecha, pegada a la pantalla actual
             if (eqVisible) EqualizerOverlay(state, eqDrawer)
         }
     }
@@ -573,7 +576,7 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
         // Datos, título y barra
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .drawerSwipe(drawer, opening = true) // deslizar a la derecha aquí abajo abre el ecualizador
+                .drawerSwipe(drawer, opening = true) // deslizar a la izquierda aquí abajo trae el ecualizador
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

@@ -153,7 +153,7 @@ fun ParraTheme(content: @Composable () -> Unit) {
     )
 }
 
-private enum class Screen { SONGS, PLAYER, EQUALIZER }
+private enum class Screen { SONGS, PLAYER }
 
 @Composable
 fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequestPermission: () -> Unit) {
@@ -172,6 +172,11 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
         state.refreshPosition()
     }
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
+
+    // ---- Panel del ecualizador (se abre deslizando a la derecha en "reproduciendo" o con la perilla de la lista) ----
+    val eqScope = rememberCoroutineScope()
+    val eqDrawer = remember { EqualizerDrawer(eqScope) }
+    val eqVisible by remember { derivedStateOf { eqDrawer.progress > 0f } }
 
     // ---- Arranque: entrar directo al reproductor con la última canción ----
     val lastSession = remember { LastSession(ctx) }
@@ -283,7 +288,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
                         playbackProgress = progress,
                         onSongClick = { id, queue -> playQueue(queue, queue.indexOf(id)) },
                         onGroupClick = { tab, key -> playQueue(songsInGroup(tab, key, songs).map { it.id }, 0) },
-                        onEqualizerClick = { go(Screen.EQUALIZER) },
+                        onEqualizerClick = { eqDrawer.open() },
                         onMiniPlayerClick = { go(Screen.PLAYER) },
                         onPlayPauseClick = { state.togglePlay() },
                         onNextClick = { state.next() },
@@ -291,9 +296,10 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
                 } else {
                     PermissionScreen(onRequestPermission)
                 }
-                Screen.PLAYER -> NowPlayingScreen(state, openLibrary)
-                Screen.EQUALIZER -> EqualizerScreen(state) { stack.removeAt(stack.lastIndex) }
+                Screen.PLAYER -> NowPlayingScreen(state, openLibrary, eqDrawer)
             }
+            // Ecualizador: panel que entra desde la izquierda por encima de cualquier pantalla
+            if (eqVisible) EqualizerOverlay(state, eqDrawer)
         }
     }
 }
@@ -401,7 +407,7 @@ private class CarouselState(initial: Float) {
 }
 
 @Composable
-private fun NowPlayingScreen(state: PlayerState, onOpenLibrary: () -> Unit) {
+private fun NowPlayingScreen(state: PlayerState, onOpenLibrary: () -> Unit, drawer: EqualizerDrawer) {
     val ctx = LocalContext.current
     val favs = remember { Favorites(ctx) }
 
@@ -412,12 +418,12 @@ private fun NowPlayingScreen(state: PlayerState, onOpenLibrary: () -> Unit) {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(PlayerBg)) {
-        PlayerScreen(state, favs, maxWidth, maxHeight)
+        PlayerScreen(state, favs, maxWidth, maxHeight, drawer)
     }
 }
 
 @Composable
-private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, screenH: Dp) {
+private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, screenH: Dp, drawer: EqualizerDrawer) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val n = state.queue.size
@@ -566,7 +572,9 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
 
         // Datos, título y barra
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .drawerSwipe(drawer, opening = true) // deslizar a la derecha aquí abajo abre el ecualizador
+                .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             QualityInfo(infoState) {

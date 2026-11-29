@@ -1,10 +1,16 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +32,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -42,9 +49,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +62,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
@@ -126,10 +139,93 @@ private fun bandOf(freq: Float): Int =
 
 private fun glow(x: Float) = (x * 1.3f).coerceIn(0f, 1f)
 
+// ------------------------------- Panel que entra desde la izquierda -------------------------------
+
+/**
+ * El ecualizador es un panel a pantalla completa que vive a la izquierda de "reproduciendo".
+ * [progress]: 0 = cerrado, 1 = abierto. Sigue al dedo mientras arrastras y al soltar termina solo con un resorte.
+ */
+@Stable
+class EqualizerDrawer(private val scope: CoroutineScope) {
+    var progress by mutableFloatStateOf(0f)
+        private set
+    private var job: Job? = null
+
+    fun dragBy(fraction: Float) {
+        job?.cancel()
+        progress = (progress + fraction).coerceIn(0f, 1f)
+    }
+
+    fun settle(open: Boolean, velocity: Float = 0f) {
+        job?.cancel()
+        job = scope.launch {
+            animate(
+                initialValue = progress,
+                targetValue = if (open) 1f else 0f,
+                initialVelocity = velocity,
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessMediumLow)
+            ) { v, _ -> progress = v.coerceIn(0f, 1f) }
+        }
+    }
+
+    fun open() = settle(true)
+    fun close() = settle(false)
+}
+
+/**
+ * Gesto horizontal que abre (hacia la derecha) o cierra (hacia la izquierda) el panel.
+ * Solo reacciona a deslizamientos horizontales que nadie más haya tomado: la barra de progreso y el
+ * carrusel de portadas siguen funcionando igual que siempre.
+ */
+fun Modifier.drawerSwipe(drawer: EqualizerDrawer, opening: Boolean): Modifier = pointerInput(drawer, opening) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val tracker = VelocityTracker()
+        tracker.addPosition(down.uptimeMillis, down.position)
+        var overshoot = 0f
+        val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+            if ((opening && over > 0f) || (!opening && over < 0f)) {
+                overshoot = over
+                change.consume()
+            }
+        } ?: return@awaitEachGesture
+        val w = size.width.toFloat()
+        drawer.dragBy(overshoot / w)
+        tracker.addPosition(first.uptimeMillis, first.position)
+        horizontalDrag(first.id) { change ->
+            tracker.addPosition(change.uptimeMillis, change.position)
+            drawer.dragBy(change.positionChange().x / w)
+            change.consume()
+        }
+        val vx = tracker.calculateVelocity().x
+        val open = when {
+            vx > 900f -> true
+            vx < -900f -> false
+            else -> drawer.progress > 0.5f
+        }
+        drawer.settle(open, vx / w)
+    }
+}
+
+/** El panel en sí: se dibuja desplazado a la izquierda según el progreso y tapa lo que hay detrás. */
+@Composable
+fun EqualizerOverlay(state: PlayerState, drawer: EqualizerDrawer) {
+    BackHandler { drawer.close() } // el botón atrás cierra el panel antes que cualquier otra cosa
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { translationX = (drawer.progress - 1f) * size.width }
+            .background(Color.Black)
+            .pointerInput(Unit) { detectTapGestures { } } // absorbe los toques para que no lleguen a la pantalla de atrás
+    ) {
+        EqualizerScreen(state, drawer)
+    }
+}
+
 // ------------------------------- Pantalla -------------------------------
 
 @Composable
-fun EqualizerScreen(state: PlayerState, onBack: () -> Unit) {
+fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     val levels = rememberLiveLevels(state.isPlaying)
     val eq = remember { mutableStateListOf(*FidelidacFx.eqDb.toTypedArray()) }
     var bass by remember { mutableFloatStateOf(FidelidacFx.bassDb) }
@@ -143,6 +239,7 @@ fun EqualizerScreen(state: PlayerState, onBack: () -> Unit) {
             .fillMaxSize()
             .background(Color.Black)
             .statusBarsPadding()
+            .drawerSwipe(drawer, opening = false)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
     ) {
@@ -150,7 +247,7 @@ fun EqualizerScreen(state: PlayerState, onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(48.dp).clickable(
-                    interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onBack
+                    interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = { drawer.close() }
                 ),
                 contentAlignment = Alignment.Center
             ) {
@@ -239,7 +336,7 @@ fun EqualizerScreen(state: PlayerState, onBack: () -> Unit) {
 
         Spacer(Modifier.height(16.dp))
         BasicText(
-            "Drag a wheel up or right to raise it. Double-tap to reset.",
+            "Drag a wheel up or right to raise it. Double-tap to reset. Swipe left to close.",
             style = TextStyle(color = Color(0xFF6E6E73), fontSize = 12.sp, textAlign = TextAlign.Center),
             modifier = Modifier.fillMaxWidth()
         )

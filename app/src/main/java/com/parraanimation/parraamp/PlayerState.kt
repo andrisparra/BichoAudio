@@ -135,7 +135,7 @@ class PlayerState {
         if (c.duration != C.TIME_UNSET) seekTo((c.duration * f).toLong())
     }
     // Velocidad de la canción (0.5x a 2.0x) conservando el tono
-    fun setSpeed(s: Float) { controller?.setPlaybackSpeed(s); speed = s }
+    fun changeSpeed(s: Float) { controller?.setPlaybackSpeed(s); speed = s }
     fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
     fun cycleRepeat() {
         controller?.let {

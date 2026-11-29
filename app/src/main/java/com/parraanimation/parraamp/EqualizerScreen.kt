@@ -173,7 +173,7 @@ fun EqualizerScreen(state: PlayerState, onBack: () -> Unit) {
                         FidelidacFx.resetAll()
                         for (i in eq.indices) eq[i] = 0f
                         bass = 0f; treble = 0f; stereo = 0f; reverb = 0f
-                        state.setSpeed(1f)
+                        state.changeSpeed(1f)
                     }
                     .padding(12.dp)
             )
@@ -226,8 +226,8 @@ fun EqualizerScreen(state: PlayerState, onBack: () -> Unit) {
                 label = "speed", valueText = String.format(Locale.US, "%.2fx", speed),
                 norm = ((ln(speed) / ln(2f)) + 1f) / 2f, bipolar = true, steps = 30,
                 color = SpeedColor, levels = levels, glowOf = { glow(it.overall()) },
-                onNorm = { q -> state.setSpeed((2f.pow(2f * q - 1f) * 1000f).roundToInt() / 1000f) },
-                onReset = { state.setSpeed(1f) }
+                onNorm = { q -> state.changeSpeed((2f.pow(2f * q - 1f) * 1000f).roundToInt() / 1000f) },
+                onReset = { state.changeSpeed(1f) }
             )
             FlatWheel(
                 label = "reverb", valueText = "${(reverb * 100).roundToInt()}%", norm = reverb, bipolar = false, steps = 50,

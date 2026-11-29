@@ -1,0 +1,445 @@
+package com.parraanimation.parraamp
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private val EqGold = Color(0xFFFCE373)
+private val EqGray = Color(0xFFB0B0B6)
+private val BassColor = Color(0xFFFF6B4A)
+private val TrebleColor = Color(0xFF4AD6FF)
+private val StereoColor = Color(0xFFB36BFF)
+private val SpeedColor = Color(0xFF5CE08A)
+private val ReverbColor = Color(0xFF4A7CFF)
+
+// ------------------------------- Luces que laten con la música -------------------------------
+
+/** Niveles suavizados de las 40 bandas del analizador. Se actualizan en cada cuadro de pantalla (60-120 Hz). */
+private class LiveLevels {
+    val bars = FloatArray(SpectrumTap.BANDS)
+    var tick by mutableLongStateOf(0L)
+    var slow = 0f
+
+    fun avg(from: Int, to: Int): Float {
+        val n = bars.size
+        val a = from.coerceIn(0, n - 1)
+        val z = to.coerceIn(a, n - 1)
+        var s = 0f
+        for (i in a..z) s += bars[i]
+        return s / (z - a + 1)
+    }
+
+    fun overall() = avg(0, bars.size - 1)
+}
+
+@Composable
+private fun rememberLiveLevels(isPlaying: Boolean): LiveLevels {
+    val lv = remember { LiveLevels() }
+    LaunchedEffect(isPlaying) {
+        val raw = FloatArray(SpectrumTap.BANDS)
+        var last = 0L
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = if (last == 0L) 1f / 60f else ((now - last) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+            last = now
+            SpectrumTap.heartbeat()
+            val has = isPlaying && SpectrumTap.sample(raw, true)
+            if (!has) java.util.Arrays.fill(raw, 0f)
+            val attack = 1f - exp(-dt * 30f)
+            val release = 1f - exp(-dt * 7f)
+            var energy = 0f
+            for (i in raw.indices) {
+                val b = lv.bars[i]
+                lv.bars[i] = b + (raw[i] - b) * (if (raw[i] > b) attack else release)
+                energy += lv.bars[i]
+            }
+            lv.slow += (lv.overall() - lv.slow) * (1f - exp(-dt * 2.5f)) // la reverb "respira" más lento
+            lv.tick = now
+            if (!isPlaying && energy < 0.01f && lv.slow < 0.01f) break
+        }
+    }
+    return lv
+}
+
+/** Banda del analizador (0-39) que corresponde a una frecuencia en Hz. */
+private fun bandOf(freq: Float): Int =
+    ((ln(freq / 32f) / ln(500f)) * SpectrumTap.BANDS - 0.5f).roundToInt().coerceIn(0, SpectrumTap.BANDS - 1)
+
+private fun glow(x: Float) = (x * 1.3f).coerceIn(0f, 1f)
+
+// ------------------------------- Pantalla -------------------------------
+
+@Composable
+fun EqualizerScreen(state: PlayerState, onBack: () -> Unit) {
+    val levels = rememberLiveLevels(state.isPlaying)
+    val eq = remember { mutableStateListOf(*FidelidacFx.eqDb.toTypedArray()) }
+    var bass by remember { mutableFloatStateOf(FidelidacFx.bassDb) }
+    var treble by remember { mutableFloatStateOf(FidelidacFx.trebleDb) }
+    var stereo by remember { mutableFloatStateOf(FidelidacFx.stereo) }
+    var reverb by remember { mutableFloatStateOf(FidelidacFx.reverb) }
+    val speed = state.speed
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+    ) {
+        // Cabecera
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(48.dp).clickable(
+                    interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onBack
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.size(22.dp)) {
+                    val s = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round)
+                    drawLine(Color.White, Offset(size.width * .65f, size.height * .1f), Offset(size.width * .25f, size.height * .5f), s.width, StrokeCap.Round)
+                    drawLine(Color.White, Offset(size.width * .25f, size.height * .5f), Offset(size.width * .65f, size.height * .9f), s.width, StrokeCap.Round)
+                }
+            }
+            BasicText(
+                "Equalizer",
+                style = TextStyle(color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold),
+                modifier = Modifier.weight(1f).padding(start = 4.dp)
+            )
+            BasicText(
+                "reset",
+                style = TextStyle(color = EqGold, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                modifier = Modifier
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        FidelidacFx.resetAll()
+                        for (i in eq.indices) eq[i] = 0f
+                        bass = 0f; treble = 0f; stereo = 0f; reverb = 0f
+                        state.setSpeed(1f)
+                    }
+                    .padding(12.dp)
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        // Ecualizador de 8 bandas
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val labels = listOf("63", "160", "400", "1k", "2.5k", "6.3k", "10k", "16k")
+            for (i in 0 until FidelidacFx.EQ_BANDS) {
+                EqSlider(
+                    label = labels[i],
+                    db = eq[i],
+                    color = Color.hsv(20f + 270f * i / (FidelidacFx.EQ_BANDS - 1), 0.65f, 1f),
+                    levels = levels,
+                    band = bandOf(FidelidacFx.EQ_FREQS[i]),
+                    onDb = { v -> eq[i] = v; FidelidacFx.setEq(i, v) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(32.dp))
+
+        // Ruedas
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            FlatWheel(
+                label = "bass", valueText = fmtDb(bass), norm = (bass + 10f) / 20f, bipolar = true, steps = 40,
+                color = BassColor, levels = levels, glowOf = { glow(it.avg(0, 10)) },
+                onNorm = { q -> bass = q * 20f - 10f; FidelidacFx.setBass(bass) },
+                onReset = { bass = 0f; FidelidacFx.setBass(0f) }
+            )
+            FlatWheel(
+                label = "treble", valueText = fmtDb(treble), norm = (treble + 10f) / 20f, bipolar = true, steps = 40,
+                color = TrebleColor, levels = levels, glowOf = { glow(it.avg(31, 39)) },
+                onNorm = { q -> treble = q * 20f - 10f; FidelidacFx.setTreble(treble) },
+                onReset = { treble = 0f; FidelidacFx.setTreble(0f) }
+            )
+            FlatWheel(
+                label = "stereo", valueText = "${(stereo * 100).roundToInt()}%", norm = stereo, bipolar = false, steps = 50,
+                color = StereoColor, levels = levels, glowOf = { glow(it.avg(18, 30)) },
+                onNorm = { q -> stereo = q; FidelidacFx.setStereo(q) },
+                onReset = { stereo = 0f; FidelidacFx.setStereo(0f) }
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            FlatWheel(
+                label = "speed", valueText = String.format(Locale.US, "%.2fx", speed),
+                norm = ((ln(speed) / ln(2f)) + 1f) / 2f, bipolar = true, steps = 30,
+                color = SpeedColor, levels = levels, glowOf = { glow(it.overall()) },
+                onNorm = { q -> state.setSpeed((2f.pow(2f * q - 1f) * 1000f).roundToInt() / 1000f) },
+                onReset = { state.setSpeed(1f) }
+            )
+            FlatWheel(
+                label = "reverb", valueText = "${(reverb * 100).roundToInt()}%", norm = reverb, bipolar = false, steps = 50,
+                color = ReverbColor, levels = levels, glowOf = { glow(it.slow) },
+                onNorm = { q -> reverb = q; FidelidacFx.setReverb(q) },
+                onReset = { reverb = 0f; FidelidacFx.setReverb(0f) }
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+        BasicText(
+            "Drag a wheel up or right to raise it. Double-tap to reset.",
+            style = TextStyle(color = Color(0xFF6E6E73), fontSize = 12.sp, textAlign = TextAlign.Center),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.navigationBarsPadding().height(24.dp))
+    }
+}
+
+private fun fmtDb(v: Float) = String.format(Locale.US, "%+.1f dB", v)
+
+// ------------------------------- Deslizador de una banda -------------------------------
+
+@Composable
+private fun EqSlider(
+    label: String,
+    db: Float,
+    color: Color,
+    levels: LiveLevels,
+    band: Int,
+    onDb: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val onDbState = rememberUpdatedState(onDb)
+    val lastStep = remember { intArrayOf(Int.MIN_VALUE) }
+
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        BasicText(
+            if (abs(db) < 0.05f) "0" else String.format(Locale.US, "%+.0f", db),
+            style = TextStyle(color = if (abs(db) < 0.05f) EqGray else color, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        )
+        Spacer(Modifier.height(6.dp))
+        Canvas(
+            Modifier
+                .width(34.dp)
+                .height(190.dp)
+                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onDbState.value(0f) }) }
+                .pointerInput(Unit) {
+                    val r = 12.dp.toPx()
+                    fun dbAt(y: Float): Float {
+                        val f = ((y - r) / (size.height - 2 * r)).coerceIn(0f, 1f)
+                        val raw = 12f - f * 24f
+                        return (raw * 2f).roundToInt() / 2f // pasos de 0.5 dB
+                    }
+                    fun apply(y: Float) {
+                        val v = dbAt(y)
+                        val step = (v * 2).roundToInt()
+                        if (step != lastStep[0]) {
+                            lastStep[0] = step
+                            haptics.performHapticFeedback(if (step == 0) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
+                            onDbState.value(v)
+                        }
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        lastStep[0] = Int.MIN_VALUE
+                        apply(down.position.y)
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            if (change.positionChanged()) {
+                                apply(change.position.y)
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+        ) {
+            @Suppress("UNUSED_VARIABLE") val redraw = levels.tick
+            val g = glow(levels.avg(band - 2, band + 2))
+            val w = size.width
+            val h = size.height
+            val x = w / 2f
+            val trackW = 6.dp.toPx()
+            val thumbR = 12.dp.toPx()
+            val y = thumbR + (1f - (db + 12f) / 24f) * (h - 2 * thumbR)
+            // carril
+            drawRoundRect(Color(0xFF1C1C1F), Offset(x - trackW / 2, 0f), Size(trackW, h), CornerRadius(trackW / 2))
+            // luz en vivo: sube desde abajo con la música
+            val meterH = g * h
+            drawRoundRect(color.copy(alpha = 0.16f), Offset(x - 11.dp.toPx(), h - meterH), Size(22.dp.toPx(), meterH), CornerRadius(11.dp.toPx()))
+            // línea de 0 dB
+            drawLine(Color(0x55FFFFFF), Offset(x - 12.dp.toPx(), h / 2), Offset(x + 12.dp.toPx(), h / 2), 1.5.dp.toPx())
+            // barra de ganancia (del centro al pulgar)
+            drawRoundRect(color, Offset(x - trackW / 2, min(y, h / 2)), Size(trackW, abs(y - h / 2)), CornerRadius(trackW / 2))
+            // pulgar
+            drawCircle(color.copy(alpha = 0.12f + 0.40f * g), thumbR + 3.dp.toPx(), Offset(x, y))
+            drawCircle(Color.White, 8.dp.toPx(), Offset(x, y))
+        }
+        Spacer(Modifier.height(6.dp))
+        BasicText(label, style = TextStyle(color = EqGray, fontSize = 11.sp))
+    }
+}
+
+// ------------------------------- Rueda plana -------------------------------
+
+/**
+ * Rueda minimalista y plana. Se arrastra hacia arriba o a la derecha para subir; doble toque para volver a cero.
+ * El anillo de puntitos de afuera se enciende con la música (cada rueda escucha una zona distinta del sonido).
+ */
+@Composable
+private fun FlatWheel(
+    label: String,
+    valueText: String,
+    norm: Float,
+    bipolar: Boolean,
+    steps: Int,
+    color: Color,
+    levels: LiveLevels,
+    glowOf: (LiveLevels) -> Float,
+    onNorm: (Float) -> Unit,
+    onReset: () -> Unit,
+    size: Dp = 96.dp,
+) {
+    val haptics = LocalHapticFeedback.current
+    val normState = rememberUpdatedState(norm)
+    val onNormState = rememberUpdatedState(onNorm)
+    val onResetState = rememberUpdatedState(onReset)
+    val acc = remember { floatArrayOf(0f, Float.NaN) } // [valor acumulado, último paso]
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(size)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onResetState.value()
+                    })
+                }
+                .pointerInput(Unit) {
+                    val range = 240.dp.toPx() // lo que hay que arrastrar para recorrer toda la rueda
+                    detectDragGestures(
+                        onDragStart = { acc[0] = normState.value; acc[1] = Float.NaN },
+                        onDrag = { change, drag ->
+                            change.consume()
+                            acc[0] = (acc[0] + (drag.x - drag.y) / range).coerceIn(0f, 1f)
+                            val q = (acc[0] * steps).roundToInt() / steps.toFloat()
+                            if (q != acc[1]) {
+                                acc[1] = q
+                                haptics.performHapticFeedback(
+                                    if (bipolar && abs(q - 0.5f) < 0.001f) HapticFeedbackType.LongPress
+                                    else HapticFeedbackType.TextHandleMove
+                                )
+                                onNormState.value(q)
+                            }
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.size(size)) {
+                @Suppress("UNUSED_VARIABLE") val redraw = levels.tick
+                val g = glowOf(levels)
+                val c = center
+                val outer = this.size.minDimension / 2f
+                // halo plano
+                drawCircle(color.copy(alpha = 0.05f + 0.13f * g), outer, c)
+                // anillo de luces
+                val dots = 36
+                val ringR = outer - 5.dp.toPx()
+                for (i in 0 until dots) {
+                    val a = Math.toRadians(135.0 + 270.0 * i / (dots - 1))
+                    val lit = (g * dots - i).coerceIn(0f, 1f)
+                    drawCircle(
+                        color.copy(alpha = 0.12f + 0.88f * lit),
+                        2.2.dp.toPx(),
+                        Offset(c.x + cos(a).toFloat() * ringR, c.y + sin(a).toFloat() * ringR)
+                    )
+                }
+                // cuerpo
+                val bodyR = outer - 17.dp.toPx()
+                drawCircle(Color(0xFF111113), bodyR, c)
+                drawCircle(color.copy(alpha = 0.20f + 0.50f * g), bodyR, c, style = Stroke(1.5.dp.toPx()))
+                // arco del valor
+                val arcR = bodyR - 8.dp.toPx()
+                val tl = Offset(c.x - arcR, c.y - arcR)
+                val sz = Size(arcR * 2, arcR * 2)
+                val sw = 4.dp.toPx()
+                drawArc(Color(0xFF2A2A2E), 135f, 270f, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
+                if (bipolar) {
+                    val sweep = (norm - 0.5f) * 270f
+                    if (abs(sweep) > 0.5f) drawArc(color, 270f, sweep, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
+                } else if (norm > 0.002f) {
+                    drawArc(color, 135f, norm * 270f, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
+                }
+                // marca del valor actual
+                val ang = Math.toRadians((135f + 270f * norm).toDouble())
+                drawLine(
+                    Color.White,
+                    Offset(c.x + cos(ang).toFloat() * (arcR - 13.dp.toPx()), c.y + sin(ang).toFloat() * (arcR - 13.dp.toPx())),
+                    Offset(c.x + cos(ang).toFloat() * (arcR - 3.dp.toPx()), c.y + sin(ang).toFloat() * (arcR - 3.dp.toPx())),
+                    3.dp.toPx(), StrokeCap.Round
+                )
+            }
+            BasicText(
+                valueText,
+                style = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        BasicText(label, style = TextStyle(color = EqGray, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+    }
+}

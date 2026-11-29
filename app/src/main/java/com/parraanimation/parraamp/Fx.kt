@@ -10,6 +10,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -18,6 +19,9 @@ import kotlin.math.tanh
 // Ajustes de sonido globales: valen para todas las canciones y se guardan en el teléfono.
 // La app y el servicio de reproducción viven en el mismo proceso, por eso comparten este objeto.
 object FidelidacFx {
+    const val EQ_BANDS = 8
+    val EQ_FREQS = floatArrayOf(63f, 160f, 400f, 1000f, 2500f, 6300f, 10000f, 16000f)
+
     @Volatile var bassDb: Float = 0f
         private set
     @Volatile var trebleDb: Float = 0f
@@ -25,6 +29,9 @@ object FidelidacFx {
     @Volatile var reverb: Float = 0f
         private set
     @Volatile var stereo: Float = 0f
+        private set
+    // Ecualizador de 8 bandas, en dB (-12 a +12). Se reemplaza el arreglo entero en cada cambio.
+    @Volatile var eqDb: FloatArray = FloatArray(EQ_BANDS)
         private set
     @Volatile var version: Int = 0
         private set
@@ -40,6 +47,7 @@ object FidelidacFx {
         trebleDb = p.getFloat("treble", 0f)
         reverb = p.getFloat("reverb", 0f)
         stereo = p.getFloat("stereo", 0f)
+        eqDb = FloatArray(EQ_BANDS) { p.getFloat("eq$it", 0f) }
         version += 1
     }
 
@@ -47,6 +55,24 @@ object FidelidacFx {
     fun setTreble(v: Float) { trebleDb = v.coerceIn(-10f, 10f); changed("treble", trebleDb) }
     fun setReverb(v: Float) { reverb = v.coerceIn(0f, 1f); changed("reverb", reverb) }
     fun setStereo(v: Float) { stereo = v.coerceIn(0f, 1f); changed("stereo", stereo) }
+    fun setEq(band: Int, v: Float) {
+        if (band !in 0 until EQ_BANDS) return
+        val a = eqDb.copyOf()
+        a[band] = v.coerceIn(-12f, 12f)
+        eqDb = a
+        changed("eq$band", a[band])
+    }
+
+    /** Deja todo en cero: el audio vuelve a pasar sin tocarse. */
+    fun resetAll() {
+        bassDb = 0f; trebleDb = 0f; reverb = 0f; stereo = 0f
+        eqDb = FloatArray(EQ_BANDS)
+        version += 1
+        prefs?.edit()?.apply {
+            putFloat("bass", 0f); putFloat("treble", 0f); putFloat("reverb", 0f); putFloat("stereo", 0f)
+            for (i in 0 until EQ_BANDS) putFloat("eq$i", 0f)
+        }?.apply()
+    }
 
     private fun changed(key: String, v: Float) {
         version += 1
@@ -100,6 +126,18 @@ private fun setShelf(b: Biquad, rate: Int, f0: Double, gainDb: Double, high: Boo
     b.set(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
 }
 
+// Filtro "campana" (una banda del ecualizador) con la fórmula estándar RBJ
+private fun setPeak(b: Biquad, rate: Int, f0: Double, gainDb: Double, q: Double) {
+    if (abs(gainDb) < 0.05) { b.set(1.0, 0.0, 0.0, 0.0, 0.0); return }
+    val f = minOf(f0, rate * 0.45)
+    val a = 10.0.pow(gainDb / 40.0)
+    val w0 = 2.0 * PI * f / rate
+    val cosw = cos(w0)
+    val alpha = sin(w0) / (2.0 * q)
+    val a0 = 1 + alpha / a
+    b.set((1 + alpha * a) / a0, (-2 * cosw) / a0, (1 - alpha * a) / a0, (-2 * cosw) / a0, (1 - alpha / a) / a0)
+}
+
 // Reverb tipo Freeverb: 8 filtros peine + 4 pasa-todo por canal
 private class Comb(size: Int) {
     private val buf = FloatArray(size)
@@ -135,23 +173,32 @@ private fun softClip(x: Float): Float {
     return if (x < 0f) -y else y
 }
 
-// Procesador de audio: graves, agudos, ensanchado estéreo y reverb.
-// Trabaja con PCM de 16 bits y de coma flotante; otros formatos pasan sin tocarse.
-// Si todos los ajustes están en cero, copia el audio tal cual (sin alterarlo).
-class FxAudioProcessor : BaseAudioProcessor() {
+/**
+ * El motor de efectos en sí: graves, agudos, ecualizador de 8 bandas, ensanchado estéreo y reverb.
+ * Lo usan dos caminos: el procesador de audio de ExoPlayer (archivos de 16 bits) y la etapa propia de
+ * FidelidacAudioSink (alta resolución), porque ExoPlayer no aplica procesadores con salida en float.
+ */
+internal class FxEngine {
     private var channels = 2
     private var rate = 44100
-    private var isFloat = false
     private var seenVersion = -1
-    private var bypass = true
+    var bypass = true
+        private set
     private var outGain = 1f
     private var width = 1f
     private var wetGain = 0f
+
+    var outL = 0f
+        private set
+    var outR = 0f
+        private set
 
     private val bassL = Biquad()
     private val bassR = Biquad()
     private val trebL = Biquad()
     private val trebR = Biquad()
+    private val eqL = Array(FidelidacFx.EQ_BANDS) { Biquad() }
+    private val eqR = Array(FidelidacFx.EQ_BANDS) { Biquad() }
     private var combsL = emptyArray<Comb>()
     private var combsR = emptyArray<Comb>()
     private var apL = emptyArray<Allpass>()
@@ -162,7 +209,99 @@ class FxAudioProcessor : BaseAudioProcessor() {
         val AP = intArrayOf(556, 441, 341, 225)
         const val FEEDBACK = 0.84f
         const val DAMP = 0.2f
+        const val EQ_Q = 1.1
     }
+
+    fun configure(channelCount: Int, sampleRate: Int) {
+        channels = channelCount.coerceAtLeast(1)
+        rate = sampleRate.coerceAtLeast(8000)
+        val scale = rate / 44100.0
+        fun size(n: Int, spread: Int) = max(1, ((n + spread) * scale).toInt())
+        combsL = Array(8) { Comb(size(COMB[it], 0)) }
+        combsR = Array(8) { Comb(size(COMB[it], 23)) }
+        apL = Array(4) { Allpass(size(AP[it], 0)) }
+        apR = Array(4) { Allpass(size(AP[it], 23)) }
+        bassL.clear(); bassR.clear(); trebL.clear(); trebR.clear()
+        for (b in eqL) b.clear()
+        for (b in eqR) b.clear()
+        seenVersion = -1
+    }
+
+    /** Se llama una vez por bloque de audio: si cambió algún ajuste, recalcula los filtros. */
+    fun refresh() {
+        val v = FidelidacFx.version
+        if (v == seenVersion) return
+        seenVersion = v
+        val bass = FidelidacFx.bassDb
+        val treble = FidelidacFx.trebleDb
+        val rev = FidelidacFx.reverb
+        val st = FidelidacFx.stereo
+        val eq = FidelidacFx.eqDb
+        var eqMax = 0f
+        var eqFlat = true
+        for (g in eq) { if (abs(g) >= 0.05f) eqFlat = false; eqMax = max(eqMax, g) }
+        bypass = abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat
+        setShelf(bassL, rate, 120.0, bass.toDouble(), false)
+        setShelf(bassR, rate, 120.0, bass.toDouble(), false)
+        setShelf(trebL, rate, 6000.0, treble.toDouble(), true)
+        setShelf(trebR, rate, 6000.0, treble.toDouble(), true)
+        for (i in 0 until FidelidacFx.EQ_BANDS) {
+            val f = FidelidacFx.EQ_FREQS[i].toDouble()
+            setPeak(eqL[i], rate, f, eq[i].toDouble(), EQ_Q)
+            setPeak(eqR[i], rate, f, eq[i].toDouble(), EQ_Q)
+        }
+        width = 1f + 1.4f * st
+        wetGain = 0.5f * rev
+        // Margen para que subir graves, agudos o bandas no sature
+        val boost = max(0f, max(max(bass, treble), eqMax))
+        outGain = 10.0.pow(-0.45 * boost / 20.0).toFloat() / (1f + 0.2f * st)
+    }
+
+    /** Procesa un cuadro (izquierda y derecha); el resultado queda en [outL] y [outR]. */
+    fun process(l0: Float, r0: Float) {
+        val stereoIn = channels == 2
+        var ld = trebL.process(bassL.process(l0.toDouble()))
+        for (b in eqL) ld = b.process(ld)
+        var l = ld.toFloat()
+        var r = r0
+        if (stereoIn) {
+            var rd = trebR.process(bassR.process(r0.toDouble()))
+            for (b in eqR) rd = b.process(rd)
+            r = rd.toFloat()
+        } else {
+            r = l
+        }
+        // Ensanchado estéreo (más lados, centro igual)
+        if (stereoIn && width != 1f) {
+            val m = (l + r) * 0.5f
+            val s = (l - r) * 0.5f * width
+            l = m + s
+            r = m - s
+        }
+        // Reverb
+        if (wetGain > 0f) {
+            val x = (l + r) * 0.015f
+            var wl = 0f
+            var wr = 0f
+            for (c in combsL) wl += c.process(x, FEEDBACK, DAMP)
+            for (c in combsR) wr += c.process(x, FEEDBACK, DAMP)
+            for (a in apL) wl = a.process(wl)
+            for (a in apR) wr = a.process(wr)
+            l += wl * wetGain
+            r = if (stereoIn) r + wr * wetGain else l
+        }
+        outL = softClip(l * outGain)
+        outR = softClip(r * outGain)
+    }
+}
+
+// Procesador de audio de ExoPlayer: se usa con archivos de 16 bits (con salida en float, ExoPlayer no aplica
+// procesadores; esos archivos de alta resolución los trata FidelidacAudioSink).
+// Si todos los ajustes están en cero, copia el audio tal cual (sin alterarlo).
+class FxAudioProcessor : BaseAudioProcessor() {
+    private val engine = FxEngine()
+    private var channels = 2
+    private var isFloat = false
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
@@ -175,55 +314,26 @@ class FxAudioProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         val f = inputAudioFormat
         channels = f.channelCount.coerceAtLeast(1)
-        rate = f.sampleRate.coerceAtLeast(8000)
         isFloat = f.encoding == C.ENCODING_PCM_FLOAT
-        val scale = rate / 44100.0
-        fun size(n: Int, spread: Int) = max(1, ((n + spread) * scale).toInt())
-        combsL = Array(8) { Comb(size(COMB[it], 0)) }
-        combsR = Array(8) { Comb(size(COMB[it], 23)) }
-        apL = Array(4) { Allpass(size(AP[it], 0)) }
-        apR = Array(4) { Allpass(size(AP[it], 23)) }
-        bassL.clear(); bassR.clear(); trebL.clear(); trebR.clear()
-        seenVersion = -1
+        engine.configure(channels, f.sampleRate)
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()
         if (size == 0) return
         val out = replaceOutputBuffer(size)
-        refreshParams()
-        if (bypass) out.put(inputBuffer) else process(inputBuffer, out)
+        engine.refresh()
+        if (engine.bypass) out.put(inputBuffer) else process(inputBuffer, out)
         out.flip()
-    }
-
-    private fun refreshParams() {
-        val v = FidelidacFx.version
-        if (v == seenVersion) return
-        seenVersion = v
-        val bass = FidelidacFx.bassDb
-        val treble = FidelidacFx.trebleDb
-        val rev = FidelidacFx.reverb
-        val st = FidelidacFx.stereo
-        bypass = abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f
-        setShelf(bassL, rate, 120.0, bass.toDouble(), false)
-        setShelf(bassR, rate, 120.0, bass.toDouble(), false)
-        setShelf(trebL, rate, 6000.0, treble.toDouble(), true)
-        setShelf(trebR, rate, 6000.0, treble.toDouble(), true)
-        width = 1f + 1.4f * st
-        wetGain = 0.5f * rev
-        // Margen para que subir graves o agudos no sature
-        val boost = max(0f, max(bass, treble))
-        outGain = 10.0.pow(-0.45 * boost / 20.0).toFloat() / (1f + 0.2f * st)
     }
 
     private fun process(inp: ByteBuffer, out: ByteBuffer) {
         val stereoIn = channels == 2
         val frameBytes = channels * (if (isFloat) 4 else 2)
         val frames = inp.remaining() / frameBytes
-        val doReverb = wetGain > 0f
         for (n in 0 until frames) {
-            var l: Float
-            var r: Float
+            val l: Float
+            val r: Float
             if (isFloat) {
                 l = inp.getFloat()
                 r = if (stereoIn) inp.getFloat() else l
@@ -231,36 +341,13 @@ class FxAudioProcessor : BaseAudioProcessor() {
                 l = inp.getShort() / 32768f
                 r = if (stereoIn) inp.getShort() / 32768f else l
             }
-            // Graves y agudos
-            l = trebL.process(bassL.process(l.toDouble())).toFloat()
-            r = if (stereoIn) trebR.process(bassR.process(r.toDouble())).toFloat() else l
-            // Ensanchado estéreo (más lados, centro igual)
-            if (stereoIn && width != 1f) {
-                val m = (l + r) * 0.5f
-                val s = (l - r) * 0.5f * width
-                l = m + s
-                r = m - s
-            }
-            // Reverb
-            if (doReverb) {
-                val x = (l + r) * 0.015f
-                var wl = 0f
-                var wr = 0f
-                for (c in combsL) wl += c.process(x, FEEDBACK, DAMP)
-                for (c in combsR) wr += c.process(x, FEEDBACK, DAMP)
-                for (a in apL) wl = a.process(wl)
-                for (a in apR) wr = a.process(wr)
-                l += wl * wetGain
-                r = if (stereoIn) r + wr * wetGain else l
-            }
-            l = softClip(l * outGain)
-            r = softClip(r * outGain)
+            engine.process(l, r)
             if (isFloat) {
-                out.putFloat(l)
-                if (stereoIn) out.putFloat(r)
+                out.putFloat(engine.outL)
+                if (stereoIn) out.putFloat(engine.outR)
             } else {
-                out.putShort((l * 32767f).toInt().coerceIn(-32768, 32767).toShort())
-                if (stereoIn) out.putShort((r * 32767f).toInt().coerceIn(-32768, 32767).toShort())
+                out.putShort((engine.outL * 32767f).toInt().coerceIn(-32768, 32767).toShort())
+                if (stereoIn) out.putShort((engine.outR * 32767f).toInt().coerceIn(-32768, 32767).toShort())
             }
         }
         // Por seguridad: si quedara algún byte suelto, se copia sin tocar

@@ -61,6 +61,7 @@ object SpectrumTap {
     private var fCount = 0
 
     @Volatile private var posUs = Long.MIN_VALUE
+    @Volatile var speed = 1f   // velocidad de reproducción actual (la fija FidelidacAudioSink)
     @Volatile private var posNs = 0L
 
     internal fun configure(f: Format) {
@@ -203,7 +204,7 @@ object SpectrumTap {
     fun sample(dst: FloatArray, playing: Boolean): Boolean {
         val base = posUs
         if (base == Long.MIN_VALUE) return false
-        val now = base + if (playing) (System.nanoTime() - posNs) / 1000L else 0L
+        val now = base + if (playing) ((System.nanoTime() - posNs) / 1000L * speed).toLong() else 0L
         synchronized(lock) {
             var i = (fHead - 1 + CAP) % CAP
             var seen = 0
@@ -217,39 +218,5 @@ object SpectrumTap {
             }
         }
         return false
-    }
-}
-
-/** Salida de audio que "escucha" lo que pasa sin cambiarlo. Envuelve la salida normal de ExoPlayer. */
-class TapAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
-    private var lastBuffer: ByteBuffer? = null
-    private var lastPts = Long.MIN_VALUE
-
-    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
-        SpectrumTap.configure(inputFormat)
-        super.configure(inputFormat, specifiedBufferSize, outputChannels)
-    }
-
-    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
-        // ExoPlayer repite la llamada con el mismo bloque hasta que cabe entero: solo se analiza la primera vez.
-        if (SpectrumTap.isActive() && (buffer !== lastBuffer || presentationTimeUs != lastPts)) {
-            SpectrumTap.feed(buffer, presentationTimeUs)
-            lastBuffer = buffer
-            lastPts = presentationTimeUs
-        }
-        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
-    }
-
-    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
-        val p = super.getCurrentPositionUs(sourceEnded)
-        SpectrumTap.updatePosition(p)
-        return p
-    }
-
-    override fun flush() {
-        lastBuffer = null
-        lastPts = Long.MIN_VALUE
-        SpectrumTap.reset()
-        super.flush()
     }
 }

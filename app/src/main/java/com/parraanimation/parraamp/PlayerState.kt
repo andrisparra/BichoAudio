@@ -3,6 +3,7 @@ package com.parraanimation.parraamp
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ class PlayerState {
     var format by mutableStateOf<Format?>(null); private set
     var queue by mutableStateOf<List<MediaItem>>(emptyList()); private set
     var index by mutableIntStateOf(0); private set
+    var speed by mutableFloatStateOf(1f); private set
     // true cuando ya terminó de conectarse con el servicio de reproducción (con o sin éxito)
     var ready by mutableStateOf(false); private set
 
@@ -74,6 +76,7 @@ class PlayerState {
         positionMs = p.currentPosition
         shuffle = p.shuffleModeEnabled
         repeatMode = p.repeatMode
+        speed = p.playbackParameters.speed
         format = audioFormat(p.currentTracks)
     }
 
@@ -131,6 +134,8 @@ class PlayerState {
         val c = controller ?: return
         if (c.duration != C.TIME_UNSET) seekTo((c.duration * f).toLong())
     }
+    // Velocidad de la canción (0.5x a 2.0x) conservando el tono
+    fun setSpeed(s: Float) { controller?.setPlaybackSpeed(s); speed = s }
     fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
     fun cycleRepeat() {
         controller?.let {

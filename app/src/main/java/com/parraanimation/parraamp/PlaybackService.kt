@@ -26,15 +26,18 @@ class PlaybackService : MediaSessionService() {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink? =
-                TapAudioSink( // "escucha" el audio sin cambiarlo, para el visualizador de espectro
+                FidelidacAudioSink( // efectos en alta resolución + visualizador de espectro
                     DefaultAudioSink.Builder(context)
                         .setEnableFloatOutput(enableFloatOutput)
                         .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                         .setAudioProcessors(arrayOf<AudioProcessor>(FidelidacFx.processor))
-                        .build()
+                        .build(),
+                    enableFloatOutput
                 )
         }
         renderers.setEnableAudioFloatOutput(true)
+        // La velocidad la hace la plataforma (funciona también con salida en float y con alta resolución)
+        renderers.setEnableAudioTrackPlaybackParams(true)
         val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()

@@ -153,7 +153,7 @@ fun ParraTheme(content: @Composable () -> Unit) {
     )
 }
 
-private enum class Screen { SONGS, PLAYER }
+private enum class Screen { SONGS, PLAYER, EQUALIZER }
 
 @Composable
 fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequestPermission: () -> Unit) {
@@ -283,9 +283,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
                         playbackProgress = progress,
                         onSongClick = { id, queue -> playQueue(queue, queue.indexOf(id)) },
                         onGroupClick = { tab, key -> playQueue(songsInGroup(tab, key, songs).map { it.id }, 0) },
-                        onEqualizerClick = {
-                            Toast.makeText(ctx, "Equalizer coming soon", Toast.LENGTH_SHORT).show()
-                        },
+                        onEqualizerClick = { go(Screen.EQUALIZER) },
                         onMiniPlayerClick = { go(Screen.PLAYER) },
                         onPlayPauseClick = { state.togglePlay() },
                         onNextClick = { state.next() },
@@ -294,6 +292,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
                     PermissionScreen(onRequestPermission)
                 }
                 Screen.PLAYER -> NowPlayingScreen(state, openLibrary)
+                Screen.EQUALIZER -> EqualizerScreen(state) { stack.removeAt(stack.lastIndex) }
             }
         }
     }

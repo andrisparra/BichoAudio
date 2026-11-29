@@ -56,6 +56,8 @@ object SpectrumTap {
     // ---- Fotogramas compartidos con la pantalla ----
     private val lock = Any()
     private val fTimes = LongArray(CAP)
+    private val fArrive = LongArray(CAP)
+    @Volatile private var fed = 0L
     private val fData = Array(CAP) { FloatArray(BANDS) }
     private var fHead = 0
     private var fCount = 0
@@ -97,6 +99,7 @@ object SpectrumTap {
 
     /** Recibe un bloque de audio sin modificarlo (solo lectura). */
     internal fun feed(src: ByteBuffer, presentationTimeUs: Long) {
+        fed++
         if (bytesPerSample == 0) return
         val b = src.duplicate().order(src.order())
         val frameBytes = bytesPerSample * channels
@@ -159,6 +162,7 @@ object SpectrumTap {
         }
         synchronized(lock) {
             fTimes[fHead] = timeUs
+            fArrive[fHead] = System.nanoTime()
             System.arraycopy(out, 0, fData[fHead], 0, BANDS)
             fHead = (fHead + 1) % CAP
             if (fCount < CAP) fCount++
@@ -200,23 +204,58 @@ object SpectrumTap {
         }
     }
 
-    /** Copia en [dst] el fotograma del instante que está sonando ahora. Devuelve false si no hay datos recientes. */
+    /**
+     * Copia en [dst] el fotograma del instante que está sonando ahora. Devuelve false si no hay datos recientes.
+     * Plan A: busca por la posición exacta de reproducción. Plan B (si la posición no cuadra con algún archivo):
+     * usa el fotograma que llegó hace unos 180 ms, que se ve casi igual de sincronizado.
+     */
     fun sample(dst: FloatArray, playing: Boolean): Boolean {
-        val base = posUs
-        if (base == Long.MIN_VALUE) return false
-        val now = base + if (playing) ((System.nanoTime() - posNs) / 1000L * speed).toLong() else 0L
+        val wall = System.nanoTime()
         synchronized(lock) {
-            var i = (fHead - 1 + CAP) % CAP
+            if (fCount == 0) return false
+            val base = posUs
+            if (base != Long.MIN_VALUE) {
+                val now = base + if (playing) ((wall - posNs) / 1000L * speed).toLong() else 0L
+                var i = (fHead - 1 + CAP) % CAP
+                var seen = 0
+                while (seen < fCount) {
+                    if (fTimes[i] <= now) {
+                        if (now - fTimes[i] < 400_000L) {
+                            System.arraycopy(fData[i], 0, dst, 0, BANDS)
+                            return true
+                        }
+                        break
+                    }
+                    i = (i - 1 + CAP) % CAP
+                    seen++
+                }
+            }
+            // Plan B
+            val newest = (fHead - 1 + CAP) % CAP
+            if (wall - fArrive[newest] > 600_000_000L) return false // ya no llegan datos (pausa o silencio)
+            var i = newest
+            var pick = newest
             var seen = 0
             while (seen < fCount) {
-                if (fTimes[i] <= now) {
-                    System.arraycopy(fData[i], 0, dst, 0, BANDS)
-                    return now - fTimes[i] < 400_000L
-                }
+                if (wall - fArrive[i] >= 180_000_000L) { pick = i; break }
                 i = (i - 1 + CAP) % CAP
                 seen++
             }
+            System.arraycopy(fData[pick], 0, dst, 0, BANDS)
+            return true
         }
-        return false
+    }
+
+    /** Texto de diagnóstico (se muestra al cambiar de modelo de visualizador). */
+    fun debugInfo(): String {
+        val enc = when (encoding) {
+            C.ENCODING_PCM_16BIT -> "16-bit"
+            C.ENCODING_PCM_24BIT -> "24-bit"
+            C.ENCODING_PCM_32BIT -> "32-bit"
+            C.ENCODING_PCM_FLOAT -> "float"
+            else -> "other($encoding)"
+        }
+        val pos = if (posUs == Long.MIN_VALUE) "none" else "ok"
+        return "$enc ${rate}Hz ch$channels | blocks $fed | frames $fCount | pos $pos"
     }
 }

@@ -572,7 +572,7 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
             QualityInfo(infoState) {
                 val s = viz.next()
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                Toast.makeText(ctx, "Visualizer: ${s.label}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "Visualizer: ${s.label}\n${SpectrumTap.debugInfo()}", Toast.LENGTH_LONG).show()
             }
             val text = TrackText(md?.title?.toString() ?: "", md?.artist?.toString() ?: "", md?.albumTitle?.toString() ?: "")
             Box(Modifier.fillMaxWidth().padding(horizontal = 36.dp)) {

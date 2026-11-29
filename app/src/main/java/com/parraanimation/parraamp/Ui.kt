@@ -518,14 +518,6 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
             )
-            // Visualizador de espectro en la parte inferior de las portadas (no intercepta toques)
-            SpectrumView(
-                style = viz.style,
-                isPlaying = state.isPlaying,
-                color = vividColor,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .height(carouselH * 0.42f).padding(horizontal = 10.dp)
-            )
             // Logo Hi-Res en la esquina de la portada
             HiResCornerLogo(
                 visible = hiRes && settled,
@@ -549,6 +541,28 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
                     tint = Color.White, modifier = Modifier.size(40.dp)
                 )
             }
+        }
+
+        // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
+        SpectrumView(
+            style = viz.style,
+            isPlaying = state.isPlaying,
+            color = vividColor,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
+                .graphicsLayer { alpha = SPECTRUM_OPACITY }
+        )
+        // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
+        if (viz.style != SpectrumStyle.OFF) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.55f to Color.Black.copy(alpha = 0.40f),
+                            1f to Color.Black.copy(alpha = 0.62f)
+                        )
+                    )
+            )
         }
 
         // Datos, título y barra

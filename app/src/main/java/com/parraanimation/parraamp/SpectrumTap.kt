@@ -28,7 +28,7 @@ object SpectrumTap {
     private const val HOP = 1024        // un fotograma nuevo cada 1024 muestras (~43-47 por segundo)
     private const val CAP = 160         // fotogramas guardados
     private const val ACTIVE_NS = 500_000_000L
-    private const val TILT_DB = 14f     // compensa que la música tiene menos energía en agudos
+    private const val TILT_DB = 9f      // compensa que la música tiene menos energía en agudos
 
     // ---- La pantalla avisa que está viva; si deja de avisar (app en segundo plano) no se analiza nada ----
     @Volatile private var lastSeenNs = 0L
@@ -154,7 +154,7 @@ object SpectrumTap {
                 mx
             }
             val db = 20f * log10(m + 1e-7f) + TILT_DB * i / (BANDS - 1)
-            out[i] = ((db + 78f) / 62f).coerceIn(0f, 1f)
+            out[i] = ((db + 84f) / 78f).coerceIn(0f, 1f).pow(1.35f) // curva suave: más contraste, no se llena todo
         }
         synchronized(lock) {
             fTimes[fHead] = timeUs

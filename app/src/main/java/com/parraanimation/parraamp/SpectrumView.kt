@@ -35,6 +35,9 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 
+/** Opacidad del visualizador (0.45 = 45 %). Más bajo = más discreto. */
+const val SPECTRUM_OPACITY = 0.45f
+
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
 enum class SpectrumStyle(val label: String) {
     SEGMENTS("segments"), BARS("bars"), MIRROR("mirror"), LINE("line"), OFF("off");

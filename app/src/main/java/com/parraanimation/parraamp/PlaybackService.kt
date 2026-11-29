@@ -26,11 +26,13 @@ class PlaybackService : MediaSessionService() {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink? =
-                DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf<AudioProcessor>(FidelidacFx.processor))
-                    .build()
+                TapAudioSink( // "escucha" el audio sin cambiarlo, para el visualizador de espectro
+                    DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(arrayOf<AudioProcessor>(FidelidacFx.processor))
+                        .build()
+                )
         }
         renderers.setEnableAudioFloatOutput(true)
         val player = ExoPlayer.Builder(this, renderers)

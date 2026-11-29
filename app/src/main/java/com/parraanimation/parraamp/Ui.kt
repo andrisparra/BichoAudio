@@ -426,6 +426,13 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
     val mediaId = state.item?.mediaId ?: ""
     val isFav = mediaId in favs.ids
 
+    // Visualizador de espectro: modelo elegido y color más vivo de la carátula que suena
+    val ctx = LocalContext.current
+    val viz = remember { SpectrumSettings(ctx) }
+    val vividColor = rememberVividColor(
+        mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+    )
+
     // Calidad del archivo
     val probed = rememberAudioInfo(state.item?.mediaId?.toLongOrNull(), null)
     val live = state.format
@@ -511,6 +518,14 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
             )
+            // Visualizador de espectro en la parte inferior de las portadas (no intercepta toques)
+            SpectrumView(
+                style = viz.style,
+                isPlaying = state.isPlaying,
+                color = vividColor,
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .height(carouselH * 0.42f).padding(horizontal = 10.dp)
+            )
             // Logo Hi-Res en la esquina de la portada
             HiResCornerLogo(
                 visible = hiRes && settled,
@@ -541,8 +556,11 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            QualityInfo(infoState)
-            Spacer(Modifier.height(4.dp))
+            QualityInfo(infoState) {
+                val s = viz.next()
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                Toast.makeText(ctx, "Visualizer: ${s.label}", Toast.LENGTH_SHORT).show()
+            }
             val text = TrackText(md?.title?.toString() ?: "", md?.artist?.toString() ?: "", md?.albumTitle?.toString() ?: "")
             Box(Modifier.fillMaxWidth().padding(horizontal = 36.dp)) {
                 AnimatedContent(
@@ -750,8 +768,13 @@ private fun qualityLine(info: AudioInfo): String {
 
 // Oro (HiRes) y plata (calidad CD) aparecen con un fundido y un leve ascenso; con pérdida, solo gris y sin animación
 @Composable
-private fun QualityInfo(info: InfoState) {
-    Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) {
+private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
+    Box(
+        Modifier.height(30.dp).clickable(
+            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick
+        ),
+        contentAlignment = Alignment.Center
+    ) {
         AnimatedContent(
             targetState = info,
             transitionSpec = {

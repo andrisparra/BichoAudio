@@ -34,7 +34,15 @@ android {
                 signingConfig = signingConfigs.getByName("fixed")
             }
         }
-        release { isMinifyEnabled = false }
+        release {
+            // Versión optimizada: código reducido y compilado de antemano. Firmada con la misma clave fija.
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (System.getenv("KEYSTORE_PATH") != null) {
+                signingConfig = signingConfigs.getByName("fixed")
+            }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -58,4 +66,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
+    // Instala el perfil de arranque (baseline-prof.txt) para que la app arranque ya "calentada"
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

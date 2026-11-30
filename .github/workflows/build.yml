@@ -49,8 +49,16 @@ jobs:
       - name: Compilar
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug assembleRelease --continue --no-daemon
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Fidelidac-release
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: Fidelidac-debug
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore

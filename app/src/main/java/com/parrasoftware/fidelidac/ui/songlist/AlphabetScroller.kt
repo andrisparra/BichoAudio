@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -54,14 +54,14 @@ private val ItemHeight = 17.dp
 @Composable
 internal fun AlphabetScroller(
     content: TabContent,
-    gridState: LazyGridState,
+    listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     var dragLetter by remember { mutableStateOf<Char?>(null) }
     var bubbleLetter by remember { mutableStateOf('A') }
     val currentLetter by remember(content) {
-        derivedStateOf { content.letters.getOrNull(gridState.firstVisibleItemIndex) }
+        derivedStateOf { content.letters.getOrNull(listState.firstVisibleItemIndex) }
     }
     val activeLetter by remember { derivedStateOf { dragLetter ?: currentLetter } }
 
@@ -75,7 +75,7 @@ internal fun AlphabetScroller(
     // Salto directo (sin animación) mientras se arrastra: respuesta inmediata.
     LaunchedEffect(dragLetter, content) {
         val letter = dragLetter ?: return@LaunchedEffect
-        gridState.scrollToItem(content.indexForLetter(letter))
+        listState.scrollToItem(content.indexForLetter(letter))
     }
 
     Box(modifier.fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {

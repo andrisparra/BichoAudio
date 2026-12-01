@@ -12,17 +12,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -51,11 +51,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+private val RowCover = 46.dp
+private val BadgeWidth = 72.dp
+private val BadgeHeight = 43.dp
+
+/** Lista vertical: portada a la izquierda, título y artista, y el logo Hi-Res solo si la canción lo es. */
 @Composable
-internal fun SongGridPage(
+internal fun SongListPage(
     tab: ListTab,
     content: TabContent?,
-    gridState: LazyGridState,
+    listState: LazyListState,
     playingSongId: Long?,
     bottomPadding: Dp,
     onEntryClick: (GridEntry) -> Unit,
@@ -74,16 +79,18 @@ internal fun SongGridPage(
         }
 
         val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(116.dp),
-            state = gridState,
+        LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = bottomPadding + navBar + 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(
+                start = 8.dp,
+                end = 26.dp, // espacio para el índice alfabético
+                top = 4.dp,
+                bottom = bottomPadding + navBar + 12.dp,
+            ),
         ) {
-            items(items = content.entries, key = { it.key }, contentType = { "cover" }) { entry ->
-                CoverCell(
+            items(items = content.entries, key = { it.key }, contentType = { "row" }) { entry ->
+                SongRow(
                     entry = entry,
                     isPlaying = entry.songId != null && entry.songId == playingSongId,
                     onClick = { onEntryClick(entry) },
@@ -94,7 +101,7 @@ internal fun SongGridPage(
         if (tab.alphabetical) {
             AlphabetScroller(
                 content = content,
-                gridState = gridState,
+                listState = listState,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(bottom = bottomPadding),
@@ -104,69 +111,73 @@ internal fun SongGridPage(
 }
 
 @Composable
-private fun CoverCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit) {
+private fun SongRow(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(
-        targetValue = if (isPlaying) FidelColors.SurfaceHigh else Color.Transparent,
-        label = "playingBg",
+        targetValue = if (isPlaying) FidelColors.PlayingRow else Color.Transparent,
+        label = "rowBg",
     )
-    Column(
+    Row(
         Modifier
-            .pressable(pressedScale = 0.96f, onClick = onClick)
-            .clip(RoundedCornerShape(18.dp))
+            .fillMaxWidth()
+            .pressable(pressedScale = 0.98f, onClick = onClick)
+            .clip(RoundedCornerShape(12.dp))
             .background(bg)
-            .padding(8.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(FidelColors.SurfaceHigh)
-        ) {
-            CoverImage(uri = entry.cover, px = 360, modifier = Modifier.fillMaxSize())
-
-            // HiRes se detecta con el mismo análisis que ya usa tu app; el logo aparece con un pequeño "pop".
-            val info = if (entry.songId != null) rememberAudioInfo(entry.songId, entry.mime) else null
-            val showBadge = info?.quality == Quality.HIRES
-            val badgeScale by animateFloatAsState(
-                targetValue = if (showBadge) 1f else 0.6f,
-                animationSpec = spring(dampingRatio = 0.6f),
-                label = "badgeScale",
+        CoverImage(
+            uri = entry.cover,
+            px = 180,
+            modifier = Modifier
+                .size(RowCover)
+                .clip(RoundedCornerShape(8.dp))
+                .background(FidelColors.SurfaceHigh),
+        )
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            MarqueeText(
+                text = entry.title,
+                style = TextStyle(color = FidelColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
             )
-            val badgeAlpha by animateFloatAsState(
-                targetValue = if (showBadge) 1f else 0f,
-                animationSpec = tween(250),
-                label = "badgeAlpha",
+            MarqueeText(
+                text = entry.subtitle,
+                style = TextStyle(color = FidelColors.TextSecondary, fontSize = 13.sp),
+                modifier = Modifier.padding(top = 2.dp),
             )
-            if (badgeAlpha > 0f) {
-                Image(
-                    painter = painterResource(R.drawable.hires_audio_badge),
-                    contentDescription = "Hi-Res Audio",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .fillMaxWidth(0.27f)
-                        .aspectRatio(1f)
-                        .graphicsLayer {
-                            scaleX = badgeScale
-                            scaleY = badgeScale
-                            alpha = badgeAlpha
-                        },
-                )
-            }
         }
-        MarqueeText(
-            text = entry.title,
-            style = TextStyle(color = FidelColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(top = 10.dp, start = 4.dp),
-        )
-        MarqueeText(
-            text = entry.subtitle,
-            style = TextStyle(color = FidelColors.TextSecondary, fontSize = 12.sp),
-            modifier = Modifier.padding(top = 1.dp, start = 4.dp),
-        )
+        HiResBadge(songId = entry.songId, mime = entry.mime)
     }
+}
+
+/** Logo Hi-Res a la derecha; solo aparece si la canción es HiRes. Los grupos (artista, álbum...) no lo muestran. */
+@Composable
+private fun HiResBadge(songId: Long?, mime: String?) {
+    if (songId == null) return
+    val info = rememberAudioInfo(songId, mime)
+    val show = info?.quality == Quality.HIRES
+    val badgeScale by animateFloatAsState(
+        targetValue = if (show) 1f else 0.6f,
+        animationSpec = spring(dampingRatio = 0.6f),
+        label = "badgeScale",
+    )
+    val badgeAlpha by animateFloatAsState(
+        targetValue = if (show) 1f else 0f,
+        animationSpec = tween(250),
+        label = "badgeAlpha",
+    )
+    if (badgeAlpha <= 0f) return
+    Image(
+        painter = painterResource(R.drawable.hires_audio),
+        contentDescription = "Hi-Res Audio",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .size(width = BadgeWidth, height = BadgeHeight)
+            .graphicsLayer {
+                scaleX = badgeScale
+                scaleY = badgeScale
+                alpha = badgeAlpha
+            },
+    )
 }
 
 /**
@@ -174,7 +185,11 @@ private fun CoverCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit)
  * si cabe, queda quieto. Usa scroll programático, así que el usuario no lo mueve con el dedo.
  */
 @Composable
-private fun MarqueeText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+private fun MarqueeText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
     val scroll = rememberScrollState()
     LaunchedEffect(text) {
         snapshotFlow { scroll.maxValue }

@@ -74,8 +74,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -286,7 +284,21 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
         Box(Modifier.weight(1f)) {
             // La pantalla actual se desliza a la izquierda mientras entra el ecualizador por la derecha
             Box(Modifier.fillMaxSize().graphicsLayer { translationX = -eqDrawer.progress * size.width }) {
-            when (screen) {
+            AnimatedContent(
+                targetState = screen,
+                transitionSpec = {
+                    // La lista vive a la izquierda del reproductor: entra desde la izquierda; al volver, se va hacia ella
+                    if (targetState == Screen.SONGS) {
+                        (slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(300))) togetherWith
+                            (slideOutHorizontally(tween(440, easing = FastOutSlowInEasing)) { it / 4 } + fadeOut(tween(260)))
+                    } else {
+                        (slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { it / 4 } + fadeIn(tween(300))) togetherWith
+                            (slideOutHorizontally(tween(440, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(260)))
+                    }
+                },
+                label = "screenSwap"
+            ) { current ->
+            when (current) {
                 Screen.SONGS -> if (granted) {
                     SongListScreen(
                         listState = listState,
@@ -303,6 +315,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
                     PermissionScreen(onRequestPermission)
                 }
                 Screen.PLAYER -> NowPlayingScreen(state, openLibrary, eqDrawer)
+            }
             }
             }
             // Ecualizador: página que entra desde la derecha, pegada a la pantalla actual
@@ -425,12 +438,14 @@ private fun NowPlayingScreen(state: PlayerState, onOpenLibrary: () -> Unit, draw
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(PlayerBg)) {
-        PlayerScreen(state, favs, maxWidth, maxHeight, drawer)
+        PlayerScreen(state, favs, maxWidth, maxHeight, drawer, onOpenLibrary)
     }
 }
 
 @Composable
-private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, screenH: Dp, drawer: EqualizerDrawer) {
+private fun PlayerScreen(
+    state: PlayerState, favs: Favorites, screenW: Dp, screenH: Dp, drawer: EqualizerDrawer, onOpenLibrary: () -> Unit
+) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val n = state.queue.size
@@ -494,7 +509,6 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
     }
 
     // Pausa: la portada de adelante se encoge un poco
-    val bassPulse = rememberBassPulse(state.isPlaying)
     val pauseScale = animateFloatAsState(
         if (state.isPlaying) 1f else 0.93f,
         spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
@@ -525,7 +539,7 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
     Box(Modifier.fillMaxSize()) {
         // Carrusel de portadas: la de adelante es la que suena
         Box(Modifier.fillMaxWidth().height(carouselH)) {
-            CoverStack(state.queue, carousel, pauseScale, bassPulse, onSettle, onTapFront, scope, Modifier.fillMaxSize())
+            CoverStack(state.queue, carousel, pauseScale, onSettle, onTapFront, scope, Modifier.fillMaxSize())
             // Fundido inferior hacia el negro
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
@@ -556,6 +570,11 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
             }
         }
 
+        // Página del casete: se abre y se cierra con el botón del casete (o con el botón atrás)
+        var cassetteOpen by remember { mutableStateOf(false) }
+        BackHandler(enabled = cassetteOpen) { cassetteOpen = false }
+        val textAlpha by animateFloatAsState(if (cassetteOpen) 0f else 1f, tween(280), label = "textAlpha")
+
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
         SpectrumView(
             style = viz.style,
@@ -578,6 +597,21 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
             )
         }
 
+        AnimatedVisibility(
+            visible = cassetteOpen,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(340)) + scaleIn(initialScale = 0.9f, animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+            exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.95f, animationSpec = tween(220))
+        ) {
+            CassetteOverlay(
+                state = state,
+                title = md?.title?.toString() ?: "",
+                artist = md?.artist?.toString() ?: "",
+                album = md?.albumTitle?.toString() ?: "",
+                quality = infoState.line,
+            )
+        }
+
         // Datos, título y barra
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -585,7 +619,10 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Con el casete abierto los textos se desvanecen (el casete ya los muestra) pero su espacio se conserva
+            Column(Modifier.graphicsLayer { alpha = textAlpha }, horizontalAlignment = Alignment.CenterHorizontally) {
             QualityInfo(infoState) {
+                if (cassetteOpen) return@QualityInfo
                 val s = viz.next()
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 Toast.makeText(ctx, "Visualizer: ${s.label}\n${SpectrumTap.debugInfo()}", Toast.LENGTH_LONG).show()
@@ -623,7 +660,7 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
                         )
                     }
                 }
-                IconButton(onClick = { favs.toggle(mediaId) }, modifier = Modifier.align(Alignment.TopEnd)) {
+                IconButton(onClick = { if (!cassetteOpen) favs.toggle(mediaId) }, modifier = Modifier.align(Alignment.TopEnd)) {
                     Icon(
                         if (isFav) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, null,
                         tint = if (isFav) Color(0xFFF3D468) else Color.White.copy(alpha = 0.8f),
@@ -631,37 +668,32 @@ private fun PlayerScreen(state: PlayerState, favs: Favorites, screenW: Dp, scree
                     )
                 }
             }
+            }
             Spacer(Modifier.height(18.dp))
             ProgressBar(state)
-            Spacer(Modifier.height(8.dp))
-            // Aleatorio y repetir: solo aparecen en pausa
-            PausedControls(!state.isPlaying, state)
+            Spacer(Modifier.height(14.dp))
+            // Lista, ecualizador, casete, repetir y aleatorio: siempre visibles
+            PlayerButtonsRow(
+                shuffle = state.shuffle,
+                repeatMode = state.repeatMode,
+                cassetteOpen = cassetteOpen,
+                onList = onOpenLibrary,
+                onEqualizer = { drawer.open() },
+                onCassette = { cassetteOpen = !cassetteOpen },
+                onRepeat = { state.cycleRepeat() },
+                onShuffle = { state.toggleShuffle() },
+            )
         }
     }
 }
 
 // Pila vertical de portadas, estilo coverflow: la de adelante es grande y las vecinas se achican, se oscurecen
 // y quedan detrás. Se coloca con una Layout propia para leer la posición solo al colocar y dibujar.
-// Cuánto se desenfocan las portadas de fondo (en dp) y cuánto late la de adelante con los graves (0.05 = 5 %)
-private const val COVER_BLUR_DP = 5f
-private const val BASS_PULSE_SCALE = 0.05f
-
-private fun smooth(t: Float) = t * t * (3f - 2f * t)
-
-// Los efectos de desenfoque se reutilizan (en pasos de medio píxel) en vez de crear uno nuevo en cada cuadro
-private val blurCache = arrayOfNulls<BlurEffect>(64)
-
-private fun blurEffectFor(radiusPx: Float): BlurEffect {
-    val idx = (radiusPx * 2f).roundToInt().coerceIn(1, 63)
-    return blurCache[idx] ?: BlurEffect(idx / 2f, idx / 2f, TileMode.Decal).also { blurCache[idx] = it }
-}
-
 @Composable
 private fun CoverStack(
     queue: List<MediaItem>,
     carousel: CarouselState,
     pauseScale: State<Float>,
-    bass: State<Float>,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
     scope: CoroutineScope,
@@ -733,17 +765,10 @@ private fun CoverStack(
                     val dy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
                     val front = max(0f, 1f - ap)
                     val k = sc * (1f - (1f - ps) * front)
-                    // Desenfoque suave (Android 12+): las portadas de fondo no compiten con la que suena
-                    val blurPx = COVER_BLUR_DP.dp.toPx() * smooth((ap / 1.2f).coerceIn(0f, 1f))
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
-                        // La de adelante late con los graves (solo se lee aquí, al dibujar: no recompone)
-                        val pulse = if (front > 0.001f) 1f + BASS_PULSE_SCALE * bass.value * front else 1f
-                        scaleX = k * pulse
-                        scaleY = k * pulse
+                        scaleX = k
+                        scaleY = k
                         alpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
-                        if (Build.VERSION.SDK_INT >= 31 && blurPx > 0.5f) {
-                            renderEffect = blurEffectFor(blurPx)
-                        }
                     }
                 }
             }
@@ -915,40 +940,6 @@ private fun ProgressTrack(frac: State<Float>, onDrag: (Float?) -> Unit, onSeek: 
         drawLine(Color(0xFF7D7D7D), Offset(pad, y), Offset(pad + w, y), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
         drawLine(Color.White, Offset(pad, y), Offset(x, y), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
         drawCircle(Color.White, radius = 6.5.dp.toPx(), center = Offset(x, y))
-    }
-}
-
-// ---------------------------- Aleatorio y repetir (solo en pausa) ----------------------------
-
-@Composable
-private fun PausedControls(visible: Boolean, state: PlayerState) {
-    Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(tween(350)) +
-                slideInVertically(tween(450, easing = FastOutSlowInEasing)) { it / 2 } +
-                scaleIn(initialScale = 0.9f, animationSpec = tween(450, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(220)) + slideOutVertically(tween(300, easing = FastOutSlowInEasing)) { it / 3 }
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                ControlIcon(
-                    Icons.Outlined.Shuffle, 30.dp,
-                    if (state.shuffle) Color.White else Color.White.copy(alpha = 0.6f)
-                ) { state.toggleShuffle() }
-                ControlIcon(
-                    if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat, 30.dp,
-                    if (state.repeatMode == Player.REPEAT_MODE_OFF) Color.White.copy(alpha = 0.6f) else Color.White
-                ) { state.cycleRepeat() }
-            }
-        }
-    }
-}
-
-// Icono de control sin marco, con rebote al tocarlo
-@Composable
-private fun ControlIcon(icon: ImageVector, size: Dp, tint: Color, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).pressable(onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(size))
     }
 }
 

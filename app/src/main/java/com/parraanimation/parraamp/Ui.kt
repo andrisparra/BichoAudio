@@ -306,7 +306,6 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
                         playbackProgress = progress,
                         onSongClick = { id, queue -> playQueue(queue, queue.indexOf(id)) },
                         onGroupClick = { tab, key -> playQueue(songsInGroup(tab, key, songs).map { it.id }, 0) },
-                        onEqualizerClick = { eqDrawer.open() },
                         onMiniPlayerClick = { go(Screen.PLAYER) },
                         onPlayPauseClick = { state.togglePlay() },
                         onNextClick = { state.next() },

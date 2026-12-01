@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 
 object FidelColors {
     val Amoled = Color(0xFF000000)
+    val ListBg = Color(0xFF1F1F22)
     val Gold = Color(0xFFFCE373)
     val GoldDeep = Color(0xFFC89B2C)
     val Surface = Color(0xFF161618)

@@ -1,40 +1,45 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +47,9 @@ import com.parraanimation.parraamp.Quality
 import com.parraanimation.parraamp.R
 import com.parraanimation.parraamp.quality
 import com.parraanimation.parraamp.rememberAudioInfo
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 internal fun SongGridPage(
@@ -148,19 +156,54 @@ private fun CoverCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit)
                 )
             }
         }
-        BasicText(
+        MarqueeText(
             text = entry.title,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = TextStyle(color = FidelColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold),
             modifier = Modifier.padding(top = 10.dp, start = 4.dp),
         )
-        BasicText(
+        MarqueeText(
             text = entry.subtitle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             style = TextStyle(color = FidelColors.TextSecondary, fontSize = 12.sp),
             modifier = Modifier.padding(top = 1.dp, start = 4.dp),
+        )
+    }
+}
+
+/**
+ * Texto de una línea. Si no cabe, se desplaza despacio de lado a lado para leerlo completo;
+ * si cabe, queda quieto. Usa scroll programático, así que el usuario no lo mueve con el dedo.
+ */
+@Composable
+private fun MarqueeText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(text) {
+        snapshotFlow { scroll.maxValue }
+            .distinctUntilChanged()
+            .collectLatest { max ->
+                scroll.scrollTo(0)
+                if (max <= 0) return@collectLatest
+                while (true) {
+                    delay(1600)
+                    scroll.animateScrollTo(
+                        max,
+                        tween(durationMillis = (max * 14).coerceIn(1400, 9000), easing = LinearEasing),
+                    )
+                    delay(1200)
+                    scroll.scrollTo(0)
+                }
+            }
+    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .horizontalScroll(scroll, enabled = false),
+    ) {
+        BasicText(
+            text = text,
+            style = style,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

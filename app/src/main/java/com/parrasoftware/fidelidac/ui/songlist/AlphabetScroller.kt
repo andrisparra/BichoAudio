@@ -3,6 +3,7 @@ package com.parrasoftware.fidelidac.ui.songlist
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -64,6 +65,13 @@ internal fun AlphabetScroller(
     }
     val activeLetter by remember { derivedStateOf { dragLetter ?: currentLetter } }
 
+    // Solo se muestra mientras se desliza el dedo; en reposo queda invisible (pero sigue sensible al toque).
+    val barAlpha by animateFloatAsState(
+        targetValue = if (dragLetter != null) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "barAlpha",
+    )
+
     // Salto directo (sin animación) mientras se arrastra: respuesta inmediata.
     LaunchedEffect(dragLetter, content) {
         val letter = dragLetter ?: return@LaunchedEffect
@@ -91,8 +99,9 @@ internal fun AlphabetScroller(
         Column(
             Modifier
                 .padding(end = 2.dp)
-                .width(26.dp)
-                .clip(RoundedCornerShape(13.dp))
+                .width(30.dp)
+                .graphicsLayer { alpha = barAlpha }
+                .clip(RoundedCornerShape(15.dp))
                 .background(Color(0x66000000))
                 .pointerInput(content) {
                     val itemPx = ItemHeight.toPx()
@@ -133,7 +142,7 @@ internal fun AlphabetScroller(
 @Composable
 private fun LetterCell(letter: Char, active: Boolean, exists: Boolean) {
     val scale by animateFloatAsState(if (active) 1.35f else 1f, spring(dampingRatio = 0.6f), label = "letterScale")
-    Box(Modifier.height(ItemHeight).width(26.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.height(ItemHeight).width(30.dp), contentAlignment = Alignment.Center) {
         if (letter == TabContent.TOP) {
             Canvas(Modifier.size(10.dp)) {
                 val s = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)

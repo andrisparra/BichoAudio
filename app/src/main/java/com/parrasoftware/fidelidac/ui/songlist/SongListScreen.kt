@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -115,9 +117,9 @@ fun SongListScreen(
         label = "miniPlayerSpace",
     )
 
-    Box(modifier.fillMaxSize().background(FidelColors.Amoled)) {
+    Box(modifier.fillMaxSize().background(Color(0xFF1C1C1E))) {
         Column(Modifier.fillMaxSize()) {
-            Header(onEqualizerClick)
+            Header()
             TabsRow(
                 pagerState = pagerState,
                 tabs = tabs,
@@ -177,22 +179,20 @@ fun SongListScreen(
 }
 
 @Composable
-private fun Header(onEqualizerClick: () -> Unit) {
-    Row(
-        Modifier
+private fun Header() {
+    Box(
+        modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, top = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(top = 14.dp, bottom = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Image(
             painter = painterResource(R.drawable.fidelidac_logo),
-            contentDescription = "fideliDAC",
+            contentDescription = "BichoAudio",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.height(46.dp),
+            modifier = Modifier.size(120.dp),
         )
-        EqualizerKnobButton(onClick = onEqualizerClick)
     }
 }
 

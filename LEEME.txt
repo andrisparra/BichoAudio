@@ -1,5 +1,5 @@
-BichoAudio - v20: zonas doradas que laten, primera linea Bass/Treble/Reverb/ATMOS, Modo Creacion en Estudio, presets de sala, Mono y engranaje.
+BichoAudio - v21: corrige declaraciones duplicadas en EqualizerScreen.kt (reemplaza solo este archivo).
 
 cd ~/BichoAudio
-unzip -o ~/storage/downloads/bichoaudio_ecualizador_v20.zip -d ~/BichoAudio
-git add -A && git commit -m "Ecualizador v20" && git push
+unzip -o ~/storage/downloads/bichoaudio_ecualizador_v21.zip -d ~/BichoAudio
+git add -A && git commit -m "Corrige duplicados ecualizador v21" && git push

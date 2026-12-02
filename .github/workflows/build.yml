@@ -50,15 +50,21 @@ jobs:
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: gradle assembleDebug assembleRelease --continue --no-daemon
+      - name: Renombrar APK
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p out
+          for f in app/build/outputs/apk/release/*.apk; do cp "$f" out/BichoAudio-release.apk; done
+          for f in app/build/outputs/apk/debug/*.apk; do cp "$f" out/BichoAudio-debug.apk; done
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: Fidelidac-release
-          path: app/build/outputs/apk/release/*.apk
+          name: BichoAudio-release
+          path: out/BichoAudio-release.apk
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: Fidelidac-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: BichoAudio-debug
+          path: out/BichoAudio-debug.apk
           if-no-files-found: ignore

@@ -1,5 +1,7 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.Path

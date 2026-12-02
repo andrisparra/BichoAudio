@@ -574,11 +574,11 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
 
     // Restablece todo: bandas, tipos, perillas, voz, instrumental y AutoEQ. Se aplica al motor al abrir la pantalla.
     fun resetEqualizer() {
+        // Motor: bandas, tipos, graves, agudos, reverb, estéreo, voz, instrumental y mono, todo a su valor neutro
+        FidelidacFx.resetAll()
         for (i in 0 until FidelidacFx.EQ_BANDS) {
             eq[i] = 0f
             types[i] = FidelidacFx.TYPE_PEAK
-            FidelidacFx.setEq(i, 0f)
-            FidelidacFx.setBandType(i, FidelidacFx.TYPE_PEAK)
         }
         bass = 0f
         treble = 0f
@@ -586,10 +586,6 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
         atmos = 0f
         voice = 0f
         instrumental = 0f
-        FidelidacFx.setBass(0f)
-        FidelidacFx.setTreble(0f)
-        FidelidacFx.setReverb(0f)
-        FidelidacFx.setStereo(0f)
         sel = 0
         preset = 0
         autoQuery = ""

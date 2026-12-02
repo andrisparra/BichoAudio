@@ -12,9 +12,9 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.math.tanh
 
 // Ajustes de sonido globales: valen para todas las canciones y se guardan en el teléfono.
 // La app y el servicio de reproducción viven en el mismo proceso, por eso comparten este objeto.
@@ -82,13 +82,6 @@ object FidelidacFx {
     fun setTreble(v: Float) { trebleDb = v.coerceIn(-10f, 10f); changed("treble", trebleDb) }
     fun setReverb(v: Float) { reverb = v.coerceIn(0f, 1f); changed("reverb", reverb) }
     fun setStereo(v: Float) { stereo = v.coerceIn(0f, 1f); changed("stereo", stereo) }
-    fun setVoice(v: Float) { voiceGain = v.coerceIn(0f, 1.5f); changed("voice", voiceGain) }
-    fun setMono(v: Boolean) {
-        mono = v
-        version += 1
-        prefs?.edit()?.putBoolean("mono", v)?.apply()
-    }
-    fun setMusic(v: Float) { musicGain = v.coerceIn(0f, 1.5f); changed("music", musicGain) }
     fun setBandType(band: Int, type: Int) {
         if (band !in 0 until EQ_BANDS) return
         val a = eqType.copyOf()
@@ -96,18 +89,6 @@ object FidelidacFx {
         eqType = a
         version += 1
         prefs?.edit()?.putInt("type$band", type)?.apply()
-    }
-    fun setBandQ(band: Int, q: Float) {
-        if (band !in 0 until EQ_BANDS) return
-        val a = eqQ.copyOf()
-        a[band] = q.coerceIn(0.2f, 8f)
-        eqQ = a
-        changed("q$band", a[band])
-    }
-    fun setEnabled(v: Boolean) {
-        enabled = v
-        version += 1
-        prefs?.edit()?.putBoolean("enabled", v)?.apply()
     }
     fun setEq(band: Int, v: Float) {
         if (band !in 0 until EQ_BANDS) return
@@ -255,13 +236,6 @@ private class Allpass(size: Int) {
     }
 }
 
-private fun softClip(x: Float): Float {
-    val a = abs(x)
-    if (a <= 0.9f) return x
-    val y = 0.9f + 0.1f * tanh((a - 0.9f) / 0.1f)
-    return if (x < 0f) -y else y
-}
-
 /**
  * El motor de efectos en sí: graves, agudos, ecualizador de 8 bandas, ensanchado estéreo y reverb.
  * Lo usan dos caminos: el procesador de audio de ExoPlayer (archivos de 16 bits) y la etapa propia de
@@ -301,7 +275,6 @@ internal class FxEngine {
         val AP = intArrayOf(556, 441, 341, 225)
         const val FEEDBACK = 0.84f
         const val DAMP = 0.2f
-        const val EQ_Q = 1.1
     }
 
     fun configure(channelCount: Int, sampleRate: Int) {
@@ -407,8 +380,9 @@ internal class FxEngine {
             l += wl * wetGain
             r = if (stereoIn) r + wr * wetGain else l
         }
-        outL = softClip(l * outGain)
-        outR = softClip(r * outGain)
+        // Límite duro solo si la señal se pasa de 1.0: sin distorsión en las partes normales
+        outL = (l * outGain).coerceIn(-1f, 1f)
+        outR = (r * outGain).coerceIn(-1f, 1f)
     }
 }
 
@@ -463,8 +437,8 @@ class FxAudioProcessor : BaseAudioProcessor() {
                 out.putFloat(engine.outL)
                 if (stereoIn) out.putFloat(engine.outR)
             } else {
-                out.putShort((engine.outL * 32767f).toInt().coerceIn(-32768, 32767).toShort())
-                if (stereoIn) out.putShort((engine.outR * 32767f).toInt().coerceIn(-32768, 32767).toShort())
+                out.putShort((engine.outL * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
+                if (stereoIn) out.putShort((engine.outR * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
             }
         }
         // Por seguridad: si quedara algún byte suelto, se copia sin tocar

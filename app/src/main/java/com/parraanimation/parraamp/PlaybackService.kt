@@ -19,6 +19,12 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         // Salida en float para preservar audio de alta resolución (24 bit) cuando el dispositivo lo soporta
         FidelidacFx.init(this)
+        // Una sola vez: borra los ajustes viejos guardados (música, mono, voz, etc.) que pudieron quedar activos
+        val fxPrefs = getSharedPreferences("fx", Context.MODE_PRIVATE)
+        if (!fxPrefs.getBoolean("reset_v7", false)) {
+            FidelidacFx.resetAll()
+            fxPrefs.edit().putBoolean("reset_v7", true).apply()
+        }
         // Salida en float (para no perder 24 bit) y con el procesador de graves, agudos, reverb y estéreo
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(

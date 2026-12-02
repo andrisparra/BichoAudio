@@ -19,8 +19,15 @@ import kotlin.math.tanh
 // Ajustes de sonido globales: valen para todas las canciones y se guardan en el teléfono.
 // La app y el servicio de reproducción viven en el mismo proceso, por eso comparten este objeto.
 object FidelidacFx {
-    const val EQ_BANDS = 8
-    val EQ_FREQS = floatArrayOf(63f, 160f, 400f, 1000f, 2500f, 6300f, 10000f, 16000f)
+    const val EQ_BANDS = 10
+    val EQ_FREQS = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
+    // Tipos de banda: campana, shelf bajo, shelf alto, pasa-bajos, pasa-altos, notch
+    const val TYPE_PEAK = 0
+    const val TYPE_LOW_SHELF = 1
+    const val TYPE_HIGH_SHELF = 2
+    const val TYPE_LOW_PASS = 3
+    const val TYPE_HIGH_PASS = 4
+    const val TYPE_NOTCH = 5
 
     @Volatile var bassDb: Float = 0f
         private set
@@ -38,6 +45,12 @@ object FidelidacFx {
     // Ecualizador de 8 bandas, en dB (-12 a +12). Se reemplaza el arreglo entero en cada cambio.
     @Volatile var eqDb: FloatArray = FloatArray(EQ_BANDS)
         private set
+    @Volatile var eqType: IntArray = IntArray(EQ_BANDS) { TYPE_PEAK }
+        private set
+    @Volatile var eqQ: FloatArray = FloatArray(EQ_BANDS) { 1.1f }
+        private set
+    @Volatile var enabled: Boolean = true
+        private set
     @Volatile var version: Int = 0
         private set
 
@@ -54,7 +67,10 @@ object FidelidacFx {
         stereo = p.getFloat("stereo", 0f)
         voiceGain = p.getFloat("voice", 1f)
         musicGain = p.getFloat("music", 1f)
-        eqDb = FloatArray(EQ_BANDS) { p.getFloat("eq$it", 0f) }
+        eqDb = FloatArray(EQ_BANDS) { p.getFloat("eqv2_$it", 0f) }
+        eqType = IntArray(EQ_BANDS) { p.getInt("type$it", TYPE_PEAK) }
+        eqQ = FloatArray(EQ_BANDS) { p.getFloat("q$it", 1.1f) }
+        enabled = p.getBoolean("enabled", true)
         version += 1
     }
 
@@ -64,12 +80,32 @@ object FidelidacFx {
     fun setStereo(v: Float) { stereo = v.coerceIn(0f, 1f); changed("stereo", stereo) }
     fun setVoice(v: Float) { voiceGain = v.coerceIn(0f, 1.5f); changed("voice", voiceGain) }
     fun setMusic(v: Float) { musicGain = v.coerceIn(0f, 1.5f); changed("music", musicGain) }
+    fun setBandType(band: Int, type: Int) {
+        if (band !in 0 until EQ_BANDS) return
+        val a = eqType.copyOf()
+        a[band] = type
+        eqType = a
+        version += 1
+        prefs?.edit()?.putInt("type$band", type)?.apply()
+    }
+    fun setBandQ(band: Int, q: Float) {
+        if (band !in 0 until EQ_BANDS) return
+        val a = eqQ.copyOf()
+        a[band] = q.coerceIn(0.2f, 8f)
+        eqQ = a
+        changed("q$band", a[band])
+    }
+    fun setEnabled(v: Boolean) {
+        enabled = v
+        version += 1
+        prefs?.edit()?.putBoolean("enabled", v)?.apply()
+    }
     fun setEq(band: Int, v: Float) {
         if (band !in 0 until EQ_BANDS) return
         val a = eqDb.copyOf()
         a[band] = v.coerceIn(-12f, 12f)
         eqDb = a
-        changed("eq$band", a[band])
+        changed("eqv2_$band", a[band])
     }
 
     /** Deja todo en cero: el audio vuelve a pasar sin tocarse. */
@@ -77,11 +113,17 @@ object FidelidacFx {
         bassDb = 0f; trebleDb = 0f; reverb = 0f; stereo = 0f
         voiceGain = 1f; musicGain = 1f
         eqDb = FloatArray(EQ_BANDS)
+        eqType = IntArray(EQ_BANDS) { TYPE_PEAK }
+        eqQ = FloatArray(EQ_BANDS) { 1.1f }
+        enabled = true
         version += 1
         prefs?.edit()?.apply {
             putFloat("bass", 0f); putFloat("treble", 0f); putFloat("reverb", 0f); putFloat("stereo", 0f)
             putFloat("voice", 1f); putFloat("music", 1f)
-            for (i in 0 until EQ_BANDS) putFloat("eq$i", 0f)
+            for (i in 0 until EQ_BANDS) {
+                putFloat("eqv2_$i", 0f); putInt("type$i", TYPE_PEAK); putFloat("q$i", 1.1f)
+            }
+            putBoolean("enabled", true)
         }?.apply()
     }
 
@@ -135,6 +177,33 @@ private fun setShelf(b: Biquad, rate: Int, f0: Double, gainDb: Double, high: Boo
         a2 = (a + 1) - (a - 1) * cosw - sA
     }
     b.set(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
+}
+
+// Tipos de banda del ecualizador (fórmulas RBJ): campana, shelves, pasa-altos, pasa-bajos y notch
+private fun applyBand(b: Biquad, rate: Int, type: Int, f0: Double, gainDb: Double, q: Double) {
+    when (type) {
+        FidelidacFx.TYPE_LOW_SHELF -> setShelf(b, rate, f0, gainDb, false)
+        FidelidacFx.TYPE_HIGH_SHELF -> setShelf(b, rate, f0, gainDb, true)
+        FidelidacFx.TYPE_LOW_PASS, FidelidacFx.TYPE_HIGH_PASS, FidelidacFx.TYPE_NOTCH -> setFilter(b, rate, f0, q, type)
+        else -> setPeak(b, rate, f0, gainDb, q)
+    }
+}
+
+private fun setFilter(b: Biquad, rate: Int, f0: Double, q: Double, type: Int) {
+    val f = minOf(f0, rate * 0.45)
+    val w0 = 2.0 * PI * f / rate
+    val cosw = cos(w0)
+    val alpha = sin(w0) / (2.0 * q)
+    val b0: Double
+    val b1: Double
+    val b2: Double
+    when (type) {
+        FidelidacFx.TYPE_LOW_PASS -> { b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2 }
+        FidelidacFx.TYPE_HIGH_PASS -> { b0 = (1 + cosw) / 2; b1 = -(1 + cosw); b2 = (1 + cosw) / 2 }
+        else -> { b0 = 1.0; b1 = -2 * cosw; b2 = 1.0 } // notch
+    }
+    val a0 = 1 + alpha
+    b.set(b0 / a0, b1 / a0, b2 / a0, -2 * cosw / a0, (1 - alpha) / a0)
 }
 
 // Filtro "campana" (una banda del ecualizador) con la fórmula estándar RBJ
@@ -252,10 +321,14 @@ internal class FxEngine {
         val eq = FidelidacFx.eqDb
         var eqMax = 0f
         var eqFlat = true
-        for (g in eq) { if (abs(g) >= 0.05f) eqFlat = false; eqMax = max(eqMax, g) }
+        for (i in eq.indices) {
+            val g = eq[i]
+            if (abs(g) >= 0.05f || FidelidacFx.eqType[i] != FidelidacFx.TYPE_PEAK) eqFlat = false
+            eqMax = max(eqMax, g)
+        }
         voiceG = FidelidacFx.voiceGain
         musicG = FidelidacFx.musicGain
-        bypass = abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
+        bypass = !FidelidacFx.enabled || abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
             voiceG == 1f && musicG == 1f
         setShelf(bassL, rate, 120.0, bass.toDouble(), false)
         setShelf(bassR, rate, 120.0, bass.toDouble(), false)
@@ -263,8 +336,11 @@ internal class FxEngine {
         setShelf(trebR, rate, 6000.0, treble.toDouble(), true)
         for (i in 0 until FidelidacFx.EQ_BANDS) {
             val f = FidelidacFx.EQ_FREQS[i].toDouble()
-            setPeak(eqL[i], rate, f, eq[i].toDouble(), EQ_Q)
-            setPeak(eqR[i], rate, f, eq[i].toDouble(), EQ_Q)
+            val g = eq[i].toDouble()
+            val q = FidelidacFx.eqQ[i].toDouble()
+            val t = FidelidacFx.eqType[i]
+            applyBand(eqL[i], rate, t, f, g, q)
+            applyBand(eqR[i], rate, t, f, g, q)
         }
         width = 1f + 1.4f * st
         wetGain = 0.5f * rev

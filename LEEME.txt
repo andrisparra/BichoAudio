@@ -1,5 +1,5 @@
-BichoAudio - v15: ecualizador: bandas amarillas, presets, logo central, valvulas en tiempo real, control de voz y musica.
+BichoAudio - v16: ecualizador nuevo (10 bandas, tipos de banda, Q, curva, presets, perillas, valvulas, bypass).
 
 cd ~/BichoAudio
-unzip -o ~/storage/downloads/bichoaudio_ecualizador_v15.zip -d ~/BichoAudio
-git add -A && git commit -m "Ecualizador profesional v15" && git push
+unzip -o ~/storage/downloads/bichoaudio_ecualizador_v16.zip -d ~/BichoAudio
+git add -A && git commit -m "Ecualizador nuevo v16" && git push

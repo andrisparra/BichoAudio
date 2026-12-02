@@ -1,5 +1,5 @@
-BichoAudio - v21: corrige declaraciones duplicadas en EqualizerScreen.kt (reemplaza solo este archivo).
+BichoAudio - v22: quita Modo Creacion en Estudio y ROOM; agrega AutoEq con busqueda.
 
 cd ~/BichoAudio
-unzip -o ~/storage/downloads/bichoaudio_ecualizador_v21.zip -d ~/BichoAudio
-git add -A && git commit -m "Corrige duplicados ecualizador v21" && git push
+unzip -o ~/storage/downloads/bichoaudio_ecualizador_v22.zip -d ~/BichoAudio
+git add -A && git commit -m "AutoEq en ecualizador v22" && git push

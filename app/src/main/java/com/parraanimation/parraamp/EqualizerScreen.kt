@@ -1,5 +1,7 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
@@ -258,24 +260,6 @@ private val EQ_PRESETS = listOf(
     EqPreset("Electro", floatArrayOf(5f, 4f, 1f, 0f, -2f, 1f, 3f, 5f, 5f, 4f)),
 )
 
-/** Presets de sonido de sala: ajustan reverb, atmósfera, graves, agudos y mono. */
-private class RoomPreset(
-    val name: String,
-    val reverb: Float,
-    val atmos: Float,
-    val bass: Float,
-    val treble: Float,
-    val mono: Boolean,
-)
-
-private val ROOM_PRESETS = listOf(
-    RoomPreset("Auditorio", 0.45f, 0.35f, 1f, 0f, false),
-    RoomPreset("Estudio", 0f, 0f, 0f, 0f, false),
-    RoomPreset("Iglesia", 0.85f, 0.5f, 0f, 0f, false),
-    RoomPreset("Concierto", 0.35f, 0.7f, 3f, 2f, false),
-    RoomPreset("Audio Mono", 0f, 0f, 0f, 0f, true),
-)
-
 private val EQ_TYPES = listOf("Bell", "Low Shelf", "High Shelf", "Low Pass", "High Pass", "Notch")
 private val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
@@ -468,54 +452,6 @@ private fun EqKnob(
     }
 }
 
-/** Deslizador horizontal: arrastrar o tocar cambia el valor entre 0 y [max]. */
-@Composable
-private fun EqSlider(value: Float, max: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
-    val cur by rememberUpdatedState(value)
-    Canvas(
-        modifier
-            .height(30.dp)
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures { change, _ ->
-                    onChange((change.position.x / size.width * max).coerceIn(0f, max))
-                }
-            }
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { o -> onChange((o.x / size.width * max).coerceIn(0f, max)) })
-            }
-    ) {
-        val y = size.height / 2f
-        val tx = size.width * (cur / max).coerceIn(0f, 1f)
-        drawLine(EqTrack, Offset(0f, y), Offset(size.width, y), 4.dp.toPx(), StrokeCap.Round)
-        drawLine(EqYellow, Offset(0f, y), Offset(tx, y), 4.dp.toPx(), StrokeCap.Round)
-        drawCircle(EqInk, radius = 9.dp.toPx(), center = Offset(tx, y))
-    }
-}
-
-/** Tres válvulas en tiempo real (graves, medios, agudos). */
-@Composable
-private fun EqTubes(levels: LiveLevels, modifier: Modifier) {
-    Canvas(modifier) {
-        @Suppress("UNUSED_VARIABLE") val redraw = levels.tick
-        val lv = floatArrayOf(levels.avg(0, 8), levels.avg(9, 25), levels.avg(26, 39))
-        val slot = size.width / 3f
-        for (k in 0 until 3) {
-            val level = (lv[k] * 1.4f).coerceIn(0.05f, 1f)
-            val cx = slot * (k + 0.5f)
-            val w = slot * 0.4f
-            val h = size.height * 0.92f
-            val top = (size.height - h) / 2f
-            drawRoundRect(EqTrack, Offset(cx - w / 2f, top), Size(w, h), CornerRadius(w / 2f), style = Stroke(1.5.dp.toPx()))
-            val fh = h * level
-            drawRoundRect(
-                Brush.verticalGradient(listOf(Color(0xFFFFF6C8), EqYellow, Color(0x00FDE471)),
-                    startY = top + h - fh, endY = top + h),
-                Offset(cx - w * 0.14f, top + h - fh), Size(w * 0.28f, fh), CornerRadius(w * 0.14f),
-            )
-        }
-    }
-}
-
 /** Engranaje de configuraciones, en una esquina. Por ahora solo se ve; su pantalla se hace después. */
 @Composable
 private fun EqGear(modifier: Modifier) {
@@ -541,6 +477,40 @@ private fun EqGear(modifier: Modifier) {
     }
 }
 
+/** Fila de un perfil AutoEq: mini curva, nombre y dispositivo. Tocarla aplica la corrección. */
+@Composable
+private fun EqAutoRow(p: AutoEqProfile, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) Color(0xFF1A1A10) else Color.Transparent)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.size(92.dp, 38.dp)) {
+            val path = Path()
+            val n = p.gains.size - 1
+            for (i in 0..n) {
+                val x = size.width * i / n
+                val y = size.height / 2f - p.gains[i] / 6f * (size.height * 0.45f)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawLine(EqTrack, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1.dp.toPx())
+            drawPath(path, if (selected) EqYellow else EqIdle, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(
+                p.name,
+                style = TextStyle(color = if (selected) EqYellow else EqInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            )
+            BasicText(p.device, style = TextStyle(color = EqDim, fontSize = 12.sp))
+        }
+    }
+}
+
 @Composable
 fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     val levels = rememberLiveLevels(state.isPlaying)
@@ -549,14 +519,13 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     val qs = remember { mutableStateListOf(*FidelidacFx.eqQ.toTypedArray()) }
     var sel by remember { mutableIntStateOf(0) }
     var preset by remember { mutableIntStateOf(0) }
-    var room by remember { mutableIntStateOf(-1) }
     var bass by remember { mutableFloatStateOf(FidelidacFx.bassDb) }
     var treble by remember { mutableFloatStateOf(FidelidacFx.trebleDb) }
     var atmos by remember { mutableFloatStateOf(FidelidacFx.stereo) }
     var reverb by remember { mutableFloatStateOf(FidelidacFx.reverb) }
     var music by remember { mutableFloatStateOf(FidelidacFx.musicGain) }
-    var studio by remember { mutableStateOf(false) }
-    var voiceLevel by remember { mutableFloatStateOf(0f) }
+    var autoQuery by remember { mutableStateOf("") }
+    var autoName by remember { mutableStateOf<String?>(null) }
 
     BackHandler { drawer.close() }
 
@@ -570,16 +539,6 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
         types[i] = t
         FidelidacFx.setBandType(i, t)
         preset = -1
-    }
-
-    fun applyRoom(i: Int) {
-        room = i
-        val r = ROOM_PRESETS[i]
-        reverb = r.reverb; FidelidacFx.setReverb(r.reverb)
-        atmos = r.atmos; FidelidacFx.setStereo(r.atmos)
-        bass = r.bass; FidelidacFx.setBass(r.bass)
-        treble = r.treble; FidelidacFx.setTreble(r.treble)
-        FidelidacFx.setMono(r.mono)
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -632,8 +591,6 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                 EQ_PRESETS.forEachIndexed { pi, p ->
                     EqPill(p.name, pi == preset) {
                         preset = pi
-                        room = -1
-                        FidelidacFx.setMono(false)
                         for (i in 0 until FidelidacFx.EQ_BANDS) {
                             eq[i] = p.gains[i]
                             FidelidacFx.setEq(i, p.gains[i])
@@ -671,53 +628,29 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                     label = "bass",
                     valueText = eqDbText(bass),
                     norm = (bass + 10f) / 20f,
-                    onNorm = { q -> bass = q * 20f - 10f; FidelidacFx.setBass(bass); room = -1 },
+                    onNorm = { q -> bass = q * 20f - 10f; FidelidacFx.setBass(bass) },
                     onReset = { bass = 0f; FidelidacFx.setBass(0f) },
                 )
                 EqKnob(
                     label = "treble",
                     valueText = eqDbText(treble),
                     norm = (treble + 10f) / 20f,
-                    onNorm = { q -> treble = q * 20f - 10f; FidelidacFx.setTreble(treble); room = -1 },
+                    onNorm = { q -> treble = q * 20f - 10f; FidelidacFx.setTreble(treble) },
                     onReset = { treble = 0f; FidelidacFx.setTreble(0f) },
                 )
                 EqKnob(
                     label = "reverb",
                     valueText = "${(reverb * 100).roundToInt()}%",
                     norm = reverb,
-                    onNorm = { q -> reverb = q; FidelidacFx.setReverb(q); room = -1 },
+                    onNorm = { q -> reverb = q; FidelidacFx.setReverb(q) },
                     onReset = { reverb = 0f; FidelidacFx.setReverb(0f) },
                 )
                 EqKnob(
                     label = "atmos",
                     valueText = "${(atmos * 100).roundToInt()}%",
                     norm = atmos,
-                    onNorm = { q -> atmos = q; FidelidacFx.setStereo(q); room = -1 },
+                    onNorm = { q -> atmos = q; FidelidacFx.setStereo(q) },
                     onReset = { atmos = 0f; FidelidacFx.setStereo(0f) },
-                )
-            }
-
-            // Modo Creación en Estudio: quita la voz y el deslizador la sube o baja
-            Spacer(Modifier.height(22.dp))
-            EqPill("Modo Creación en Estudio", studio) {
-                studio = !studio
-                FidelidacFx.setVoice(if (studio) voiceLevel else 1f)
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                BasicText(
-                    "VOICE ${(voiceLevel * 100).roundToInt()}%",
-                    style = TextStyle(color = if (studio) EqInk else EqDim, fontSize = 11.sp, letterSpacing = 1.sp),
-                    modifier = Modifier.width(92.dp),
-                )
-                EqSlider(
-                    value = voiceLevel,
-                    max = 1.5f,
-                    onChange = { v ->
-                        voiceLevel = v
-                        if (studio) FidelidacFx.setVoice(v)
-                    },
-                    modifier = Modifier.weight(1f).graphicsLayer { alpha = if (studio) 1f else 0.35f },
                 )
             }
 
@@ -732,18 +665,51 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                 )
             }
 
-            // Presets de sala y sonido
+            // AutoEq: correcciones automáticas por modelo de audífonos e IEMs
             Spacer(Modifier.height(18.dp))
-            EqLabel("ROOM")
+            EqLabel("AUTOEQ")
             Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(EqPill)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                ROOM_PRESETS.forEachIndexed { ri, r ->
-                    EqPill(r.name, ri == room) { applyRoom(ri) }
-                }
+                BasicTextField(
+                    value = autoQuery,
+                    onValueChange = { autoQuery = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = EqInk, fontSize = 15.sp),
+                    cursorBrush = SolidColor(EqYellow),
+                    decorationBox = { inner ->
+                        if (autoQuery.isEmpty()) {
+                            BasicText("Search headphones or IEMs", style = TextStyle(color = EqDim, fontSize = 15.sp))
+                        }
+                        inner()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
+            Spacer(Modifier.height(8.dp))
+            AUTOEQ_PROFILES
+                .filter { p ->
+                    autoQuery.isBlank() ||
+                        p.name.contains(autoQuery, ignoreCase = true) ||
+                        p.device.contains(autoQuery, ignoreCase = true)
+                }
+                .forEach { prof ->
+                    EqAutoRow(prof, selected = prof.name == autoName) {
+                        autoName = prof.name
+                        preset = -1
+                        prof.gains.forEachIndexed { i, g ->
+                            eq[i] = g
+                            FidelidacFx.setEq(i, g)
+                            types[i] = FidelidacFx.TYPE_PEAK
+                            FidelidacFx.setBandType(i, FidelidacFx.TYPE_PEAK)
+                        }
+                    }
+                }
 
             Spacer(Modifier.navigationBarsPadding().height(28.dp))
         }

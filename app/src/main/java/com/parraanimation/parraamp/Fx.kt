@@ -42,6 +42,9 @@ object FidelidacFx {
         private set
     @Volatile var musicGain: Float = 1f
         private set
+    // Audio mono: junta izquierda y derecha en una sola señal
+    @Volatile var mono: Boolean = false
+        private set
     // Ecualizador de 8 bandas, en dB (-12 a +12). Se reemplaza el arreglo entero en cada cambio.
     @Volatile var eqDb: FloatArray = FloatArray(EQ_BANDS)
         private set
@@ -67,6 +70,7 @@ object FidelidacFx {
         stereo = p.getFloat("stereo", 0f)
         voiceGain = p.getFloat("voice", 1f)
         musicGain = p.getFloat("music", 1f)
+        mono = p.getBoolean("mono", false)
         eqDb = FloatArray(EQ_BANDS) { p.getFloat("eqv2_$it", 0f) }
         eqType = IntArray(EQ_BANDS) { p.getInt("type$it", TYPE_PEAK) }
         eqQ = FloatArray(EQ_BANDS) { p.getFloat("q$it", 1.1f) }
@@ -79,6 +83,11 @@ object FidelidacFx {
     fun setReverb(v: Float) { reverb = v.coerceIn(0f, 1f); changed("reverb", reverb) }
     fun setStereo(v: Float) { stereo = v.coerceIn(0f, 1f); changed("stereo", stereo) }
     fun setVoice(v: Float) { voiceGain = v.coerceIn(0f, 1.5f); changed("voice", voiceGain) }
+    fun setMono(v: Boolean) {
+        mono = v
+        version += 1
+        prefs?.edit()?.putBoolean("mono", v)?.apply()
+    }
     fun setMusic(v: Float) { musicGain = v.coerceIn(0f, 1.5f); changed("music", musicGain) }
     fun setBandType(band: Int, type: Int) {
         if (band !in 0 until EQ_BANDS) return
@@ -111,7 +120,7 @@ object FidelidacFx {
     /** Deja todo en cero: el audio vuelve a pasar sin tocarse. */
     fun resetAll() {
         bassDb = 0f; trebleDb = 0f; reverb = 0f; stereo = 0f
-        voiceGain = 1f; musicGain = 1f
+        voiceGain = 1f; musicGain = 1f; mono = false
         eqDb = FloatArray(EQ_BANDS)
         eqType = IntArray(EQ_BANDS) { TYPE_PEAK }
         eqQ = FloatArray(EQ_BANDS) { 1.1f }
@@ -119,7 +128,7 @@ object FidelidacFx {
         version += 1
         prefs?.edit()?.apply {
             putFloat("bass", 0f); putFloat("treble", 0f); putFloat("reverb", 0f); putFloat("stereo", 0f)
-            putFloat("voice", 1f); putFloat("music", 1f)
+            putFloat("voice", 1f); putFloat("music", 1f); putBoolean("mono", false)
             for (i in 0 until EQ_BANDS) {
                 putFloat("eqv2_$i", 0f); putInt("type$i", TYPE_PEAK); putFloat("q$i", 1.1f)
             }
@@ -269,6 +278,7 @@ internal class FxEngine {
     private var wetGain = 0f
     private var voiceG = 1f
     private var musicG = 1f
+    private var monoOn = false
 
     var outL = 0f
         private set
@@ -328,8 +338,9 @@ internal class FxEngine {
         }
         voiceG = FidelidacFx.voiceGain
         musicG = FidelidacFx.musicGain
+        monoOn = FidelidacFx.mono
         bypass = !FidelidacFx.enabled || abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
-            voiceG == 1f && musicG == 1f
+            voiceG == 1f && musicG == 1f && !monoOn
         setShelf(bassL, rate, 120.0, bass.toDouble(), false)
         setShelf(bassR, rate, 120.0, bass.toDouble(), false)
         setShelf(trebL, rate, 6000.0, treble.toDouble(), true)
@@ -354,6 +365,11 @@ internal class FxEngine {
         var l0 = l0In
         var r0 = r0In
         val stereoIn = channels == 2
+        if (stereoIn && monoOn) {
+            val m = (l0 + r0) * 0.5f
+            l0 = m
+            r0 = m
+        }
         // Voz = parte central (M), música = parte de los lados (S)
         if (stereoIn && (voiceG != 1f || musicG != 1f)) {
             val m = (l0 + r0) * 0.5f * voiceG

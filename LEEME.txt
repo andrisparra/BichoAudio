@@ -1,5 +1,5 @@
-BichoAudio - v19: pantalla de ecualizador rehecha igual a la referencia, en ingles, con franjas que laten y ATMOS.
+BichoAudio - v20: zonas doradas que laten, primera linea Bass/Treble/Reverb/ATMOS, Modo Creacion en Estudio, presets de sala, Mono y engranaje.
 
 cd ~/BichoAudio
-unzip -o ~/storage/downloads/bichoaudio_ecualizador_v19.zip -d ~/BichoAudio
-git add -A && git commit -m "Ecualizador v19" && git push
+unzip -o ~/storage/downloads/bichoaudio_ecualizador_v20.zip -d ~/BichoAudio
+git add -A && git commit -m "Ecualizador v20" && git push

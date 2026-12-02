@@ -1,5 +1,13 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -227,6 +235,79 @@ fun EqualizerOverlay(state: PlayerState, drawer: EqualizerDrawer) {
 
 // ------------------------------- Pantalla -------------------------------
 
+private val BichoGold = Color(0xFFFDE471)
+
+private class Preset(val name: String, val gains: FloatArray)
+private val PRESETS = listOf(
+    Preset("Flat", floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
+    Preset("Bass", floatArrayOf(6f, 5f, 3f, 1f, 0f, 0f, 0f, 0f)),
+    Preset("Rock", floatArrayOf(4f, 3f, -1f, -2f, 1f, 3f, 4f, 4f)),
+    Preset("Pop", floatArrayOf(-1f, 2f, 4f, 4f, 2f, 0f, -1f, -1f)),
+    Preset("Jazz", floatArrayOf(3f, 2f, 1f, 2f, -2f, -2f, 0f, 2f)),
+    Preset("Vocal", floatArrayOf(-3f, -2f, 0f, 3f, 4f, 3f, 1f, 0f)),
+    Preset("Classic", floatArrayOf(3f, 2f, 0f, 0f, -1f, -1f, 0f, 2f)),
+    Preset("Electro", floatArrayOf(5f, 4f, 1f, 0f, -2f, 1f, 3f, 5f)),
+)
+
+@Composable
+private fun PresetRow(selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PRESETS.forEachIndexed { i, p ->
+            val on = i == selected
+            BasicText(
+                p.name.uppercase(),
+                style = TextStyle(
+                    color = if (on) Color.Black else Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (on) BichoGold else Color(0xFF141416))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                        onSelect(i)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+/** Tres válvulas (graves, medios, agudos) cuyo filamento se enciende con el nivel de la música. */
+@Composable
+private fun ValveMeters(levels: LiveLevels, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        @Suppress("UNUSED_VARIABLE") val redraw = levels.tick
+        val lv = floatArrayOf(levels.avg(0, 8), levels.avg(9, 25), levels.avg(26, 39))
+        val slot = size.width / 3f
+        for (k in 0 until 3) {
+            val level = (lv[k] * 1.4f).coerceIn(0.05f, 1f)
+            val cx = slot * (k + 0.5f)
+            val w = slot * 0.46f
+            val h = size.height * 0.94f
+            val top = (size.height - h) / 2f
+            // Ampolla de cristal
+            drawRoundRect(
+                Color(0x33FFFFFF), Offset(cx - w / 2f, top), Size(w, h),
+                CornerRadius(w / 2f), style = Stroke(2.dp.toPx()),
+            )
+            // Filamento que sube con la música
+            val fh = h * level
+            drawRoundRect(
+                Brush.verticalGradient(listOf(Color(0xFFFFF6C8), BichoGold, Color(0x00FDE471)),
+                    startY = top + h - fh, endY = top + h),
+                Offset(cx - w * 0.16f, top + h - fh), Size(w * 0.32f, fh), CornerRadius(w * 0.16f),
+            )
+            // Resplandor en la base
+            drawCircle(BichoGold.copy(alpha = 0.10f + 0.45f * level), radius = w * 0.9f,
+                center = Offset(cx, top + h))
+        }
+    }
+}
+
 @Composable
 fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     val levels = rememberLiveLevels(state.isPlaying)
@@ -235,6 +316,9 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     var treble by remember { mutableFloatStateOf(FidelidacFx.trebleDb) }
     var stereo by remember { mutableFloatStateOf(FidelidacFx.stereo) }
     var reverb by remember { mutableFloatStateOf(FidelidacFx.reverb) }
+    var voice by remember { mutableFloatStateOf(FidelidacFx.voiceGain) }
+    var music by remember { mutableFloatStateOf(FidelidacFx.musicGain) }
+    var presetIdx by remember { mutableIntStateOf(0) }
     val speed = state.speed
 
     Column(
@@ -267,50 +351,76 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
             )
             BasicText(
                 "reset",
-                style = TextStyle(color = EqGold, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                style = TextStyle(color = BichoGold, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
                 modifier = Modifier
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                         FidelidacFx.resetAll()
                         for (i in eq.indices) eq[i] = 0f
-                        bass = 0f; treble = 0f; stereo = 0f; reverb = 0f
+                        bass = 0f; treble = 0f; stereo = 0f; reverb = 0f; voice = 1f; music = 1f
+                        presetIdx = 0
                         state.changeSpeed(1f)
                     }
                     .padding(12.dp)
             )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // Ecualizador de 8 bandas
+        // Presets preconfigurados
+        PresetRow(presetIdx) { i ->
+            presetIdx = i
+            PRESETS[i].gains.forEachIndexed { b, g -> eq[b] = g; FidelidacFx.setEq(b, g) }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // Ecualizador de 8 bandas, en amarillo BichoAudio
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             val labels = listOf("63", "160", "400", "1k", "2.5k", "6.3k", "10k", "16k")
             for (i in 0 until FidelidacFx.EQ_BANDS) {
                 EqSlider(
                     label = labels[i],
                     db = eq[i],
-                    color = Color.hsv(20f + 270f * i / (FidelidacFx.EQ_BANDS - 1), 0.65f, 1f),
+                    color = BichoGold,
                     levels = levels,
                     band = bandOf(FidelidacFx.EQ_FREQS[i]),
-                    onDb = { v -> eq[i] = v; FidelidacFx.setEq(i, v) },
+                    onDb = { v -> eq[i] = v; FidelidacFx.setEq(i, v); presetIdx = -1 },
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // Ruedas
+        // Logo BichoAudio al centro
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Image(
+                painter = painterResource(R.drawable.bichoaudio_logo),
+                contentDescription = "BichoAudio",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(width = 180.dp, height = 86.dp),
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Válvulas en tiempo real
+        ValveMeters(levels, Modifier.fillMaxWidth().height(96.dp))
+
+        Spacer(Modifier.height(22.dp))
+
+        // Ruedas: tono
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             FlatWheel(
                 label = "bass", valueText = fmtDb(bass), norm = (bass + 10f) / 20f, bipolar = true, steps = 40,
                 color = BassColor, levels = levels, glowOf = { glow(it.avg(0, 10)) },
-                onNorm = { q -> bass = q * 20f - 10f; FidelidacFx.setBass(bass) },
+                onNorm = { q -> bass = q * 20f - 10f; FidelidacFx.setBass(bass); presetIdx = -1 },
                 onReset = { bass = 0f; FidelidacFx.setBass(0f) }
             )
             FlatWheel(
                 label = "treble", valueText = fmtDb(treble), norm = (treble + 10f) / 20f, bipolar = true, steps = 40,
                 color = TrebleColor, levels = levels, glowOf = { glow(it.avg(31, 39)) },
-                onNorm = { q -> treble = q * 20f - 10f; FidelidacFx.setTreble(treble) },
+                onNorm = { q -> treble = q * 20f - 10f; FidelidacFx.setTreble(treble); presetIdx = -1 },
                 onReset = { treble = 0f; FidelidacFx.setTreble(0f) }
             )
             FlatWheel(
@@ -320,7 +430,8 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                 onReset = { stereo = 0f; FidelidacFx.setStereo(0f) }
             )
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
+        // Ruedas: velocidad y reverb
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             FlatWheel(
                 label = "speed", valueText = String.format(Locale.US, "%.2fx", speed),
@@ -336,10 +447,26 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                 onReset = { reverb = 0f; FidelidacFx.setReverb(0f) }
             )
         }
+        Spacer(Modifier.height(18.dp))
+        // Ruedas: voz y música (karaoke / acapella)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            FlatWheel(
+                label = "voz", valueText = "${(voice * 100).roundToInt()}%", norm = voice / 1.5f, bipolar = false, steps = 50,
+                color = BichoGold, levels = levels, glowOf = { glow(it.avg(0, 12)) },
+                onNorm = { q -> voice = q * 1.5f; FidelidacFx.setVoice(voice) },
+                onReset = { voice = 1f; FidelidacFx.setVoice(1f) }
+            )
+            FlatWheel(
+                label = "música", valueText = "${(music * 100).roundToInt()}%", norm = music / 1.5f, bipolar = false, steps = 50,
+                color = BichoGold, levels = levels, glowOf = { glow(it.avg(13, 39)) },
+                onNorm = { q -> music = q * 1.5f; FidelidacFx.setMusic(music) },
+                onReset = { music = 1f; FidelidacFx.setMusic(1f) }
+            )
+        }
 
         Spacer(Modifier.height(16.dp))
         BasicText(
-            "Drag a wheel up or right to raise it. Double-tap to reset. Swipe right to go back.",
+            "Arrastra una rueda para subirla o bajarla. Doble toque para reiniciar. Desliza a la derecha para volver.",
             style = TextStyle(color = Color(0xFF6E6E73), fontSize = 12.sp, textAlign = TextAlign.Center),
             modifier = Modifier.fillMaxWidth()
         )

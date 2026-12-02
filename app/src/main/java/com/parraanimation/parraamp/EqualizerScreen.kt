@@ -235,55 +235,80 @@ fun EqualizerOverlay(state: PlayerState, drawer: EqualizerDrawer) {
 
 // ------------------------------- Pantalla -------------------------------
 
-// ------------------------------- Ecualizador -------------------------------
+// ------------------------------- Equalizer -------------------------------
 
-private val EqAccent = Color(0xFFFDE471)
-private val Ink = Color(0xFFE8E8EC)
-private val Dim = Color(0xFF6B6B73)
-private val Hair = Color(0xFF1F1F24)
-private val Chip = Color(0xFF151518)
+private val EqYellow = Color(0xFFFDE471)
+private val EqInk = Color(0xFFFFFFFF)
+private val EqDim = Color(0xFF7A7A82)
+private val EqTrack = Color(0xFF26262B)
+private val EqPill = Color(0xFF141417)
+private val EqIdle = Color(0xFFCFCFD4)
 
-private class Preset(val name: String, val gains: FloatArray)
+private class EqPreset(val name: String, val gains: FloatArray)
 
-private val PRESETS = listOf(
-    Preset("Flat", floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
-    Preset("Bass", floatArrayOf(6f, 5f, 3f, 1f, 0f, 0f, 0f, 0f, 0f, 0f)),
-    Preset("Rock", floatArrayOf(4f, 3f, -1f, -2f, 1f, 3f, 4f, 4f, 3f, 2f)),
-    Preset("Pop", floatArrayOf(-1f, 2f, 4f, 4f, 2f, 0f, -1f, -1f, 0f, 1f)),
-    Preset("Jazz", floatArrayOf(3f, 2f, 1f, 2f, -2f, -2f, 0f, 1f, 2f, 3f)),
-    Preset("Vocal", floatArrayOf(-3f, -2f, 0f, 3f, 4f, 3f, 1f, 0f, -1f, -2f)),
-    Preset("Classic", floatArrayOf(3f, 2f, 0f, 0f, -1f, -1f, 0f, 2f, 3f, 4f)),
-    Preset("Electro", floatArrayOf(5f, 4f, 1f, 0f, -2f, 1f, 3f, 5f, 5f, 4f)),
+private val EQ_PRESETS = listOf(
+    EqPreset("Flat", floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
+    EqPreset("Bass", floatArrayOf(6f, 5f, 3f, 1f, 0f, 0f, 0f, 0f, 0f, 0f)),
+    EqPreset("Rock", floatArrayOf(4f, 3f, -1f, -2f, 1f, 3f, 4f, 4f, 3f, 2f)),
+    EqPreset("Pop", floatArrayOf(-1f, 2f, 4f, 4f, 2f, 0f, -1f, -1f, 0f, 1f)),
+    EqPreset("Jazz", floatArrayOf(3f, 2f, 1f, 2f, -2f, -2f, 0f, 1f, 2f, 3f)),
+    EqPreset("Vocal", floatArrayOf(-3f, -2f, 0f, 3f, 4f, 3f, 1f, 0f, -1f, -2f)),
+    EqPreset("Classic", floatArrayOf(3f, 2f, 0f, 0f, -1f, -1f, 0f, 2f, 3f, 4f)),
+    EqPreset("Electro", floatArrayOf(5f, 4f, 1f, 0f, -2f, 1f, 3f, 5f, 5f, 4f)),
 )
 
-private val TYPE_LABELS = listOf("BELL", "LOW SHELF", "HIGH SHELF", "LOW PASS", "HIGH PASS", "NOTCH")
-private val BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+private val EQ_TYPES = listOf("Bell", "Low Shelf", "High Shelf", "Low Pass", "High Pass", "Notch")
+private val EQ_BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
-private fun eqFmtDb(v: Float) = String.format(Locale.US, "%+.1f", v)
-private fun log2f(x: Float) = ln(x) / ln(2f)
+private fun eqDbText(v: Float) = String.format(Locale.US, "%+.1f", v)
+private fun eqLog2(x: Float) = ln(x) / ln(2f)
 
-/** Respuesta aproximada del ecualizador completo, dibujada como curva. */
 @Composable
-private fun CurveView(eq: List<Float>, types: List<Int>, qs: List<Float>, modifier: Modifier) {
+private fun EqLabel(text: String) {
+    BasicText(text, style = TextStyle(color = EqDim, fontSize = 10.sp, letterSpacing = 2.sp))
+}
+
+@Composable
+private fun EqPill(text: String, on: Boolean, onClick: () -> Unit) {
+    BasicText(
+        text.uppercase(),
+        style = TextStyle(
+            color = if (on) Color.Black else EqInk,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.5.sp,
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (on) EqYellow else EqPill)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    )
+}
+
+/** Respuesta aproximada del ecualizador. La línea dorada late con el nivel general de la música. */
+@Composable
+private fun EqCurve(eq: List<Float>, types: List<Int>, qs: List<Float>, levels: LiveLevels, modifier: Modifier) {
     Canvas(modifier) {
+        @Suppress("UNUSED_VARIABLE") val redraw = levels.tick
         val w = size.width
         val h = size.height
         fun yOf(db: Float) = h / 2f - db / 12f * (h * 0.42f)
         for (db in listOf(-12f, -6f, 0f, 6f, 12f)) {
-            drawLine(if (db == 0f) Ink.copy(alpha = 0.35f) else Hair, Offset(0f, yOf(db)), Offset(w, yOf(db)), 1.dp.toPx())
+            drawLine(EqTrack, Offset(0f, yOf(db)), Offset(w, yOf(db)), 1.dp.toPx())
         }
         for (f in listOf(100f, 1000f, 10000f)) {
-            val x = w * (log2f(f) - log2f(20f)) / (log2f(20000f) - log2f(20f))
-            drawLine(Hair, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
+            val x = w * (eqLog2(f) - eqLog2(20f)) / (eqLog2(20000f) - eqLog2(20f))
+            drawLine(EqTrack, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
         }
         val path = Path()
         val n = 160
         for (k in 0..n) {
             val t = k / n.toFloat()
-            val lf = log2f(20f) + t * (log2f(20000f) - log2f(20f))
+            val lf = eqLog2(20f) + t * (eqLog2(20000f) - eqLog2(20f))
             var db = 0f
             for (i in eq.indices) {
-                val d = lf - log2f(FidelidacFx.EQ_FREQS[i])
+                val d = lf - eqLog2(FidelidacFx.EQ_FREQS[i])
                 val bell = 1f / (1f + (2f * qs[i] * d) * (2f * qs[i] * d))
                 db += when (types[i]) {
                     FidelidacFx.TYPE_LOW_SHELF -> eq[i] / (1f + 2f.pow(2f * d))
@@ -297,65 +322,72 @@ private fun CurveView(eq: List<Float>, types: List<Int>, qs: List<Float>, modifi
             val y = yOf(db.coerceIn(-14f, 14f))
             if (k == 0) path.moveTo(0f, y) else path.lineTo(t * w, y)
         }
-        drawPath(path, EqAccent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        val pulse = levels.overall().coerceIn(0f, 1f)
+        drawPath(path, EqYellow.copy(alpha = 0.18f + 0.35f * pulse), style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path, EqYellow, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
-/** Una banda: deslizar arriba/abajo cambia la ganancia; doble toque la deja en 0 dB. */
+/** Diez bandas. Cada franja dorada late con la energía de su frecuencia. Arrastrar cambia la ganancia. */
 @Composable
-private fun BandStrip(
+private fun EqBands(
     eq: SnapshotStateList<Float>,
     sel: Int,
+    levels: LiveLevels,
     onSelect: (Int) -> Unit,
     onDb: (Int, Float) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+    Row(Modifier.fillMaxWidth()) {
         for (i in 0 until FidelidacFx.EQ_BANDS) {
             val db = eq[i]
+            val isSel = i == sel
+            val band = bandOf(FidelidacFx.EQ_FREQS[i])
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 BasicText(
-                    eqFmtDb(db),
-                    style = TextStyle(color = if (i == sel) EqAccent else Dim, fontSize = 10.sp),
+                    eqDbText(db),
+                    style = TextStyle(color = if (isSel) EqYellow else EqDim, fontSize = 9.sp),
                 )
-                Spacer(Modifier.height(6.dp))
-                Box(
+                Spacer(Modifier.height(4.dp))
+                Canvas(
                     Modifier
                         .fillMaxWidth()
-                        .height(180.dp)
+                        .height(150.dp)
                         .pointerInput(i) {
                             detectVerticalDragGestures { _, drag ->
                                 onDb(i, (eq[i] - drag / size.height * 24f).coerceIn(-12f, 12f))
                             }
                         }
                         .pointerInput(i) {
-                            detectTapGestures(
-                                onTap = { onSelect(i) },
-                                onDoubleTap = { onDb(i, 0f) },
-                            )
-                        },
+                            detectTapGestures(onTap = { onSelect(i) }, onDoubleTap = { onDb(i, 0f) })
+                        }
                 ) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val cx = size.width / 2f
-                        val mid = size.height / 2f
-                        val travel = size.height / 2f - 10.dp.toPx()
-                        val hy = mid - db / 12f * travel
-                        drawLine(Hair, Offset(cx, 0f), Offset(cx, size.height), 2.dp.toPx(), StrokeCap.Round)
-                        drawLine(
-                            EqAccent.copy(alpha = if (i == sel) 0.9f else 0.45f),
-                            Offset(cx, mid), Offset(cx, hy), 2.dp.toPx(), StrokeCap.Round,
-                        )
-                        drawRoundRect(
-                            if (i == sel) EqAccent else Ink.copy(alpha = 0.85f),
-                            Offset(cx - 14.dp.toPx(), hy - 5.dp.toPx()),
-                            Size(28.dp.toPx(), 10.dp.toPx()),
-                            CornerRadius(5.dp.toPx()),
-                        )
-                    }
+                    @Suppress("UNUSED_VARIABLE") val redraw = levels.tick
+                    val lvl = (levels.avg(band, band + 2) * 1.6f).coerceIn(0f, 1f)
+                    val cx = size.width / 2f
+                    val mid = size.height / 2f
+                    val travel = size.height / 2f - 10.dp.toPx()
+                    val hy = mid - db / 12f * travel
+                    drawLine(EqTrack, Offset(cx, 0f), Offset(cx, size.height), 2.dp.toPx(), StrokeCap.Round)
+                    val hw = 26.dp.toPx()
+                    val hh = 9.dp.toPx() * (1f + 0.6f * lvl)
+                    val glowPad = 4.dp.toPx()
+                    drawRoundRect(
+                        EqYellow.copy(alpha = 0.12f + 0.55f * lvl),
+                        Offset(cx - hw / 2f - glowPad, hy - hh / 2f - glowPad),
+                        Size(hw + glowPad * 2f, hh + glowPad * 2f),
+                        CornerRadius((hh + glowPad * 2f) / 2f),
+                    )
+                    drawRoundRect(
+                        if (isSel) EqYellow else EqIdle,
+                        Offset(cx - hw / 2f, hy - hh / 2f),
+                        Size(hw, hh),
+                        CornerRadius(hh / 2f),
+                    )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 BasicText(
-                    BAND_LABELS[i],
-                    style = TextStyle(color = if (i == sel) Ink else Dim, fontSize = 10.sp),
+                    EQ_BAND_LABELS[i],
+                    style = TextStyle(color = if (isSel) EqInk else EqDim, fontSize = 10.sp),
                     modifier = Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() }, indication = null,
                     ) { onSelect(i) },
@@ -365,26 +397,9 @@ private fun BandStrip(
     }
 }
 
+/** Perilla: arrastrar arriba/abajo la sube o la baja; doble toque la reinicia. */
 @Composable
-private fun Pill(text: String, on: Boolean, onClick: () -> Unit) {
-    BasicText(
-        text,
-        style = TextStyle(
-            color = if (on) Color.Black else Ink,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-        ),
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (on) EqAccent else Chip)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-    )
-}
-
-/** Perilla de giro: arrastrar arriba/abajo la sube o la baja; doble toque la reinicia. */
-@Composable
-private fun Knob(
+private fun EqKnob(
     label: String,
     valueText: String,
     norm: Float,
@@ -396,60 +411,30 @@ private fun Knob(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(
             Modifier
-                .size(62.dp)
+                .size(50.dp)
                 .pointerInput(Unit) {
-                    detectVerticalDragGestures { _, drag -> onNorm((cur - drag / 220f).coerceIn(0f, 1f)) }
+                    detectVerticalDragGestures { _, drag -> onNorm((cur - drag / 200f).coerceIn(0f, 1f)) }
                 }
                 .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onReset() }) }
         ) {
-            val r = size.minDimension / 2f - 5.dp.toPx()
+            val r = size.minDimension / 2f - 4.dp.toPx()
             val c = Offset(size.width / 2f, size.height / 2f)
-            val start = 135f
-            val sweep = 270f
             val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
-            val box = Size(r * 2f, r * 2f)
             val tl = Offset(c.x - r, c.y - r)
-            drawArc(Hair, start, sweep, useCenter = false, topLeft = tl, size = box, style = stroke)
-            drawArc(EqAccent, start, sweep * norm, useCenter = false, topLeft = tl, size = box, style = stroke)
-            val a = Math.toRadians((start + sweep * norm).toDouble())
+            val box = Size(r * 2f, r * 2f)
+            drawArc(EqTrack, startAngle = 135f, sweepAngle = 270f, useCenter = false, topLeft = tl, size = box, style = stroke)
+            drawArc(EqYellow, startAngle = 135f, sweepAngle = 270f * norm, useCenter = false, topLeft = tl, size = box, style = stroke)
+            val a = Math.toRadians(135.0 + 270.0 * norm)
             drawLine(
-                Ink,
+                EqInk,
                 Offset(c.x + cos(a).toFloat() * r * 0.35f, c.y + sin(a).toFloat() * r * 0.35f),
-                Offset(c.x + cos(a).toFloat() * r * 0.8f, c.y + sin(a).toFloat() * r * 0.8f),
+                Offset(c.x + cos(a).toFloat() * r * 0.85f, c.y + sin(a).toFloat() * r * 0.85f),
                 2.dp.toPx(), StrokeCap.Round,
             )
         }
-        Spacer(Modifier.height(4.dp))
-        BasicText(valueText, style = TextStyle(color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
-        BasicText(label.uppercase(), style = TextStyle(color = Dim, fontSize = 9.sp, letterSpacing = 1.sp))
-    }
-}
-
-/** Tres válvulas en tiempo real: el filamento dorado sube con los graves, medios y agudos. */
-@Composable
-private fun TubeMeters(levels: LiveLevels, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        @Suppress("UNUSED_VARIABLE") val redraw = levels.tick
-        val lv = floatArrayOf(levels.avg(0, 8), levels.avg(9, 25), levels.avg(26, 39))
-        val slot = size.width / 3f
-        for (k in 0 until 3) {
-            val level = (lv[k] * 1.4f).coerceIn(0.05f, 1f)
-            val cx = slot * (k + 0.5f)
-            val w = slot * 0.4f
-            val h = size.height * 0.92f
-            val top = (size.height - h) / 2f
-            drawRoundRect(
-                Hair, Offset(cx - w / 2f, top), Size(w, h), CornerRadius(w / 2f),
-                style = Stroke(1.5.dp.toPx()),
-            )
-            val fh = h * level
-            drawRoundRect(
-                Brush.verticalGradient(listOf(Color(0xFFFFF6C8), EqAccent, Color(0x00FDE471)),
-                    startY = top + h - fh, endY = top + h),
-                Offset(cx - w * 0.14f, top + h - fh), Size(w * 0.28f, fh), CornerRadius(w * 0.14f),
-            )
-            drawCircle(EqAccent.copy(alpha = 0.08f + 0.35f * level), radius = w * 0.8f, center = Offset(cx, top + h))
-        }
+        Spacer(Modifier.height(6.dp))
+        BasicText(valueText, style = TextStyle(color = EqInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
+        BasicText(label.uppercase(), style = TextStyle(color = EqDim, fontSize = 9.sp, letterSpacing = 1.sp))
     }
 }
 
@@ -461,18 +446,25 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     val qs = remember { mutableStateListOf(*FidelidacFx.eqQ.toTypedArray()) }
     var sel by remember { mutableIntStateOf(0) }
     var preset by remember { mutableIntStateOf(0) }
-    var enabled by remember { mutableStateOf(FidelidacFx.enabled) }
     var bass by remember { mutableFloatStateOf(FidelidacFx.bassDb) }
     var treble by remember { mutableFloatStateOf(FidelidacFx.trebleDb) }
-    var stereo by remember { mutableFloatStateOf(FidelidacFx.stereo) }
+    var atmos by remember { mutableFloatStateOf(FidelidacFx.stereo) }
     var reverb by remember { mutableFloatStateOf(FidelidacFx.reverb) }
     var voice by remember { mutableFloatStateOf(FidelidacFx.voiceGain) }
     var music by remember { mutableFloatStateOf(FidelidacFx.musicGain) }
     val speed = state.speed
 
+    BackHandler { drawer.close() }
+
     fun setDb(i: Int, v: Float) {
         eq[i] = v
         FidelidacFx.setEq(i, v)
+        preset = -1
+    }
+
+    fun setType(i: Int, t: Int) {
+        types[i] = t
+        FidelidacFx.setBandType(i, t)
         preset = -1
     }
 
@@ -485,50 +477,55 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp)
     ) {
-        // Cabecera
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Canvas(
-                Modifier
-                    .size(44.dp)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        drawer.close()
-                    }
-                    .padding(10.dp)
-            ) {
-                drawLine(Ink, Offset(size.width * .7f, size.height * .1f), Offset(size.width * .3f, size.height * .5f), 2.dp.toPx(), StrokeCap.Round)
-                drawLine(Ink, Offset(size.width * .3f, size.height * .5f), Offset(size.width * .7f, size.height * .9f), 2.dp.toPx(), StrokeCap.Round)
-            }
-            BasicText(
-                "EQUALIZER",
-                style = TextStyle(color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp),
-                modifier = Modifier.weight(1f).padding(start = 6.dp),
+        Spacer(Modifier.height(12.dp))
+
+        // Banner
+        Image(
+            painter = painterResource(R.drawable.eq_banner),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 7.dp).height(150.dp),
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        // Logo, insignia Hi-Res y texto
+        Row(Modifier.padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(R.drawable.bichoaudio_logo),
+                contentDescription = "BichoAudio",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(width = 80.dp, height = 38.dp),
             )
-            Pill(if (enabled) "ON" else "BYPASS", enabled) {
-                enabled = !enabled
-                FidelidacFx.setEnabled(enabled)
-            }
-            Spacer(Modifier.width(8.dp))
-            Pill("RESET", false) {
-                FidelidacFx.resetAll()
-                for (i in 0 until FidelidacFx.EQ_BANDS) {
-                    eq[i] = 0f; types[i] = FidelidacFx.TYPE_PEAK; qs[i] = 1.1f
-                }
-                enabled = true
-                bass = 0f; treble = 0f; stereo = 0f; reverb = 0f; voice = 1f; music = 1f
-                preset = 0
-                state.changeSpeed(1f)
+            Spacer(Modifier.width(12.dp))
+            Image(
+                painter = painterResource(R.drawable.hires_audio),
+                contentDescription = "Hi-Res Audio",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(31.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column {
+                BasicText(
+                    "HIGH-RES MUSIC",
+                    style = TextStyle(color = EqInk, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                )
+                BasicText(
+                    "CONNECT YOUR DAC!",
+                    style = TextStyle(color = EqInk, fontSize = 14.sp),
+                )
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
 
         // Presets
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PRESETS.forEachIndexed { pi, p ->
-                Pill(p.name.uppercase(), pi == preset) {
+            EQ_PRESETS.forEachIndexed { pi, p ->
+                EqPill(p.name, pi == preset) {
                     preset = pi
                     for (i in 0 until FidelidacFx.EQ_BANDS) {
                         eq[i] = p.gains[i]
@@ -541,89 +538,83 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
         }
 
         Spacer(Modifier.height(18.dp))
-        BasicText("RESPONSE", style = TextStyle(color = Dim, fontSize = 10.sp, letterSpacing = 2.sp))
+        EqLabel("RESPONSE")
         Spacer(Modifier.height(6.dp))
-        CurveView(eq.toList(), types.toList(), qs.toList(), Modifier.fillMaxWidth().height(110.dp))
+        EqCurve(eq.toList(), types.toList(), qs.toList(), levels, Modifier.fillMaxWidth().height(90.dp))
 
         Spacer(Modifier.height(16.dp))
-        BasicText("BANDS", style = TextStyle(color = Dim, fontSize = 10.sp, letterSpacing = 2.sp))
-        Spacer(Modifier.height(6.dp))
-        BandStrip(eq, sel, onSelect = { sel = it }, onDb = { i, v -> setDb(i, v) })
+        EqLabel("BANDS")
+        Spacer(Modifier.height(4.dp))
+        EqBands(eq, sel, levels, onSelect = { sel = it }, onDb = { i, v -> setDb(i, v) })
 
-        // Tipo y Q de la banda seleccionada
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TYPE_LABELS.forEachIndexed { ti, label ->
-                    Pill(label, types[sel] == ti) {
-                        types[sel] = ti
-                        FidelidacFx.setBandType(sel, ti)
-                        preset = -1
-                    }
-                }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            EQ_TYPES.forEachIndexed { ti, label ->
+                EqPill(label, types[sel] == ti) { setType(sel, ti) }
             }
         }
-        Spacer(Modifier.height(10.dp))
+
+        Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Knob(
-                label = "Q  band ${BAND_LABELS[sel]}",
+            EqKnob(
+                label = "Q band ${EQ_BAND_LABELS[sel]}",
                 valueText = String.format(Locale.US, "%.2f", qs[sel]),
                 norm = (qs[sel] - 0.2f) / 7.8f,
                 onNorm = { q -> val v = 0.2f + q * 7.8f; qs[sel] = v; FidelidacFx.setBandQ(sel, v) },
                 onReset = { qs[sel] = 1.1f; FidelidacFx.setBandQ(sel, 1.1f) },
             )
-            Knob(
+            EqKnob(
                 label = "bass",
-                valueText = eqFmtDb(bass),
+                valueText = eqDbText(bass),
                 norm = (bass + 10f) / 20f,
                 onNorm = { q -> bass = q * 20f - 10f; FidelidacFx.setBass(bass) },
                 onReset = { bass = 0f; FidelidacFx.setBass(0f) },
             )
-            Knob(
+            EqKnob(
                 label = "treble",
-                valueText = eqFmtDb(treble),
+                valueText = eqDbText(treble),
                 norm = (treble + 10f) / 20f,
                 onNorm = { q -> treble = q * 20f - 10f; FidelidacFx.setTreble(treble) },
                 onReset = { treble = 0f; FidelidacFx.setTreble(0f) },
             )
-            Knob(
-                label = "stereo",
-                valueText = "${(stereo * 100).roundToInt()}%",
-                norm = stereo,
-                onNorm = { q -> stereo = q; FidelidacFx.setStereo(q) },
-                onReset = { stereo = 0f; FidelidacFx.setStereo(0f) },
+            EqKnob(
+                label = "atmos",
+                valueText = "${(atmos * 100).roundToInt()}%",
+                norm = atmos,
+                onNorm = { q -> atmos = q; FidelidacFx.setStereo(q) },
+                onReset = { atmos = 0f; FidelidacFx.setStereo(0f) },
             )
         }
 
         Spacer(Modifier.height(18.dp))
-        BasicText("MIX", style = TextStyle(color = Dim, fontSize = 10.sp, letterSpacing = 2.sp))
+        EqLabel("MIX")
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Knob(
-                label = "voz",
+            EqKnob(
+                label = "voice",
                 valueText = "${(voice * 100).roundToInt()}%",
                 norm = voice / 1.5f,
                 onNorm = { q -> voice = q * 1.5f; FidelidacFx.setVoice(voice) },
                 onReset = { voice = 1f; FidelidacFx.setVoice(1f) },
             )
-            Knob(
-                label = "música",
+            EqKnob(
+                label = "music",
                 valueText = "${(music * 100).roundToInt()}%",
                 norm = music / 1.5f,
                 onNorm = { q -> music = q * 1.5f; FidelidacFx.setMusic(music) },
                 onReset = { music = 1f; FidelidacFx.setMusic(1f) },
             )
-            Knob(
+            EqKnob(
                 label = "reverb",
                 valueText = "${(reverb * 100).roundToInt()}%",
                 norm = reverb,
                 onNorm = { q -> reverb = q; FidelidacFx.setReverb(q) },
                 onReset = { reverb = 0f; FidelidacFx.setReverb(0f) },
             )
-            Knob(
+            EqKnob(
                 label = "speed",
                 valueText = String.format(Locale.US, "%.2fx", speed),
                 norm = ((ln(speed) / ln(2f)) + 1f) / 2f,
@@ -632,25 +623,6 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
             )
         }
 
-        Spacer(Modifier.height(18.dp))
-        TubeMeters(levels, Modifier.fillMaxWidth().height(84.dp))
-
-        Spacer(Modifier.height(10.dp))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Image(
-                painter = painterResource(R.drawable.bichoaudio_logo),
-                contentDescription = "BichoAudio",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(width = 160.dp, height = 77.dp),
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        BasicText(
-            "Arrastra una banda o una perilla · doble toque para reiniciar · desliza a la derecha para volver",
-            style = TextStyle(color = Dim, fontSize = 11.sp, textAlign = TextAlign.Center),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.navigationBarsPadding().height(24.dp))
+        Spacer(Modifier.navigationBarsPadding().height(28.dp))
     }
 }

@@ -1,5 +1,5 @@
-BichoAudio - v18: agrega imports faltantes en EqualizerScreen.kt (reemplaza solo este archivo).
+BichoAudio - v19: pantalla de ecualizador rehecha igual a la referencia, en ingles, con franjas que laten y ATMOS.
 
 cd ~/BichoAudio
-unzip -o ~/storage/downloads/bichoaudio_ecualizador_v18.zip -d ~/BichoAudio
-git add -A && git commit -m "Corrige imports ecualizador v18" && git push
+unzip -o ~/storage/downloads/bichoaudio_ecualizador_v19.zip -d ~/BichoAudio
+git add -A && git commit -m "Ecualizador v19" && git push

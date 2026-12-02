@@ -1,9 +1,5 @@
-BichoAudio - Ajustes v3: logo más grande, índice A-Z visible, marquee de títulos en bucle.
+BichoAudio - v4: corrige errores de compilacion en SongRows.kt (reemplaza solo este archivo).
 
-Archivos incluidos (reemplazan los de la v2):
-  SongListScreen.kt, SongRows.kt, AlphabetScroller.kt
-
-PASOS EN TERMUX:
   cd ~/BichoAudio
-  unzip -o ~/storage/downloads/bichoaudio_lista_v3.zip -d ~/BichoAudio
-  git add -A && git commit -m "Logo mas grande, indice A-Z visible, marquee en bucle" && git push
+  unzip -o ~/storage/downloads/bichoaudio_lista_v4.zip -d ~/BichoAudio
+  git add -A && git commit -m "Corrige compilacion SongRows" && git push

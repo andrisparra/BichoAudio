@@ -4,9 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.offset
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -36,6 +33,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -205,7 +203,7 @@ private fun MarqueeText(
         val overflow = (textPx - viewportPx).toFloat()
         scrollX.snapTo(0f)
         if (overflow <= 0f) return@LaunchedEffect
-        val readMs = (overflow * 14).roundToInt().coerceIn(1400, 9000)
+        val readMs = (overflow * 14).toInt().coerceIn(1400, 9000)
         while (true) {
             delay(1500)                                   // pausa al inicio
             scrollX.animateTo(overflow, tween(durationMillis = readMs, easing = LinearEasing))
@@ -227,7 +225,7 @@ private fun MarqueeText(
             maxLines = 1,
             softWrap = false,
             onTextLayout = { textPx = it.size.width },
-            modifier = Modifier.offset { IntOffset(-scrollX.value.roundToInt(), 0) },
+            modifier = Modifier.graphicsLayer { translationX = -scrollX.value },
         )
     }
 }

@@ -139,6 +139,8 @@ import com.parrasoftware.fidelidac.ui.songlist.songsInGroup
 // ---- Paleta: negro profundo, naranja de acento, dorado Hi-Res ----
 val Bg = Color(0xFF0A0A0B)
 val Panel = Color(0xFF151517)
+val Accent = Color(0xFFFF6A00)
+val Gold = Color(0xFFE6C068)
 val Muted = Color(0xFF8E8E93)
 val Light = Color(0xFFD0D0D6)
 
@@ -336,15 +338,69 @@ private fun PermissionScreen(onRequestPermission: () -> Unit) {
 
 // ------------------------------- Biblioteca -------------------------------
 
+@Composable
+internal fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
+    val md = state.item?.mediaMetadata
+    val uri = state.item?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+    val thumb = rememberArt(uri, 160)
+    val frac = (state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+            .background(Color(0xFF2A2A2A))
+            .clickable(onClick = onOpen)
+    ) {
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.08f))) {
+            Box(Modifier.fillMaxWidth(frac).height(2.dp).background(BadgeText))
+        }
+        Row(
+            Modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(Panel), contentAlignment = Alignment.Center) {
+                if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Icon(Icons.Rounded.MusicNote, null, tint = Muted)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(md?.title?.toString() ?: "", color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(md?.artist?.toString() ?: "", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { state.togglePlay() }) {
+                Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Light)
+            }
+            IconButton(onClick = { state.next() }) {
+                Icon(Icons.Rounded.SkipNext, null, tint = Light)
+            }
+        }
+    }
+}
+
 // ------------------------------ Reproduciendo ------------------------------
 
 private val PlayerBg = Color(0xFF000000)
+private val LogoGold = Color(0xFFD4B14E)
 private val GoldStops = listOf(Color(0xFFFFE08A), Color(0xFFF3C94E), Color(0xFFFFF0B3), Color(0xFFE2B33C))
 private val SilverStops = listOf(Color(0xFFF1F3F5), Color(0xFFB9BFC6), Color(0xFFFFFFFF), Color(0xFFA2A9B1))
 
 private data class TrackText(val title: String, val artist: String, val album: String)
 private enum class InfoKind { GOLD, SILVER, GRAY }
 private data class InfoState(val line: String, val kind: InfoKind)
+
+// Pulsación con efecto de rebote suave
+@Composable
+private fun Modifier.pressable(onClick: () -> Unit): Modifier {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        if (pressed) 0.88f else 1f,
+        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+        label = "press"
+    )
+    return this
+        .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+        .clickable(interactionSource = src, indication = null, onClick = onClick)
+}
 
 // ---------------------------- Carrusel vertical ----------------------------
 
@@ -928,6 +984,17 @@ fun codecName(mime: String?): String = when (mime) {
     else -> mime.substringAfter('/').uppercase()
 }
 
+private fun formatLine(sr: Int, br: Int, bits: Int?, codec: String, lossless: Boolean): String {
+    val rate = if (sr > 0) (if (sr % 1000 == 0) "${sr / 1000} kHz" else "%.1f kHz".format(sr / 1000.0)) else null
+    val depth = when {
+        lossless && bits != null && bits > 0 -> "$bits bit"
+        !lossless && br > 0 -> "${br / 1000} kbps"
+        else -> null
+    }
+    val left = listOfNotNull(rate, depth).joinToString(" / ")
+    return listOf(left, codec.takeIf { it != "—" } ?: "").filter { it.isNotEmpty() }.joinToString(" ")
+}
+
 // ------------------------- Calidad del audio -------------------------
 
 data class AudioInfo(val codec: String, val lossless: Boolean, val sampleRate: Int, val bits: Int?, val bitrate: Int) {
@@ -943,6 +1010,8 @@ val AudioInfo.quality: Quality
         lossless -> Quality.LOSSLESS
         else -> Quality.LOSSY
     }
+
+private val TagGold = Color(0xFFF0D46E)
 
 fun losslessMime(mime: String?): Boolean? = when (mime) {
     null -> null
@@ -989,6 +1058,7 @@ internal fun rememberAudioInfo(id: Long?, hintMime: String?): AudioInfo? {
 }
 
 /** Calidad ya analizada de una canción, o null si aún no se ha analizado (para las secciones HiRes y Lossless). */
+internal fun cachedQuality(id: Long): Quality? = infoCache.get(id)?.quality
 
 /** Analiza una canción en segundo plano y la guarda en caché, sin pintar nada. */
 internal suspend fun preloadAudioInfo(ctx: Context, id: Long) {
@@ -1039,7 +1109,41 @@ private val BadgeGold = Color(0xFFD8B866)
 private val BadgeText = Color(0xFFE6CB86)
 private val BadgeFill = Color(0xFF3B3322)
 
+private fun detailText(info: AudioInfo): String {
+    val rate = rateText(info.sampleRate)
+    if (!info.lossless) {
+        return listOfNotNull(rate, info.codec.takeIf { it != "—" }).joinToString(" / ")
+    }
+    val bitsText = info.bits?.takeIf { it > 0 }?.let { "$it bit" }
+    return (listOfNotNull(rate, bitsText).joinToString(" / ") + " " + info.codec).trim()
+}
+
+// HiRes y Lossless: píldora dorada. Lossy: solo texto gris.
 @Composable
+private fun QualityBadge(info: AudioInfo?, size: TextUnit) {
+    if (info == null) return
+    when (info.quality) {
+        Quality.HIRES -> BadgePill("HiRes", size)
+        Quality.LOSSLESS -> BadgePill("Lossless", size)
+        Quality.LOSSY -> Text(
+            "Lossy", color = Color(0xFFBDBDBD), fontSize = size,
+            fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun BadgePill(text: String, size: TextUnit) {
+    val shape = RoundedCornerShape(8.dp)
+    Text(
+        text, color = BadgeText, fontSize = size, fontWeight = FontWeight.Medium,
+        maxLines = 1, softWrap = false,
+        modifier = Modifier.clip(shape).background(BadgeFill)
+            .border(1.5.dp, BadgeGold, shape)
+            .padding(horizontal = (size.value * 0.7f).dp, vertical = (size.value * 0.25f).dp)
+    )
+}
+
 private val artCache = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
@@ -1077,3 +1181,19 @@ internal fun loadArt(ctx: Context, uri: Uri, px: Int): ImageBitmap? = runCatchin
         } finally { r.release() }
     }
 }.getOrNull()
+
+@Composable
+private fun rememberBitDepth(uri: Uri?): Int? {
+    val ctx = LocalContext.current
+    return produceState<Int?>(null, uri) {
+        value = if (uri == null || Build.VERSION.SDK_INT < 31) null else withContext(Dispatchers.IO) {
+            runCatching {
+                val r = MediaMetadataRetriever()
+                try {
+                    r.setDataSource(ctx, uri)
+                    r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)?.toIntOrNull()
+                } finally { r.release() }
+            }.getOrNull()
+        }
+    }.value
+}

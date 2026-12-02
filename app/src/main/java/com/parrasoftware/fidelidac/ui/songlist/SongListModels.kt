@@ -39,6 +39,7 @@ enum class ListTab(val label: String, val alphabetical: Boolean, val emptyText: 
     GENRES("Genres", true, "No genres found"),
     HIRES("HiRes", true, "No Hi-Res songs found"),
     LOSSLESS("Lossless", true, "No lossless songs found"),
+    MOST_PLAYED("Most Played", false, "Play some songs first"),
 }
 
 /** Una celda de la cuadrícula: canción o grupo (artista, álbum, año, género). */

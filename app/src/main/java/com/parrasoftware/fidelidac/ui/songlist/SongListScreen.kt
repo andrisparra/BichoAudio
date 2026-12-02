@@ -29,6 +29,17 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -205,12 +216,13 @@ fun SongListScreen(
 }
 
 private val HeaderHeight = 104.dp
+private val ArrowSize = 38.dp
 
 /**
- * Encabezado: logo a la izquierda y las categorías a su derecha.
- * Se oculta (con logo y categorías juntos) solo al deslizar la lista hacia arriba,
- * y regresa al deslizar hacia abajo. Cambiar de categoría no lo oculta.
- * Con música sonando el logo late suavemente.
+ * Encabezado: logo a la izquierda, el nombre de la categoría actual al centro (en Troika, 31 sp)
+ * y una flecha a la derecha. La flecha parpadea en la primera categoría para indicar que hay más;
+ * al cambiar de categoría desaparece para siempre en esta sesión.
+ * El encabezado completo se oculta solo al deslizar la lista hacia arriba.
  */
 @Composable
 private fun TopBar(
@@ -220,12 +232,6 @@ private fun TopBar(
     beat: () -> Float,
     onTabClick: (Int) -> Unit,
 ) {
-    val tabsState = rememberLazyListState()
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.targetPage }.collect { tabsState.animateScrollToItem(it) }
-    }
-
     val scrolledDown by remember {
         derivedStateOf {
             val list = listStates[pagerState.targetPage]
@@ -236,6 +242,27 @@ private fun TopBar(
         targetValue = if (scrolledDown) 0f else 1f,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "headerShown",
+    )
+
+    // La pista de la flecha se apaga para siempre en cuanto el usuario cambia de categoría.
+    var arrowHintSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { if (it != 0) arrowHintSeen = true }
+    }
+    val arrowShown by animateFloatAsState(
+        targetValue = if (!arrowHintSeen && pagerState.currentPage == 0) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        label = "arrowShown",
+    )
+    val transition = rememberInfiniteTransition(label = "arrowPulse")
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulse",
     )
 
     Box(
@@ -268,46 +295,50 @@ private fun TopBar(
                     },
             )
 
-            LazyRow(
-                state = tabsState,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 14.dp, end = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp)
+                    .clipToBounds(),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
-                    TabLabel(
-                        text = tab.label.uppercase(),
-                        selection = {
-                            1f - (pagerState.currentPage + pagerState.currentPageOffsetFraction - index)
-                                .absoluteValue.coerceIn(0f, 1f)
-                        },
-                        onClick = { onTabClick(index) },
+                AnimatedContent(
+                    targetState = pagerState.currentPage,
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        (slideInHorizontally(tween(320)) { w -> if (forward) w else -w } + fadeIn(tween(260)))
+                            .togetherWith(
+                                slideOutHorizontally(tween(320)) { w -> if (forward) -w else w } + fadeOut(tween(200)),
+                            )
+                    },
+                    label = "headerTitle",
+                ) { page ->
+                    BasicText(
+                        text = tabs[page].label.uppercase(),
+                        maxLines = 1,
+                        softWrap = false,
+                        style = TextStyle(fontFamily = TroikaFamily, fontSize = 31.sp),
+                        color = { FidelColors.TabIdle },
                     )
                 }
             }
+
+            Image(
+                painter = painterResource(R.drawable.next_arrow),
+                contentDescription = "Siguiente categoría",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .padding(end = 16.dp)
+                    .size(ArrowSize)
+                    .graphicsLayer {
+                        alpha = arrowShown * (0.25f + 0.75f * pulse)
+                        translationX = pulse * 4.dp.toPx()
+                    }
+                    .then(
+                        if (arrowShown > 0.5f) Modifier.clickable { onTabClick(pagerState.currentPage + 1) }
+                        else Modifier
+                    ),
+            )
         }
     }
-}
-
-/**
- * Categoría con la tipografía Troika, tamaño de la captura. Puede partirse en dos líneas.
- * La selección (0..1) se lee al dibujar: el color pasa al amarillo del logo de forma continua.
- */
-@Composable
-private fun TabLabel(text: String, selection: () -> Float, onClick: () -> Unit) {
-    BasicText(
-        text = text,
-        maxLines = 2,
-        style = TextStyle(fontFamily = TroikaFamily, fontSize = 24.sp, lineHeight = 26.sp),
-        color = { lerp(FidelColors.TabIdle, FidelColors.LogoYellow, selection()) },
-        modifier = Modifier
-            .widthIn(max = 150.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(vertical = 6.dp),
-    )
 }

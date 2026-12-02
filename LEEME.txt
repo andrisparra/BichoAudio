@@ -1,5 +1,5 @@
-BichoAudio - v8: titulos completos en marquee, categorias 24sp, encabezado oculta solo al bajar la lista.
+BichoAudio - v9: una categoria por pagina, flecha de pista, titulo 31sp, Mas escuchadas.
 
 cd ~/BichoAudio
-unzip -o ~/storage/downloads/bichoaudio_lista_v8.zip -d ~/BichoAudio
-git add -A && git commit -m "Marquee completo, categorias 24sp, encabezado al scroll" && git push
+unzip -o ~/storage/downloads/bichoaudio_lista_v9.zip -d ~/BichoAudio
+git add -A && git commit -m "Una categoria por pagina, flecha, mas escuchadas" && git push

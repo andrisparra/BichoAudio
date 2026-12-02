@@ -24,6 +24,8 @@ internal fun buildTabContent(tab: ListTab, songs: List<UiSong>): TabContent {
             val q = effectiveQuality(it)
             q == Quality.HIRES || q == Quality.LOSSLESS
         }.sortedByKey { it.title }.map(::songEntry)
+        ListTab.MOST_PLAYED -> songs.filter { it.playCount > 0 }
+            .sortedByDescending { it.playCount }.take(200).map(::songEntry)
         ListTab.ARTISTS -> groupEntries(tab, songs) { _, l -> countText(l.size) }.sortedByKey { it.title }
         ListTab.ALBUMS -> groupEntries(tab, songs) { _, l -> l.firstOrNull()?.artist ?: "" }
             .sortedByKey { it.title }

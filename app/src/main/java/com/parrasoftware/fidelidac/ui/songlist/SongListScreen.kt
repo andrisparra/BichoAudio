@@ -65,8 +65,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.absoluteValue
 
 private val TroikaFamily = FontFamily(Font(R.font.troika))
-private val LogoWidth = 96.dp
-private val LogoHeight = 56.dp
+private val LogoWidth = 132.dp
+private val LogoHeight = 76.dp
 
 /**
  * Estado de la pantalla, pensado para vivir arriba (en HiFiApp): así al abrir el reproductor y volver,
@@ -242,7 +242,7 @@ private fun TopBar(
                         scaleX = s
                         scaleY = s
                         alpha = logoAlpha
-                        translationX = (1f - logoAlpha) * 60.dp.toPx()
+                        translationX = (1f - logoAlpha) * 90.dp.toPx()
                     },
             )
         }

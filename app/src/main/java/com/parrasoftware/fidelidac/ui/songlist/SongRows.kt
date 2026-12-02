@@ -1,5 +1,12 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -181,8 +188,8 @@ private fun HiResBadge(songId: Long?, mime: String?) {
 }
 
 /**
- * Texto de una línea. Si no cabe, se desplaza despacio de lado a lado para leerlo completo;
- * si cabe, queda quieto. Usa scroll programático, así que el usuario no lo mueve con el dedo.
+ * Texto de una línea. Si no cabe: pausa al inicio, se lee completo, pausa al final,
+ * regresa suave al principio y vuelve a empezar, en bucle. Si cabe, queda quieto.
  */
 @Composable
 private fun MarqueeText(
@@ -190,35 +197,37 @@ private fun MarqueeText(
     style: TextStyle,
     modifier: Modifier = Modifier,
 ) {
-    val scroll = rememberScrollState()
-    LaunchedEffect(text) {
-        snapshotFlow { scroll.maxValue }
-            .distinctUntilChanged()
-            .collectLatest { max ->
-                scroll.scrollTo(0)
-                if (max <= 0) return@collectLatest
-                while (true) {
-                    delay(1600)
-                    scroll.animateScrollTo(
-                        max,
-                        tween(durationMillis = (max * 14).coerceIn(1400, 9000), easing = LinearEasing),
-                    )
-                    delay(1200)
-                    scroll.scrollTo(0)
-                }
-            }
+    val scrollX = remember(text) { Animatable(0f) }
+    var viewportPx by remember { mutableIntStateOf(0) }
+    var textPx by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(text, viewportPx, textPx) {
+        val overflow = (textPx - viewportPx).toFloat()
+        scrollX.snapTo(0f)
+        if (overflow <= 0f) return@LaunchedEffect
+        val readMs = (overflow * 14).roundToInt().coerceIn(1400, 9000)
+        while (true) {
+            delay(1500)                                   // pausa al inicio
+            scrollX.animateTo(overflow, tween(durationMillis = readMs, easing = LinearEasing))
+            delay(1200)                                   // pausa al final, para leer completo
+            scrollX.animateTo(0f, tween(durationMillis = 700))  // regreso suave al principio
+            delay(800)
+        }
     }
+
     Box(
         modifier
             .fillMaxWidth()
             .clipToBounds()
-            .horizontalScroll(scroll, enabled = false),
+            .onSizeChanged { viewportPx = it.width },
     ) {
         BasicText(
             text = text,
             style = style,
             maxLines = 1,
             softWrap = false,
+            onTextLayout = { textPx = it.size.width },
+            modifier = Modifier.offset { IntOffset(-scrollX.value.roundToInt(), 0) },
         )
     }
 }

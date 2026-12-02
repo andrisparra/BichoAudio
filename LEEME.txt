@@ -1,24 +1,9 @@
-BichoAudio - Lista de canciones v2 (filas, pestañas Troika, logo Hi-Res)
+BichoAudio - Ajustes v3: logo más grande, índice A-Z visible, marquee de títulos en bucle.
 
-ARCHIVOS NUEVOS O CAMBIADOS (ya incluidos en este ZIP):
-  app/src/main/java/com/parrasoftware/fidelidac/ui/songlist/SongListScreen.kt  (cambiado)
-  app/src/main/java/com/parrasoftware/fidelidac/ui/songlist/SongRows.kt        (nuevo: reemplaza la cuadricula)
-  app/src/main/java/com/parrasoftware/fidelidac/ui/songlist/FidelColors.kt     (cambiado)
-  app/src/main/java/com/parrasoftware/fidelidac/ui/songlist/AlphabetScroller.kt (cambiado: usa lista en vez de cuadricula)
-  app/src/main/res/font/troika.otf                                             (nuevo)
-  app/src/main/res/drawable-nodpi/hires_audio.png                              (nuevo)
-
-ARCHIVOS A ELIMINAR (ya no se usan):
-  app/src/main/java/com/parrasoftware/fidelidac/ui/songlist/SongGrid.kt
-  app/src/main/java/com/parrasoftware/fidelidac/ui/songlist/EqualizerKnob.kt
-  app/src/main/res/drawable/hires_audio_badge.png  (solo si existe)
+Archivos incluidos (reemplazan los de la v2):
+  SongListScreen.kt, SongRows.kt, AlphabetScroller.kt
 
 PASOS EN TERMUX:
   cd ~/BichoAudio
-  unzip -o ~/storage/downloads/bichoaudio_lista_v2.zip -d ~/BichoAudio
-  rm -f app/src/main/java/com/parrasoftware/fidelidac/ui/songlist/SongGrid.kt
-  rm -f app/src/main/java/com/parrasoftware/fidelidac/ui/songlist/EqualizerKnob.kt
-  rm -f app/src/main/res/drawable/hires_audio_badge.png
-  git add -A && git commit -m "Lista en filas, pestañas Troika, logo Hi-Res" && git push
-
-Luego GitHub Actions compila el APK. Si falla, copia el error y envíamelo.
+  unzip -o ~/storage/downloads/bichoaudio_lista_v3.zip -d ~/BichoAudio
+  git add -A && git commit -m "Logo mas grande, indice A-Z visible, marquee en bucle" && git push

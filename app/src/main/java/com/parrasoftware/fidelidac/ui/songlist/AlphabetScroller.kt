@@ -65,9 +65,9 @@ internal fun AlphabetScroller(
     }
     val activeLetter by remember { derivedStateOf { dragLetter ?: currentLetter } }
 
-    // Solo se muestra mientras se desliza el dedo; en reposo queda invisible (pero sigue sensible al toque).
+    // Siempre visible, como en la captura; la burbuja grande solo aparece al deslizar.
     val barAlpha by animateFloatAsState(
-        targetValue = if (dragLetter != null) 1f else 0f,
+        targetValue = 1f,
         animationSpec = tween(durationMillis = 180),
         label = "barAlpha",
     )

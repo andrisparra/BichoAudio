@@ -1,9 +1,6 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.animation.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,30 +8,32 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,8 +41,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,19 +54,16 @@ import com.parraanimation.parraamp.R
 import com.parraanimation.parraamp.quality
 import com.parraanimation.parraamp.rememberAudioInfo
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 
-private val RowCover = 46.dp
-private val BadgeWidth = 72.dp
-private val BadgeHeight = 43.dp
+private val CellMin = 84.dp
+private val BadgeSize = 30.dp
 
-/** Lista vertical: portada a la izquierda, título y artista, y el logo Hi-Res solo si la canción lo es. */
+/** Cuadrícula de portadas: cada celda muestra la portada, la insignia Hi-Res y el título con su artista. */
 @Composable
 internal fun SongListPage(
     tab: ListTab,
     content: TabContent?,
-    listState: LazyListState,
+    listState: LazyGridState,
     playingSongId: Long?,
     bottomPadding: Dp,
     onEntryClick: (GridEntry) -> Unit,
@@ -77,25 +75,28 @@ internal fun SongListPage(
         if (content.entries.isEmpty()) {
             BasicText(
                 text = tab.emptyText,
-                style = TextStyle(color = FidelColors.TextSecondary, fontSize = 16.sp),
+                style = TextStyle(color = FidelColors.TextSecondary, fontSize = 16.sp, fontFamily = FontFamily.Default),
                 modifier = Modifier.align(Alignment.Center),
             )
             return@Box
         }
 
         val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = CellMin),
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 8.dp,
-                end = 26.dp, // espacio para el índice alfabético
-                top = 4.dp,
+                start = 12.dp,
+                end = 30.dp, // espacio para el índice alfabético
+                top = 6.dp,
                 bottom = bottomPadding + navBar + 12.dp,
             ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(items = content.entries, key = { it.key }, contentType = { "row" }) { entry ->
-                SongRow(
+            items(items = content.entries, key = { it.key }, contentType = { "cell" }) { entry ->
+                GridCell(
                     entry = entry,
                     isPlaying = entry.songId != null && entry.songId == playingSongId,
                     onClick = { onEntryClick(entry) },
@@ -116,46 +117,58 @@ internal fun SongListPage(
 }
 
 @Composable
-private fun SongRow(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit) {
+private fun GridCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(
         targetValue = if (isPlaying) FidelColors.PlayingRow else Color.Transparent,
-        label = "rowBg",
+        label = "cellBg",
     )
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .pressable(pressedScale = 0.98f, onClick = onClick)
-            .clip(RoundedCornerShape(12.dp))
+            .pressable(pressedScale = 0.96f, onClick = onClick)
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(4.dp),
     ) {
-        CoverImage(
-            uri = entry.cover,
-            px = 180,
-            modifier = Modifier
-                .size(RowCover)
-                .clip(RoundedCornerShape(8.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
                 .background(FidelColors.SurfaceHigh),
-        )
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            MarqueeText(
-                text = entry.title,
-                style = TextStyle(color = FidelColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-            )
-            MarqueeText(
-                text = entry.subtitle,
-                style = TextStyle(color = FidelColors.TextSecondary, fontSize = 13.sp),
-                modifier = Modifier.padding(top = 2.dp),
-            )
+        ) {
+            CoverImage(uri = entry.cover, px = 360, modifier = Modifier.fillMaxSize())
+            if (entry.songId != null) {
+                HiResBadge(
+                    songId = entry.songId,
+                    mime = entry.mime,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(5.dp),
+                )
+            }
         }
-        HiResBadge(songId = entry.songId, mime = entry.mime)
+        MarqueeText(
+            text = entry.title,
+            style = TextStyle(
+                color = FidelColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Default,
+            ),
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        MarqueeText(
+            text = entry.subtitle,
+            style = TextStyle(color = FidelColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Default),
+            modifier = Modifier.padding(top = 1.dp),
+        )
     }
 }
 
-/** Logo Hi-Res a la derecha; solo aparece si la canción es HiRes. Los grupos (artista, álbum...) no lo muestran. */
+/** Insignia Hi-Res sobre la portada; solo aparece si la canción es HiRes. */
 @Composable
-private fun HiResBadge(songId: Long?, mime: String?) {
+private fun HiResBadge(songId: Long?, mime: String?, modifier: Modifier = Modifier) {
     if (songId == null) return
     val info = rememberAudioInfo(songId, mime)
     val show = info?.quality == Quality.HIRES
@@ -174,9 +187,8 @@ private fun HiResBadge(songId: Long?, mime: String?) {
         painter = painterResource(R.drawable.hires_audio),
         contentDescription = "Hi-Res Audio",
         contentScale = ContentScale.Fit,
-        modifier = Modifier
-            .padding(start = 8.dp)
-            .size(width = BadgeWidth, height = BadgeHeight)
+        modifier = modifier
+            .size(BadgeSize)
             .graphicsLayer {
                 scaleX = badgeScale
                 scaleY = badgeScale
@@ -205,9 +217,9 @@ private fun MarqueeText(
         if (overflow <= 0f) return@LaunchedEffect
         val readMs = (overflow * 14).toInt().coerceIn(1400, 9000)
         while (true) {
-            delay(1500)                                   // pausa al inicio
+            delay(1500)                                         // pausa al inicio
             scrollX.animateTo(overflow, tween(durationMillis = readMs, easing = LinearEasing))
-            delay(1200)                                   // pausa al final, para leer completo
+            delay(1200)                                         // pausa al final, para leer completo
             scrollX.animateTo(0f, tween(durationMillis = 700))  // regreso suave al principio
             delay(800)
         }

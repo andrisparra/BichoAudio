@@ -22,16 +22,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
+import com.parraanimation.parraamp.preloadAudioInfo
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -64,8 +69,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.absoluteValue
 
-private val LogoWidth = 240.dp
-private val LogoHeight = 33.dp
+
+private val TroikaFamily = FontFamily(Font(R.font.troika))
+private val LogoWidth = 150.dp
+private val LogoHeight = 71.9.dp
 
 /**
  * Estado de la pantalla, pensado para vivir arriba (en HiFiApp): así al abrir el reproductor y volver,
@@ -74,7 +81,7 @@ private val LogoHeight = 33.dp
 @Stable
 class SongListState internal constructor(
     val pagerState: PagerState,
-    val listStates: List<LazyListState>,
+    val listStates: List<LazyGridState>,
 ) {
     var content by mutableStateOf<Map<ListTab, TabContent>>(emptyMap())
         internal set
@@ -83,10 +90,20 @@ class SongListState internal constructor(
 @Composable
 fun rememberSongListState(songs: List<UiSong>): SongListState {
     val pager = rememberPagerState(pageCount = { ListTab.entries.size })
-    val lists = ListTab.entries.map { rememberLazyListState() }
+    val lists = ListTab.entries.map { rememberLazyGridState() }
     val state = remember(pager, lists) { SongListState(pager, lists) }
-    // Ordenar y agrupar fuera del hilo principal, una sola vez por cambio de biblioteca.
+    val ctx = LocalContext.current
+    var qualityTick by remember { mutableIntStateOf(0) }
+
+    // Analiza en segundo plano la calidad de cada canción (para HiRes y Lossless) y refresca cada tanto.
     LaunchedEffect(songs) {
+        songs.forEachIndexed { i, s ->
+            preloadAudioInfo(ctx, s.id)
+            if ((i + 1) % 60 == 0) qualityTick++
+        }
+        qualityTick++
+    }
+    LaunchedEffect(songs, qualityTick) {
         state.content = withContext(Dispatchers.Default) {
             ListTab.entries.associateWith { buildTabContent(it, songs) }
         }
@@ -187,22 +204,21 @@ fun SongListScreen(
 }
 
 /**
- * Encabezado: logo grande arriba a la izquierda y las secciones debajo.
- * - Al deslizar la lista hacia arriba, el logo sube y se desvanece; las secciones suben con él.
- * - Al alejarte de "all songs", el logo sale hacia la derecha.
+ * Encabezado: logo a la izquierda y las secciones a su derecha.
+ * - Al deslizar la lista hacia arriba, el logo sube y se desvanece.
+ * - Al alejarte de "All Songs", el logo sale hacia la derecha.
  * - Con música sonando, el logo late suavemente; sin música queda quieto.
  */
 @Composable
 private fun TopBar(
     pagerState: PagerState,
-    listStates: List<LazyListState>,
+    listStates: List<LazyGridState>,
     tabs: List<ListTab>,
     beat: () -> Float,
     onTabClick: (Int) -> Unit,
 ) {
     val tabsState = rememberLazyListState()
 
-    // La fila de secciones sigue a la página destino para que la activa siempre quede visible.
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.targetPage }.collect { tabsState.animateScrollToItem(it) }
     }
@@ -226,17 +242,20 @@ private fun TopBar(
     )
     val logoAlpha = pageProgress * scrollProgress
 
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 16.dp, top = 10.dp),
+            .padding(top = 10.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
+                .padding(start = 12.dp)
                 .width(LogoWidth)
                 .height(LogoHeight * scrollProgress)
                 .clipToBounds(),
+            contentAlignment = Alignment.Center,
         ) {
             Image(
                 painter = painterResource(R.drawable.bichoaudio_logo),
@@ -244,8 +263,6 @@ private fun TopBar(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(6.dp)
-                    // El latido y los desplazamientos se leen al dibujar: no recomponen la barra.
                     .graphicsLayer {
                         val s = 1f + 0.03f * beat()
                         scaleX = s
@@ -259,17 +276,14 @@ private fun TopBar(
 
         LazyRow(
             state = tabsState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 8.dp),
-            contentPadding = PaddingValues(end = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 14.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
-                TabPill(
-                    text = tab.label.split(" ")
-                        .joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } },
+                TabLabel(
+                    text = tab.label.uppercase(),
                     selection = {
                         1f - (pagerState.currentPage + pagerState.currentPageOffsetFraction - index)
                             .absoluteValue.coerceIn(0f, 1f)
@@ -282,36 +296,23 @@ private fun TopBar(
 }
 
 /**
- * Sección en cápsula con la tipografía Roboto (la del sistema). La selección (0..1) se lee al dibujar,
- * así que la cápsula dorada sigue el dedo al deslizar sin recomponer la fila.
+ * Sección con la tipografía Troika. La selección (0..1) se lee al dibujar: el título se pinta
+ * del color amarillo del logo de forma continua al deslizar, sin recomponer la fila.
  */
 @Composable
-private fun TabPill(text: String, selection: () -> Float, onClick: () -> Unit) {
+private fun TabLabel(text: String, selection: () -> Float, onClick: () -> Unit) {
     BasicText(
         text = text,
         maxLines = 1,
         softWrap = false,
-        style = TextStyle(fontFamily = FontFamily.Default, fontSize = 20.sp),
-        color = { lerp(FidelColors.TabIdle, FidelColors.TabSelectedText, selection()) },
+        style = TextStyle(fontFamily = TroikaFamily, fontSize = 22.sp),
+        color = { lerp(FidelColors.TabIdle, FidelColors.LogoYellow, selection()) },
         modifier = Modifier
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
             )
-            .drawBehind {
-                val a = selection()
-                if (a > 0f) {
-                    val r = CornerRadius(size.height / 2f)
-                    drawRoundRect(color = FidelColors.TabSelectedFill, cornerRadius = r, alpha = a)
-                    drawRoundRect(
-                        color = FidelColors.TabSelectedBorder,
-                        cornerRadius = r,
-                        style = Stroke(width = 1.5.dp.toPx()),
-                        alpha = a,
-                    )
-                }
-            }
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(vertical = 6.dp),
     )
 }

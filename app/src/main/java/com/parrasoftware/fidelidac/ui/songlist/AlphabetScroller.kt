@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -54,7 +54,7 @@ private val ItemHeight = 17.dp
 @Composable
 internal fun AlphabetScroller(
     content: TabContent,
-    listState: LazyListState,
+    listState: LazyGridState,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current

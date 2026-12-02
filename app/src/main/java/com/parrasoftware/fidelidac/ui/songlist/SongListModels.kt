@@ -31,14 +31,14 @@ data class NowPlayingUi(
 
 /** Secciones de la pantalla. El orden aquí es el orden del deslizamiento. */
 enum class ListTab(val label: String, val alphabetical: Boolean, val emptyText: String) {
-    ALL("all songs", true, "No songs found"),
-    FAVORITES("favorites", true, "No favorites yet"),
-    RECENT("recently added", false, "Nothing added recently"),
-    ARTISTS("artists", true, "No artists found"),
-    ALBUMS("albums", true, "No albums found"),
-    YEAR("year", false, "No years found"),
-    GENRES("genres", true, "No genres found"),
-    MOST_PLAYED("most played", false, "Play some songs first"),
+    ALL("All Songs", true, "No songs found"),
+    RECENT("Recently Added", false, "Nothing added recently"),
+    FAVORITES("Favorites", true, "No favorites yet"),
+    ARTISTS("Artists", true, "No artists found"),
+    ALBUMS("Albums", true, "No albums found"),
+    GENRES("Genres", true, "No genres found"),
+    HIRES("HiRes", true, "No Hi-Res songs found"),
+    LOSSLESS("Lossless", true, "No lossless songs found"),
 }
 
 /** Una celda de la cuadrícula: canción o grupo (artista, álbum, año, género). */

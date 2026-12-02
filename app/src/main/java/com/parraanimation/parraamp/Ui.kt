@@ -1057,6 +1057,18 @@ internal fun rememberAudioInfo(id: Long?, hintMime: String?): AudioInfo? {
     }.value
 }
 
+/** Calidad ya analizada de una canción, o null si aún no se ha analizado (para las secciones HiRes y Lossless). */
+internal fun cachedQuality(id: Long): Quality? = infoCache.get(id)?.quality
+
+/** Analiza una canción en segundo plano y la guarda en caché, sin pintar nada. */
+internal suspend fun preloadAudioInfo(ctx: Context, id: Long) {
+    if (infoCache.get(id) != null) return
+    val loaded = probeGate.withPermit {
+        withContext(Dispatchers.IO) { probeAudio(ctx, ContentUris.withAppendedId(audioCollection(), id)) }
+    }
+    if (loaded != null) infoCache.put(id, loaded)
+}
+
 private fun probeBits(ctx: Context, uri: Uri): Int? {
     if (Build.VERSION.SDK_INT < 31) return null
     return runCatching {

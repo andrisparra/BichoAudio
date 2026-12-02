@@ -12,7 +12,8 @@ object FidelColors {
     val TextSecondary = Color(0xFFB0B0B6)
 
     // Pestañas (tomadas de la captura de referencia)
-    val TabIdle = Color(0xFFFFFCEE)
+    val TabIdle = Color(0xFFFFFFFF)
+    val LogoYellow = Color(0xFFFDE471)
     val TabSelectedText = Color(0xFFFDF1C9)
     val TabSelectedFill = Color(0xFF675C2E)
     val TabSelectedBorder = Color(0xFFC6B758)

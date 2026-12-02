@@ -1,19 +1,33 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
+import com.parraanimation.parraamp.Quality
+import com.parraanimation.parraamp.cachedQuality
+import com.parraanimation.parraamp.losslessMime
+
+/** Calidad de una canción: primero el análisis real del archivo; si aún no existe, el tipo de archivo. */
+private fun effectiveQuality(s: UiSong): Quality? =
+    cachedQuality(s.id) ?: when (losslessMime(s.mime)) {
+        true -> Quality.LOSSLESS
+        false -> Quality.LOSSY
+        null -> null
+    }
+
 /** Se ejecuta en Dispatchers.Default; la UI solo recibe listas ya ordenadas y agrupadas. */
 internal fun buildTabContent(tab: ListTab, songs: List<UiSong>): TabContent {
     val entries: List<GridEntry> = when (tab) {
         ListTab.ALL -> songs.sortedByKey { it.title }.map(::songEntry)
         ListTab.FAVORITES -> songs.filter { it.isFavorite }.sortedByKey { it.title }.map(::songEntry)
         ListTab.RECENT -> songs.sortedByDescending { it.dateAddedSec }.take(200).map(::songEntry)
-        ListTab.MOST_PLAYED -> songs.filter { it.playCount > 0 }
-            .sortedByDescending { it.playCount }.take(200).map(::songEntry)
+        ListTab.HIRES -> songs.filter { effectiveQuality(it) == Quality.HIRES }
+            .sortedByKey { it.title }.map(::songEntry)
+        ListTab.LOSSLESS -> songs.filter {
+            val q = effectiveQuality(it)
+            q == Quality.HIRES || q == Quality.LOSSLESS
+        }.sortedByKey { it.title }.map(::songEntry)
         ListTab.ARTISTS -> groupEntries(tab, songs) { _, l -> countText(l.size) }.sortedByKey { it.title }
         ListTab.ALBUMS -> groupEntries(tab, songs) { _, l -> l.firstOrNull()?.artist ?: "" }
             .sortedByKey { it.title }
         ListTab.GENRES -> groupEntries(tab, songs) { _, l -> countText(l.size) }.sortedByKey { it.title }
-        ListTab.YEAR -> groupEntries(tab, songs) { _, l -> countText(l.size) }
-            .sortedByDescending { it.title.toIntOrNull() ?: -1 }
     }
 
     if (!tab.alphabetical) return TabContent(entries, CharArray(0), emptyMap())
@@ -24,7 +38,7 @@ internal fun buildTabContent(tab: ListTab, songs: List<UiSong>): TabContent {
     return TabContent(entries, letters, start)
 }
 
-/** Canciones que pertenecen a un artista / álbum / año / género (para reproducirlas al tocar el grupo). */
+/** Canciones que pertenecen a un artista / álbum / género (para reproducirlas al tocar el grupo). */
 fun songsInGroup(tab: ListTab, groupKey: String, songs: List<UiSong>): List<UiSong> =
     songs.filter { groupName(tab, it) == groupKey }
 
@@ -33,7 +47,6 @@ private fun groupName(tab: ListTab, s: UiSong): String {
         ListTab.ARTISTS -> s.artist
         ListTab.ALBUMS -> s.album
         ListTab.GENRES -> s.genre
-        ListTab.YEAR -> s.year?.toString()
         else -> null
     }
     return raw?.takeIf { it.isNotBlank() } ?: "Unknown"
@@ -42,7 +55,7 @@ private fun groupName(tab: ListTab, s: UiSong): String {
 private fun songEntry(s: UiSong) = GridEntry(
     key = "s${s.id}",
     title = s.title,
-    subtitle = "${s.artist} - ${s.album}",
+    subtitle = s.artist,
     cover = s.cover,
     mime = s.mime,
     songId = s.id,

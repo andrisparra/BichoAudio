@@ -235,7 +235,7 @@ fun EqualizerOverlay(state: PlayerState, drawer: EqualizerDrawer) {
 
 // ------------------------------- Ecualizador -------------------------------
 
-private val Gold = Color(0xFFFDE471)
+private val EqAccent = Color(0xFFFDE471)
 private val Ink = Color(0xFFE8E8EC)
 private val Dim = Color(0xFF6B6B73)
 private val Hair = Color(0xFF1F1F24)
@@ -257,7 +257,7 @@ private val PRESETS = listOf(
 private val TYPE_LABELS = listOf("BELL", "LOW SHELF", "HIGH SHELF", "LOW PASS", "HIGH PASS", "NOTCH")
 private val BAND_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
-private fun fmtDb(v: Float) = String.format(Locale.US, "%+.1f", v)
+private fun eqFmtDb(v: Float) = String.format(Locale.US, "%+.1f", v)
 private fun log2f(x: Float) = ln(x) / ln(2f)
 
 /** Respuesta aproximada del ecualizador completo, dibujada como curva. */
@@ -295,7 +295,7 @@ private fun CurveView(eq: List<Float>, types: List<Int>, qs: List<Float>, modifi
             val y = yOf(db.coerceIn(-14f, 14f))
             if (k == 0) path.moveTo(0f, y) else path.lineTo(t * w, y)
         }
-        drawPath(path, Gold, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path, EqAccent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
@@ -312,8 +312,8 @@ private fun BandStrip(
             val db = eq[i]
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 BasicText(
-                    fmtDb(db),
-                    style = TextStyle(color = if (i == sel) Gold else Dim, fontSize = 10.sp),
+                    eqFmtDb(db),
+                    style = TextStyle(color = if (i == sel) EqAccent else Dim, fontSize = 10.sp),
                 )
                 Spacer(Modifier.height(6.dp))
                 Box(
@@ -339,11 +339,11 @@ private fun BandStrip(
                         val hy = mid - db / 12f * travel
                         drawLine(Hair, Offset(cx, 0f), Offset(cx, size.height), 2.dp.toPx(), StrokeCap.Round)
                         drawLine(
-                            Gold.copy(alpha = if (i == sel) 0.9f else 0.45f),
+                            EqAccent.copy(alpha = if (i == sel) 0.9f else 0.45f),
                             Offset(cx, mid), Offset(cx, hy), 2.dp.toPx(), StrokeCap.Round,
                         )
                         drawRoundRect(
-                            if (i == sel) Gold else Ink.copy(alpha = 0.85f),
+                            if (i == sel) EqAccent else Ink.copy(alpha = 0.85f),
                             Offset(cx - 14.dp.toPx(), hy - 5.dp.toPx()),
                             Size(28.dp.toPx(), 10.dp.toPx()),
                             CornerRadius(5.dp.toPx()),
@@ -374,7 +374,7 @@ private fun Pill(text: String, on: Boolean, onClick: () -> Unit) {
         ),
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (on) Gold else Chip)
+            .background(if (on) EqAccent else Chip)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
     )
@@ -408,7 +408,7 @@ private fun Knob(
             val box = Size(r * 2f, r * 2f)
             val tl = Offset(c.x - r, c.y - r)
             drawArc(Hair, start, sweep, useCenter = false, topLeft = tl, size = box, style = stroke)
-            drawArc(Gold, start, sweep * norm, useCenter = false, topLeft = tl, size = box, style = stroke)
+            drawArc(EqAccent, start, sweep * norm, useCenter = false, topLeft = tl, size = box, style = stroke)
             val a = Math.toRadians((start + sweep * norm).toDouble())
             drawLine(
                 Ink,
@@ -442,11 +442,11 @@ private fun TubeMeters(levels: LiveLevels, modifier: Modifier = Modifier) {
             )
             val fh = h * level
             drawRoundRect(
-                Brush.verticalGradient(listOf(Color(0xFFFFF6C8), Gold, Color(0x00FDE471)),
+                Brush.verticalGradient(listOf(Color(0xFFFFF6C8), EqAccent, Color(0x00FDE471)),
                     startY = top + h - fh, endY = top + h),
                 Offset(cx - w * 0.14f, top + h - fh), Size(w * 0.28f, fh), CornerRadius(w * 0.14f),
             )
-            drawCircle(Gold.copy(alpha = 0.08f + 0.35f * level), radius = w * 0.8f, center = Offset(cx, top + h))
+            drawCircle(EqAccent.copy(alpha = 0.08f + 0.35f * level), radius = w * 0.8f, center = Offset(cx, top + h))
         }
     }
 }
@@ -575,14 +575,14 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
             )
             Knob(
                 label = "bass",
-                valueText = fmtDb(bass),
+                valueText = eqFmtDb(bass),
                 norm = (bass + 10f) / 20f,
                 onNorm = { q -> bass = q * 20f - 10f; FidelidacFx.setBass(bass) },
                 onReset = { bass = 0f; FidelidacFx.setBass(0f) },
             )
             Knob(
                 label = "treble",
-                valueText = fmtDb(treble),
+                valueText = eqFmtDb(treble),
                 norm = (treble + 10f) / 20f,
                 onNorm = { q -> treble = q * 20f - 10f; FidelidacFx.setTreble(treble) },
                 onReset = { treble = 0f; FidelidacFx.setTreble(0f) },

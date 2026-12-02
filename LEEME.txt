@@ -1,5 +1,5 @@
-BichoAudio - v16: ecualizador nuevo (10 bandas, tipos de banda, Q, curva, presets, perillas, valvulas, bypass).
+BichoAudio - v17: corrige nombres duplicados en EqualizerScreen.kt (reemplaza solo este archivo).
 
 cd ~/BichoAudio
-unzip -o ~/storage/downloads/bichoaudio_ecualizador_v16.zip -d ~/BichoAudio
-git add -A && git commit -m "Ecualizador nuevo v16" && git push
+unzip -o ~/storage/downloads/bichoaudio_ecualizador_v17.zip -d ~/BichoAudio
+git add -A && git commit -m "Corrige ecualizador v17" && git push

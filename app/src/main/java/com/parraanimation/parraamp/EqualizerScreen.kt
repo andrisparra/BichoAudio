@@ -421,6 +421,10 @@ private fun EqBands(
     }
 }
 
+/** Voz e instrumental: "0" en normal, "-N" conforme se baja el nivel. */
+private fun eqAttenText(v: Float): String =
+    if (v >= 0.995f) "0" else "-${((1f - v) * 100f).roundToInt()}"
+
 /** Texto del valor de una perilla: "0" en el centro, "+3" o "-3" en otro caso. */
 private fun eqKnobText(v: Float): String =
     if (v.roundToInt() == 0) "0" else String.format(Locale.US, "%+d", v.roundToInt())
@@ -557,9 +561,9 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     var bass by remember { mutableFloatStateOf(FidelidacFx.bassDb) }
     var treble by remember { mutableFloatStateOf(FidelidacFx.trebleDb) }
     var atmos by remember { mutableFloatStateOf(FidelidacFx.stereo) }
-    // Voz e instrumental: 0 = normal, 1 = quitado (el motor usa 1 - valor)
-    var voice by remember { mutableFloatStateOf((1f - FidelidacFx.voiceGain).coerceIn(0f, 1f)) }
-    var instrumental by remember { mutableFloatStateOf((1f - FidelidacFx.musicGain).coerceIn(0f, 1f)) }
+    // Voz e instrumental: 1 = normal, 0 = silencio
+    var voice by remember { mutableFloatStateOf(FidelidacFx.voiceGain.coerceIn(0f, 1f)) }
+    var instrumental by remember { mutableFloatStateOf(FidelidacFx.musicGain.coerceIn(0f, 1f)) }
     var reverb by remember { mutableFloatStateOf(FidelidacFx.reverb) }
     var autoQuery by remember { mutableStateOf("") }
     var autoName by remember { mutableStateOf<String?>(null) }
@@ -703,15 +707,15 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                     EqKnob(
                         label = "Bass",
                         valueText = eqKnobText(bass),
-                        norm = (bass + 10f) / 20f,
-                        onNorm = { q -> gate { bass = q * 20f - 10f; FidelidacFx.setBass(bass) } },
+                        norm = bass / 10f,
+                        onNorm = { q -> gate { bass = q * 10f; FidelidacFx.setBass(bass) } },
                         onReset = { gate { bass = 0f; FidelidacFx.setBass(0f) } },
                     )
                     EqKnob(
                         label = "Treble",
                         valueText = eqKnobText(treble),
-                        norm = (treble + 10f) / 20f,
-                        onNorm = { q -> gate { treble = q * 20f - 10f; FidelidacFx.setTreble(treble) } },
+                        norm = treble / 10f,
+                        onNorm = { q -> gate { treble = q * 10f; FidelidacFx.setTreble(treble) } },
                         onReset = { gate { treble = 0f; FidelidacFx.setTreble(0f) } },
                     )
                 }
@@ -738,17 +742,17 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     EqKnob(
                         label = "Voice",
-                        valueText = "${(voice * 100).roundToInt()}",
+                        valueText = eqAttenText(voice),
                         norm = voice,
-                        onNorm = { q -> gate { voice = q; FidelidacFx.setVoice(1f - q) } },
-                        onReset = { gate { voice = 0f; FidelidacFx.setVoice(1f) } },
+                        onNorm = { q -> gate { voice = q; FidelidacFx.setVoice(q) } },
+                        onReset = { gate { voice = 1f; FidelidacFx.setVoice(1f) } },
                     )
                     EqKnob(
                         label = "Instrumental",
-                        valueText = "${(instrumental * 100).roundToInt()}",
+                        valueText = eqAttenText(instrumental),
                         norm = instrumental,
-                        onNorm = { q -> gate { instrumental = q; FidelidacFx.setMusic(1f - q) } },
-                        onReset = { gate { instrumental = 0f; FidelidacFx.setMusic(1f) } },
+                        onNorm = { q -> gate { instrumental = q; FidelidacFx.setMusic(q) } },
+                        onReset = { gate { instrumental = 1f; FidelidacFx.setMusic(1f) } },
                     )
                 }
 

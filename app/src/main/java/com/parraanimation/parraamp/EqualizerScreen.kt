@@ -573,6 +573,8 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     var bass by remember { mutableFloatStateOf(FidelidacFx.bassDb) }
     var treble by remember { mutableFloatStateOf(FidelidacFx.trebleDb) }
     var atmos by remember { mutableFloatStateOf(FidelidacFx.stereo) }
+    var voice by remember { mutableFloatStateOf(0f) }
+    var instrumental by remember { mutableFloatStateOf(0f) }
     var reverb by remember { mutableFloatStateOf(FidelidacFx.reverb) }
     var autoQuery by remember { mutableStateOf("") }
     var autoName by remember { mutableStateOf<String?>(null) }
@@ -750,6 +752,25 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                         norm = atmos,
                         onNorm = { q -> gate { atmos = q; FidelidacFx.setStereo(q) } },
                         onReset = { gate { atmos = 0f; FidelidacFx.setStereo(0f) } },
+                    )
+                }
+
+                // Tercera línea: quitar voz o instrumental (misma forma que las perillas de arriba)
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    EqKnob(
+                        label = "Voice",
+                        valueText = "${(voice * 100).roundToInt()}",
+                        norm = voice,
+                        onNorm = { q -> gate { voice = q } },
+                        onReset = { gate { voice = 0f } },
+                    )
+                    EqKnob(
+                        label = "Instrumental",
+                        valueText = "${(instrumental * 100).roundToInt()}",
+                        norm = instrumental,
+                        onNorm = { q -> gate { instrumental = q } },
+                        onReset = { gate { instrumental = 0f } },
                     )
                 }
 

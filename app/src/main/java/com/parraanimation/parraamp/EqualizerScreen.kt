@@ -260,6 +260,7 @@ private val EqDim = Color(0xFF7A7A82)
 private val EqTrack = Color(0xFF26262B)
 private val EqPill = Color(0xFF141417)
 private val EqIdle = Color(0xFFCFCFD4)
+private val SwitchOn = Color(0xFF2E8BE6)
 
 private class EqPreset(val name: String, val gains: FloatArray)
 

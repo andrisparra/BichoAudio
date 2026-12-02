@@ -557,12 +557,13 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     var bass by remember { mutableFloatStateOf(FidelidacFx.bassDb) }
     var treble by remember { mutableFloatStateOf(FidelidacFx.trebleDb) }
     var atmos by remember { mutableFloatStateOf(FidelidacFx.stereo) }
-    var voice by remember { mutableFloatStateOf(0f) }
-    var instrumental by remember { mutableFloatStateOf(0f) }
+    // Voz e instrumental: 0 = normal, 1 = quitado (el motor usa 1 - valor)
+    var voice by remember { mutableFloatStateOf((1f - FidelidacFx.voiceGain).coerceIn(0f, 1f)) }
+    var instrumental by remember { mutableFloatStateOf((1f - FidelidacFx.musicGain).coerceIn(0f, 1f)) }
     var reverb by remember { mutableFloatStateOf(FidelidacFx.reverb) }
     var autoQuery by remember { mutableStateOf("") }
     var autoName by remember { mutableStateOf<String?>(null) }
-    var eqOn by remember { mutableStateOf(true) }
+    var eqOn by remember { mutableStateOf(FidelidacFx.enabled) }
     // 1 = encendido a color, 0 = apagado en gris
     val amount by animateFloatAsState(
         targetValue = if (eqOn) 1f else 0f,
@@ -572,28 +573,6 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
 
     BackHandler { drawer.close() }
 
-    // Restablece todo: bandas, tipos, perillas, voz, instrumental y AutoEQ. Se aplica al motor al abrir la pantalla.
-    fun resetEqualizer() {
-        // Motor: bandas, tipos, graves, agudos, reverb, estéreo, voz, instrumental y mono, todo a su valor neutro
-        FidelidacFx.resetAll()
-        for (i in 0 until FidelidacFx.EQ_BANDS) {
-            eq[i] = 0f
-            types[i] = FidelidacFx.TYPE_PEAK
-        }
-        bass = 0f
-        treble = 0f
-        reverb = 0f
-        atmos = 0f
-        voice = 0f
-        instrumental = 0f
-        sel = 0
-        preset = 0
-        autoQuery = ""
-        autoName = null
-        eqOn = true
-    }
-
-    LaunchedEffect(Unit) { resetEqualizer() }
 
     // Con el ecualizador apagado, ningún toque cambia nada.
     fun gate(block: () -> Unit) {
@@ -622,19 +601,11 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
         }
     }
 
-    // Al apagar, el motor queda plano; al encender, vuelve a los valores guardados.
+    // El switch solo activa o desactiva el procesamiento. Los valores se conservan.
     fun setOn(on: Boolean) {
         eqOn = on
-        for (i in 0 until FidelidacFx.EQ_BANDS) {
-            FidelidacFx.setEq(i, if (on) eq[i] else 0f)
-            FidelidacFx.setBandType(i, if (on) types[i] else FidelidacFx.TYPE_PEAK)
-        }
-        FidelidacFx.setBass(if (on) bass else 0f)
-        FidelidacFx.setTreble(if (on) treble else 0f)
-        FidelidacFx.setReverb(if (on) reverb else 0f)
-        FidelidacFx.setStereo(if (on) atmos else 0f)
+        FidelidacFx.setEnabled(on)
     }
-
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(
@@ -769,15 +740,15 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                         label = "Voice",
                         valueText = "${(voice * 100).roundToInt()}",
                         norm = voice,
-                        onNorm = { q -> gate { voice = q } },
-                        onReset = { gate { voice = 0f } },
+                        onNorm = { q -> gate { voice = q; FidelidacFx.setVoice(1f - q) } },
+                        onReset = { gate { voice = 0f; FidelidacFx.setVoice(1f) } },
                     )
                     EqKnob(
                         label = "Instrumental",
                         valueText = "${(instrumental * 100).roundToInt()}",
                         norm = instrumental,
-                        onNorm = { q -> gate { instrumental = q } },
-                        onReset = { gate { instrumental = 0f } },
+                        onNorm = { q -> gate { instrumental = q; FidelidacFx.setMusic(1f - q) } },
+                        onReset = { gate { instrumental = 0f; FidelidacFx.setMusic(1f) } },
                     )
                 }
 

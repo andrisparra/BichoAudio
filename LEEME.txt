@@ -1,5 +1,11 @@
-BichoAudio - v4: corrige errores de compilacion en SongRows.kt (reemplaza solo este archivo).
+BichoAudio - v5: logo nuevo arriba, secciones debajo en Roboto, logo que late y sube al deslizar.
 
+Archivos incluidos:
+  app/src/main/java/com/parrasoftware/fidelidac/ui/songlist/SongListScreen.kt
+  app/src/main/res/drawable-nodpi/bichoaudio_logo.png
+
+PASOS EN TERMUX:
   cd ~/BichoAudio
-  unzip -o ~/storage/downloads/bichoaudio_lista_v4.zip -d ~/BichoAudio
-  git add -A && git commit -m "Corrige compilacion SongRows" && git push
+  unzip -o ~/storage/downloads/bichoaudio_lista_v5.zip -d ~/BichoAudio
+  rm -f app/src/main/res/font/troika.otf
+  git add -A && git commit -m "Logo nuevo arriba, secciones en Roboto, animaciones del logo" && git push

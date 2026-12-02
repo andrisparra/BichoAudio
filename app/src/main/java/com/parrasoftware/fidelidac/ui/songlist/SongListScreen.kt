@@ -64,9 +64,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.absoluteValue
 
-private val TroikaFamily = FontFamily(Font(R.font.troika))
-private val LogoWidth = 132.dp
-private val LogoHeight = 76.dp
+private val LogoWidth = 240.dp
+private val LogoHeight = 33.dp
 
 /**
  * Estado de la pantalla, pensado para vivir arriba (en HiFiApp): así al abrir el reproductor y volver,
@@ -129,6 +128,7 @@ fun SongListScreen(
         Column(Modifier.fillMaxSize()) {
             TopBar(
                 pagerState = pagerState,
+                listStates = listStates,
                 tabs = tabs,
                 beat = pulse,
                 onTabClick = { scope.launch { pagerState.animateScrollToPage(it) } },
@@ -187,76 +187,89 @@ fun SongListScreen(
 }
 
 /**
- * Barra superior: logo a la izquierda y las secciones a su lado.
- * Al alejarte de "all songs" el logo sale hacia la derecha con un resorte; al volver, regresa.
+ * Encabezado: logo grande arriba a la izquierda y las secciones debajo.
+ * - Al deslizar la lista hacia arriba, el logo sube y se desvanece; las secciones suben con él.
+ * - Al alejarte de "all songs", el logo sale hacia la derecha.
+ * - Con música sonando, el logo late suavemente; sin música queda quieto.
  */
 @Composable
 private fun TopBar(
     pagerState: PagerState,
+    listStates: List<LazyListState>,
     tabs: List<ListTab>,
     beat: () -> Float,
     onTabClick: (Int) -> Unit,
 ) {
     val tabsState = rememberLazyListState()
 
-    // La fila de pestañas sigue a la página destino para que la sección activa siempre quede visible.
+    // La fila de secciones sigue a la página destino para que la activa siempre quede visible.
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.targetPage }.collect { tabsState.animateScrollToItem(it) }
     }
 
     val onFirstPage by remember { derivedStateOf { pagerState.targetPage == 0 } }
-    val logoWidth by animateDpAsState(
-        targetValue = if (onFirstPage) LogoWidth else 0.dp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-        label = "logoWidth",
-    )
-    val logoAlpha by animateFloatAsState(
+    val scrolledDown by remember {
+        derivedStateOf {
+            val list = listStates[pagerState.targetPage]
+            list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0
+        }
+    }
+    val pageProgress by animateFloatAsState(
         targetValue = if (onFirstPage) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-        label = "logoAlpha",
+        label = "logoPage",
     )
+    val scrollProgress by animateFloatAsState(
+        targetValue = if (scrolledDown) 0f else 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "logoScroll",
+    )
+    val logoAlpha = pageProgress * scrollProgress
 
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 10.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 16.dp, top = 10.dp),
     ) {
         Box(
             Modifier
-                .width(logoWidth)
-                .height(LogoHeight)
+                .width(LogoWidth)
+                .height(LogoHeight * scrollProgress)
                 .clipToBounds(),
-            contentAlignment = Alignment.CenterStart,
         ) {
             Image(
-                painter = painterResource(R.drawable.fidelidac_logo),
+                painter = painterResource(R.drawable.bichoaudio_logo),
                 contentDescription = "BichoAudio",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .size(LogoWidth, LogoHeight)
-                    // El latido y el desplazamiento se leen al dibujar: no recomponen la barra.
+                    .fillMaxSize()
+                    .padding(6.dp)
+                    // El latido y los desplazamientos se leen al dibujar: no recomponen la barra.
                     .graphicsLayer {
-                        val s = 1f + 0.06f * beat()
+                        val s = 1f + 0.03f * beat()
                         scaleX = s
                         scaleY = s
                         alpha = logoAlpha
-                        translationX = (1f - logoAlpha) * 90.dp.toPx()
+                        translationX = (1f - pageProgress) * 120.dp.toPx()
+                        translationY = -(1f - scrollProgress) * 40.dp.toPx()
                     },
             )
         }
 
         LazyRow(
             state = tabsState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 10.dp, end = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 8.dp),
+            contentPadding = PaddingValues(end = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
                 TabPill(
-                    text = tab.label,
+                    text = tab.label.split(" ")
+                        .joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } },
                     selection = {
                         1f - (pagerState.currentPage + pagerState.currentPageOffsetFraction - index)
                             .absoluteValue.coerceIn(0f, 1f)
@@ -269,16 +282,16 @@ private fun TopBar(
 }
 
 /**
- * Pestaña en cápsula con la tipografía Troika en mayúsculas. La selección (0..1) se lee al dibujar,
+ * Sección en cápsula con la tipografía Roboto (la del sistema). La selección (0..1) se lee al dibujar,
  * así que la cápsula dorada sigue el dedo al deslizar sin recomponer la fila.
  */
 @Composable
 private fun TabPill(text: String, selection: () -> Float, onClick: () -> Unit) {
     BasicText(
-        text = text.uppercase(),
+        text = text,
         maxLines = 1,
         softWrap = false,
-        style = TextStyle(fontFamily = TroikaFamily, fontSize = 17.sp),
+        style = TextStyle(fontFamily = FontFamily.Default, fontSize = 20.sp),
         color = { lerp(FidelColors.TabIdle, FidelColors.TabSelectedText, selection()) },
         modifier = Modifier
             .clickable(

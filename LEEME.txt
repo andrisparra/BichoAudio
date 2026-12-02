@@ -1,5 +1,5 @@
-BichoAudio - v11: nuevo icono de la app (logo sobre fondo negro).
+BichoAudio - v12: nuevo icono (logo amarillo sobre gris oscuro).
 
 cd ~/BichoAudio
-unzip -o ~/storage/downloads/bichoaudio_icono_v11.zip -d ~/BichoAudio
-git add -A && git commit -m "Nuevo icono BichoAudio" && git push
+unzip -o ~/storage/downloads/bichoaudio_icono_v12.zip -d ~/BichoAudio
+git add -A && git commit -m "Icono BichoAudio v12" && git push

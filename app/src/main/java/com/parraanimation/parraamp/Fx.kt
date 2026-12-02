@@ -82,6 +82,13 @@ object FidelidacFx {
     fun setTreble(v: Float) { trebleDb = v.coerceIn(-10f, 10f); changed("treble", trebleDb) }
     fun setReverb(v: Float) { reverb = v.coerceIn(0f, 1f); changed("reverb", reverb) }
     fun setStereo(v: Float) { stereo = v.coerceIn(0f, 1f); changed("stereo", stereo) }
+    fun setVoice(v: Float) { voiceGain = v.coerceIn(0f, 1.5f); changed("voice", voiceGain) }
+    fun setMono(v: Boolean) {
+        mono = v
+        version += 1
+        prefs?.edit()?.putBoolean("mono", v)?.apply()
+    }
+    fun setMusic(v: Float) { musicGain = v.coerceIn(0f, 1.5f); changed("music", musicGain) }
     fun setBandType(band: Int, type: Int) {
         if (band !in 0 until EQ_BANDS) return
         val a = eqType.copyOf()
@@ -89,6 +96,18 @@ object FidelidacFx {
         eqType = a
         version += 1
         prefs?.edit()?.putInt("type$band", type)?.apply()
+    }
+    fun setBandQ(band: Int, q: Float) {
+        if (band !in 0 until EQ_BANDS) return
+        val a = eqQ.copyOf()
+        a[band] = q.coerceIn(0.2f, 8f)
+        eqQ = a
+        changed("q$band", a[band])
+    }
+    fun setEnabled(v: Boolean) {
+        enabled = v
+        version += 1
+        prefs?.edit()?.putBoolean("enabled", v)?.apply()
     }
     fun setEq(band: Int, v: Float) {
         if (band !in 0 until EQ_BANDS) return
@@ -275,6 +294,7 @@ internal class FxEngine {
         val AP = intArrayOf(556, 441, 341, 225)
         const val FEEDBACK = 0.84f
         const val DAMP = 0.2f
+        const val EQ_Q = 1.1
     }
 
     fun configure(channelCount: Int, sampleRate: Int) {

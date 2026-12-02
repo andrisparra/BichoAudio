@@ -51,16 +51,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.parraanimation.parraamp.R
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -82,7 +81,7 @@ private val FilterTypes = listOf("BELL", "LOW SHELF", "HIGH SHELF", "LOW PASS", 
 private val BandLabels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
 @Composable
-fun EqualizerScreen(modifier: Modifier = Modifier) {
+fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
     var enabled by remember { mutableStateOf(true) }
     var presetIndex by remember { mutableIntStateOf(0) }
     var filterIndex by remember { mutableIntStateOf(0) }
@@ -105,6 +104,7 @@ fun EqualizerScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Banner(
+            painter = bannerPainter,
             saturation = t,
             enabled = enabled,
             onToggle = { enabled = !enabled }
@@ -171,7 +171,7 @@ fun EqualizerScreen(modifier: Modifier = Modifier) {
 
 // Banner con esquinas redondeadas, sin estirar, y switch Premium en la esquina inferior derecha.
 @Composable
-private fun Banner(saturation: Float, enabled: Boolean, onToggle: () -> Unit) {
+private fun Banner(painter: Painter, saturation: Float, enabled: Boolean, onToggle: () -> Unit) {
     val colorMatrix = ColorMatrix().apply { setToSaturation(saturation) }
     Box(
         modifier = Modifier
@@ -180,7 +180,7 @@ private fun Banner(saturation: Float, enabled: Boolean, onToggle: () -> Unit) {
             .clip(RoundedCornerShape(24.dp))
     ) {
         Image(
-            painter = painterResource(R.drawable.eq_banner),
+            painter = painter,
             contentDescription = "BichoAudio Premium Equalizer",
             contentScale = ContentScale.FillWidth,
             colorFilter = ColorFilter.colorMatrix(colorMatrix),

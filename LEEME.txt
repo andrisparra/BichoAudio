@@ -1,5 +1,6 @@
-BichoAudio - v13: moco verde reactivo a los graves en la pantalla Reproduciendo.
+BichoAudio - v14: quita el moco y agrega 5 visualizadores nuevos (radial, flow, dots, orbs, rings).
 
 cd ~/BichoAudio
-unzip -o ~/storage/downloads/bichoaudio_moco_v13.zip -d ~/BichoAudio
-git add -A && git commit -m "Moco verde reactivo en Reproduciendo" && git push
+unzip -o ~/storage/downloads/bichoaudio_visual_v14.zip -d ~/BichoAudio
+rm -f app/src/main/java/com/parraanimation/parraamp/SlimeOverlay.kt
+git add -A && git commit -m "Quita moco; nuevos visualizadores" && git push

@@ -31,7 +31,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.sin
 import kotlin.math.max
 import kotlin.math.min
 
@@ -40,7 +43,9 @@ const val SPECTRUM_OPACITY = 0.45f
 
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
 enum class SpectrumStyle(val label: String) {
-    SEGMENTS("segments"), BARS("bars"), MIRROR("mirror"), LINE("line"), OFF("off");
+    SEGMENTS("segments"), BARS("bars"), MIRROR("mirror"), LINE("line"),
+    RADIAL("radial"), FLOW("flow"), DOTS("dots"), ORBS("orbs"), RINGS("rings"),
+    OFF("off");
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
 }
@@ -177,6 +182,11 @@ fun SpectrumView(
             SpectrumStyle.BARS -> drawBars(bars, peaks, color)
             SpectrumStyle.MIRROR -> drawMirror(bars, peaks, color)
             SpectrumStyle.LINE -> drawSpectrumLine(bars, path, color)
+            SpectrumStyle.RADIAL -> drawRadial(bars, peaks, color)
+            SpectrumStyle.FLOW -> drawFlow(bars, color)
+            SpectrumStyle.DOTS -> drawDots(bars, color)
+            SpectrumStyle.ORBS -> drawOrbs(bars, color)
+            SpectrumStyle.RINGS -> drawRings(bars, color)
             SpectrumStyle.OFF -> Unit
         }
     }
@@ -274,4 +284,117 @@ private fun DrawScope.drawSpectrumLine(bars: FloatArray, path: Path, color: Colo
     }
     drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.40f), Color.Transparent), 0f, size.height))
     drawPath(path, color.copy(alpha = 0.95f), style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+}
+
+// ------------------------- Visualizadores nuevos -------------------------
+
+/** Barras en semicírculo que nacen alrededor del centro inferior, como un radar de música. */
+private fun DrawScope.drawRadial(bars: FloatArray, peaks: FloatArray, color: Color) {
+    val n = bars.size
+    val cx = size.width / 2f
+    val cy = size.height * 0.88f
+    val r0 = size.width * 0.16f
+    val maxLen = size.width * 0.34f
+    val stroke = (size.width / n * 0.55f).coerceIn(3.dp.toPx(), 9.dp.toPx())
+    for (i in 0 until n) {
+        val ang = PI.toFloat() + (i.toFloat() / (n - 1)) * PI.toFloat()
+        val dx = cos(ang)
+        val dy = sin(ang)
+        val len = r0 + bars[i] * maxLen
+        drawLine(
+            color.copy(alpha = 0.45f + 0.5f * bars[i]),
+            Offset(cx + dx * r0, cy + dy * r0),
+            Offset(cx + dx * len, cy + dy * len),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        if (peaks[i] > 0.03f) {
+            val pr = r0 + peaks[i] * maxLen + stroke
+            drawCircle(lerp(color, Color.White, 0.7f), radius = stroke * 0.45f,
+                center = Offset(cx + dx * pr, cy + dy * pr))
+        }
+    }
+}
+
+/** Tres capas de agua que ondulan a la vez: el sonido se ve como un líquido que fluye. */
+private fun DrawScope.drawFlow(bars: FloatArray, color: Color) {
+    val t = (System.nanoTime() / 1_000_000_000.0).toFloat()
+    val steps = bars.size - 1
+    for (layer in 0 until 3) {
+        val baseY = size.height * (0.62f + 0.12f * layer)
+        val k = 1f - 0.25f * layer
+        val path = Path()
+        path.moveTo(0f, size.height)
+        for (i in 0..steps) {
+            val x = size.width * i / steps
+            val wave = sin(i * 0.42f + t * (1.6f + layer * 0.7f) + layer * 1.3f) * 0.035f
+            val lift = (bars[i] * 0.85f + wave) * size.height * 0.5f * k
+            path.lineTo(x, baseY - lift)
+        }
+        path.lineTo(size.width, size.height)
+        path.close()
+        drawPath(path, color.copy(alpha = 0.22f + 0.16f * (2 - layer) / 2f))
+    }
+}
+
+/** Matriz de puntos que se encienden en columnas, como un ecualizador de LED. */
+private fun DrawScope.drawDots(bars: FloatArray, color: Color) {
+    val cols = bars.size
+    val rows = 12
+    val cellW = size.width / cols
+    val cellH = size.height / rows
+    val r = min(cellW, cellH) * 0.30f
+    for (c in 0 until cols) {
+        val lit = bars[c] * rows
+        val x = cellW * (c + 0.5f)
+        for (row in 0 until rows) {
+            val on = lit > row + 0.5f
+            val y = size.height - cellH * (row + 0.5f)
+            val tint = if (on) lerp(color, Color.White, row.toFloat() / rows * 0.6f) else color
+            drawCircle(tint.copy(alpha = if (on) 0.95f else 0.10f), radius = r, center = Offset(x, y))
+        }
+    }
+}
+
+/** Esferas de luz que suben y bajan por banda, con halo suave alrededor. */
+private fun DrawScope.drawOrbs(bars: FloatArray, color: Color) {
+    val n = bars.size
+    val cellW = size.width / n
+    for (i in 0 until n) {
+        val e = bars[i]
+        val x = cellW * (i + 0.5f)
+        val y = size.height - e * size.height * 0.85f - cellW * 0.5f
+        val r = cellW * (0.45f + e * 0.9f)
+        val halo = Brush.radialGradient(
+            colors = listOf(color.copy(alpha = 0.55f * e + 0.08f), Color.Transparent),
+            center = Offset(x, y),
+            radius = r * 3.2f,
+        )
+        drawCircle(halo, radius = r * 3.2f, center = Offset(x, y))
+        drawCircle(color.copy(alpha = 0.35f + 0.6f * e), radius = r, center = Offset(x, y))
+        drawCircle(Color.White.copy(alpha = 0.5f * e), radius = r * 0.35f,
+            center = Offset(x - r * 0.3f, y - r * 0.3f))
+    }
+}
+
+/** Anillos que se expanden desde el centro inferior; los graves los hacen crecer más rápido. */
+private fun DrawScope.drawRings(bars: FloatArray, color: Color) {
+    var low = 0f
+    for (i in 0 until 6) low += bars[i]
+    low /= 6f
+    val t = (System.nanoTime() / 1_000_000_000.0).toFloat()
+    val cx = size.width / 2f
+    val cy = size.height * 0.95f
+    val maxR = size.width * 0.8f
+    for (k in 0 until 6) {
+        val p = ((t * (0.35f + low * 0.9f)) + k / 6f) % 1f
+        val r = maxR * p
+        val a = (1f - p) * (0.25f + 0.6f * low)
+        drawCircle(
+            color.copy(alpha = a.coerceIn(0f, 1f)),
+            radius = r.coerceAtLeast(1f),
+            center = Offset(cx, cy),
+            style = Stroke(width = (2f + low * 7f).dp.toPx()),
+        )
+    }
 }

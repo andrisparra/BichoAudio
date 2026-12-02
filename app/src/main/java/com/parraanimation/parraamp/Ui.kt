@@ -596,9 +596,6 @@ private fun PlayerScreen(
             )
         }
 
-        // Moco verde reactivo a los graves: sobre las portadas, debajo de los textos
-        SlimeOverlay(isPlaying = state.isPlaying, modifier = Modifier.fillMaxSize())
-
         AnimatedVisibility(
             visible = cassetteOpen,
             modifier = Modifier.fillMaxSize(),

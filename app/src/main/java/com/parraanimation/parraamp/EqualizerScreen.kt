@@ -304,9 +304,16 @@ private fun EqPill(text: String, on: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** Respuesta aproximada del ecualizador. La línea dorada late con el nivel general de la música. */
+/** Respuesta aproximada del ecualizador. Lee los valores dentro del dibujo, así cada movimiento se ve al instante. */
 @Composable
-private fun EqCurve(eq: List<Float>, types: List<Int>, qs: List<Float>, levels: LiveLevels, modifier: Modifier) {
+private fun EqCurve(
+    eq: SnapshotStateList<Float>,
+    types: SnapshotStateList<Int>,
+    qs: SnapshotStateList<Float>,
+    eqOn: Boolean,
+    levels: LiveLevels,
+    modifier: Modifier,
+) {
     Canvas(modifier) {
         @Suppress("UNUSED_VARIABLE") val redraw = levels.tick
         val w = size.width
@@ -325,16 +332,20 @@ private fun EqCurve(eq: List<Float>, types: List<Int>, qs: List<Float>, levels: 
             val t = k / n.toFloat()
             val lf = eqLog2(20f) + t * (eqLog2(20000f) - eqLog2(20f))
             var db = 0f
-            for (i in eq.indices) {
-                val d = lf - eqLog2(FidelidacFx.EQ_FREQS[i])
-                val bell = 1f / (1f + (2f * qs[i] * d) * (2f * qs[i] * d))
-                db += when (types[i]) {
-                    FidelidacFx.TYPE_LOW_SHELF -> eq[i] / (1f + 2f.pow(2f * d))
-                    FidelidacFx.TYPE_HIGH_SHELF -> eq[i] / (1f + 2f.pow(-2f * d))
-                    FidelidacFx.TYPE_LOW_PASS -> -12f / (1f + 2f.pow(-3f * d))
-                    FidelidacFx.TYPE_HIGH_PASS -> -12f / (1f + 2f.pow(3f * d))
-                    FidelidacFx.TYPE_NOTCH -> -12f * bell
-                    else -> eq[i] * bell
+            if (eqOn) {
+                for (i in 0 until FidelidacFx.EQ_BANDS) {
+                    val g = eq[i]
+                    val q = qs[i]
+                    val d = lf - eqLog2(FidelidacFx.EQ_FREQS[i])
+                    val bell = 1f / (1f + (2f * q * d) * (2f * q * d))
+                    db += when (types[i]) {
+                        FidelidacFx.TYPE_LOW_SHELF -> g / (1f + 2f.pow(2f * d))
+                        FidelidacFx.TYPE_HIGH_SHELF -> g / (1f + 2f.pow(-2f * d))
+                        FidelidacFx.TYPE_LOW_PASS -> -12f / (1f + 2f.pow(-3f * d))
+                        FidelidacFx.TYPE_HIGH_PASS -> -12f / (1f + 2f.pow(3f * d))
+                        FidelidacFx.TYPE_NOTCH -> -12f * bell
+                        else -> g * bell
+                    }
                 }
             }
             val y = yOf(db.coerceIn(-14f, 14f))
@@ -467,31 +478,6 @@ private fun EqKnob(
         BasicText(valueText, style = TextStyle(color = EqIdle, fontSize = 15.sp))
         Spacer(Modifier.height(2.dp))
         BasicText(label, style = TextStyle(color = EqIdle, fontSize = 17.sp, fontWeight = FontWeight.Medium))
-    }
-}
-
-/** Engranaje de configuraciones, en una esquina. Por ahora solo se ve; su pantalla se hace después. */
-@Composable
-private fun EqGear(modifier: Modifier) {
-    Canvas(
-        modifier
-            .size(34.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
-            .padding(6.dp)
-    ) {
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val r = size.minDimension / 2f
-        drawCircle(EqIdle, radius = r * 0.62f, center = c, style = Stroke(2.2.dp.toPx()))
-        drawCircle(EqIdle, radius = r * 0.22f, center = c, style = Stroke(2.2.dp.toPx()))
-        for (k in 0 until 8) {
-            val a = Math.toRadians(k * 45.0)
-            drawLine(
-                EqIdle,
-                Offset(c.x + cos(a).toFloat() * r * 0.62f, c.y + sin(a).toFloat() * r * 0.62f),
-                Offset(c.x + cos(a).toFloat() * r * 0.92f, c.y + sin(a).toFloat() * r * 0.92f),
-                3.dp.toPx(), StrokeCap.Round,
-            )
-        }
     }
 }
 
@@ -640,9 +626,6 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
         FidelidacFx.setStereo(if (on) atmos else 0f)
     }
 
-    // La curva y las bandas muestran plano cuando el ecualizador está apagado.
-    val shownEq = if (eqOn) eq.toList() else List(FidelidacFx.EQ_BANDS) { 0f }
-    val shownTypes = if (eqOn) types.toList() else List(FidelidacFx.EQ_BANDS) { FidelidacFx.TYPE_PEAK }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         Column(
@@ -711,7 +694,7 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                 Spacer(Modifier.height(18.dp))
                 EqLabel("RESPONSE")
                 Spacer(Modifier.height(6.dp))
-                EqCurve(shownEq, shownTypes, qs.toList(), levels, Modifier.fillMaxWidth().height(90.dp))
+                EqCurve(eq, types, qs, eqOn, levels, Modifier.fillMaxWidth().height(90.dp))
 
                 Spacer(Modifier.height(16.dp))
                 EqLabel("BANDS")
@@ -818,12 +801,5 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
             Spacer(Modifier.navigationBarsPadding().height(28.dp))
         }
 
-        // Configuraciones del reproductor, en la esquina superior derecha
-        EqGear(
-            Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(top = 6.dp, end = 12.dp)
-        )
     }
 }

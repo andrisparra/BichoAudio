@@ -16,21 +16,16 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -43,7 +38,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -82,28 +76,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -161,8 +147,6 @@ private fun rememberLiveLevels(isPlaying: Boolean): LiveLevels {
 /** Banda del analizador (0-39) que corresponde a una frecuencia en Hz. */
 private fun bandOf(freq: Float): Int =
     ((ln(freq / 32f) / ln(500f)) * SpectrumTap.BANDS - 0.5f).roundToInt().coerceIn(0, SpectrumTap.BANDS - 1)
-
-private fun glow(x: Float) = (x * 1.3f).coerceIn(0f, 1f)
 
 // ------------------------------- Página del ecualizador (a la derecha de "reproduciendo") -------------------------------
 
@@ -587,6 +571,33 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
     )
 
     BackHandler { drawer.close() }
+
+    // Restablece todo: bandas, tipos, perillas, voz, instrumental y AutoEQ. Se aplica al motor al abrir la pantalla.
+    fun resetEqualizer() {
+        for (i in 0 until FidelidacFx.EQ_BANDS) {
+            eq[i] = 0f
+            types[i] = FidelidacFx.TYPE_PEAK
+            FidelidacFx.setEq(i, 0f)
+            FidelidacFx.setBandType(i, FidelidacFx.TYPE_PEAK)
+        }
+        bass = 0f
+        treble = 0f
+        reverb = 0f
+        atmos = 0f
+        voice = 0f
+        instrumental = 0f
+        FidelidacFx.setBass(0f)
+        FidelidacFx.setTreble(0f)
+        FidelidacFx.setReverb(0f)
+        FidelidacFx.setStereo(0f)
+        sel = 0
+        preset = 0
+        autoQuery = ""
+        autoName = null
+        eqOn = true
+    }
+
+    LaunchedEffect(Unit) { resetEqualizer() }
 
     // Con el ecualizador apagado, ningún toque cambia nada.
     fun gate(block: () -> Unit) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -203,11 +204,13 @@ fun SongListScreen(
     }
 }
 
+private val HeaderHeight = 104.dp
+
 /**
- * Encabezado: logo a la izquierda y las secciones a su derecha.
- * - Al deslizar la lista hacia arriba, el logo sube y se desvanece.
- * - Al alejarte de "All Songs", el logo sale hacia la derecha.
- * - Con música sonando, el logo late suavemente; sin música queda quieto.
+ * Encabezado: logo a la izquierda y las categorías a su derecha.
+ * Se oculta (con logo y categorías juntos) solo al deslizar la lista hacia arriba,
+ * y regresa al deslizar hacia abajo. Cambiar de categoría no lo oculta.
+ * Con música sonando el logo late suavemente.
  */
 @Composable
 private fun TopBar(
@@ -223,91 +226,83 @@ private fun TopBar(
         snapshotFlow { pagerState.targetPage }.collect { tabsState.animateScrollToItem(it) }
     }
 
-    val onFirstPage by remember { derivedStateOf { pagerState.targetPage == 0 } }
     val scrolledDown by remember {
         derivedStateOf {
             val list = listStates[pagerState.targetPage]
             list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0
         }
     }
-    val pageProgress by animateFloatAsState(
-        targetValue = if (onFirstPage) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-        label = "logoPage",
-    )
-    val scrollProgress by animateFloatAsState(
+    val shown by animateFloatAsState(
         targetValue = if (scrolledDown) 0f else 1f,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "logoScroll",
+        label = "headerShown",
     )
-    val logoAlpha = pageProgress * scrollProgress
 
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(top = 10.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(HeaderHeight * shown)
+            .clipToBounds(),
     ) {
-        Box(
+        Row(
             Modifier
-                .padding(start = 12.dp)
-                .width(LogoWidth)
-                .height(LogoHeight * scrollProgress)
-                .clipToBounds(),
-            contentAlignment = Alignment.Center,
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = shown
+                    translationY = -(1f - shown) * 60.dp.toPx()
+                },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Image(
                 painter = painterResource(R.drawable.bichoaudio_logo),
                 contentDescription = "BichoAudio",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .padding(start = 12.dp)
+                    .size(LogoWidth, LogoHeight)
                     .graphicsLayer {
                         val s = 1f + 0.03f * beat()
                         scaleX = s
                         scaleY = s
-                        alpha = logoAlpha
-                        translationX = (1f - pageProgress) * 120.dp.toPx()
-                        translationY = -(1f - scrollProgress) * 40.dp.toPx()
                     },
             )
-        }
 
-        LazyRow(
-            state = tabsState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 14.dp, end = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
-                TabLabel(
-                    text = tab.label.uppercase(),
-                    selection = {
-                        1f - (pagerState.currentPage + pagerState.currentPageOffsetFraction - index)
-                            .absoluteValue.coerceIn(0f, 1f)
-                    },
-                    onClick = { onTabClick(index) },
-                )
+            LazyRow(
+                state = tabsState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 14.dp, end = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
+                    TabLabel(
+                        text = tab.label.uppercase(),
+                        selection = {
+                            1f - (pagerState.currentPage + pagerState.currentPageOffsetFraction - index)
+                                .absoluteValue.coerceIn(0f, 1f)
+                        },
+                        onClick = { onTabClick(index) },
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Sección con la tipografía Troika. La selección (0..1) se lee al dibujar: el título se pinta
- * del color amarillo del logo de forma continua al deslizar, sin recomponer la fila.
+ * Categoría con la tipografía Troika, tamaño de la captura. Puede partirse en dos líneas.
+ * La selección (0..1) se lee al dibujar: el color pasa al amarillo del logo de forma continua.
  */
 @Composable
 private fun TabLabel(text: String, selection: () -> Float, onClick: () -> Unit) {
     BasicText(
         text = text,
-        maxLines = 1,
-        softWrap = false,
-        style = TextStyle(fontFamily = TroikaFamily, fontSize = 22.sp),
+        maxLines = 2,
+        style = TextStyle(fontFamily = TroikaFamily, fontSize = 24.sp, lineHeight = 26.sp),
         color = { lerp(FidelColors.TabIdle, FidelColors.LogoYellow, selection()) },
         modifier = Modifier
+            .widthIn(max = 150.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

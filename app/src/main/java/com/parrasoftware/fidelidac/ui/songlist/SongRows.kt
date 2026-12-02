@@ -41,7 +41,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -198,8 +201,8 @@ private fun HiResBadge(songId: Long?, mime: String?, modifier: Modifier = Modifi
 }
 
 /**
- * Texto de una línea. Si no cabe: pausa al inicio, se lee completo, pausa al final,
- * regresa suave al principio y vuelve a empezar, en bucle. Si cabe, queda quieto.
+ * Texto de una línea. Se mide sin límite de ancho para conocer su largo real: si no cabe,
+ * pausa al inicio, se lee completo, pausa al final, regresa suave al principio y vuelve a empezar.
  */
 @Composable
 private fun MarqueeText(
@@ -236,8 +239,15 @@ private fun MarqueeText(
             style = style,
             maxLines = 1,
             softWrap = false,
-            onTextLayout = { textPx = it.size.width },
-            modifier = Modifier.graphicsLayer { translationX = -scrollX.value },
+            modifier = Modifier.layout { measurable, constraints ->
+                // Medimos el texto completo, sin el límite del ancho visible.
+                val p = measurable.measure(Constraints(maxWidth = Constraints.Infinity, maxHeight = constraints.maxHeight))
+                textPx = p.width
+                val w = if (constraints.hasBoundedWidth) constraints.maxWidth else p.width
+                layout(w, p.height) {
+                    p.placeRelative(-scrollX.value.roundToInt(), 0)
+                }
+            },
         )
     }
 }

@@ -1,7 +1,7 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
-import androidx.compose.animation.Animatable
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring

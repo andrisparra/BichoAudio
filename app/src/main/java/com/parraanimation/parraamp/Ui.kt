@@ -454,11 +454,15 @@ private fun PlayerScreen(
     // Modo búsqueda (botón de lista): la portada de adelante se echa atrás y el carrusel muestra la lista para buscar
     var browse by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    val browseAnim = animateFloatAsState(
-        if (browse) 1f else 0f,
-        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "browse"
+    // Respiración de la portada: suave y lenta, solo mientras suena
+    val breathT = rememberInfiniteTransition(label = "breath")
+    val breath = breathT.animateFloat(
+        1f, 1.012f,
+        infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breath"
     )
+    val breathAmt by animateFloatAsState(if (state.isPlaying) 1f else 0f, tween(900), label = "breathAmt")
+    val breathScale = remember { derivedStateOf { 1f + (breath.value - 1f) * breathAmt } }
     val covers = remember(browse, query, state.queue) {
         if (!browse || query.isBlank()) state.queue else state.queue.filter { matchesQuery(it, query) }
     }
@@ -515,7 +519,7 @@ private fun PlayerScreen(
     }
 
     // Al escribir en el buscador, el carrusel se pone en el primer resultado
-    LaunchedEffect(query, browse) {
+    LaunchedEffect(query) {
         if (browse) {
             val at = covers.indexOfFirst { it.mediaId == state.item?.mediaId }
             carousel.jump((if (at >= 0) at else 0).toFloat())
@@ -535,12 +539,25 @@ private fun PlayerScreen(
         }
     }
 
-    // Salir del modo búsqueda sin elegir: la portada que suena vuelve al frente
+    // Entrar a búsqueda: el carrusel avanza una portada; la que suena se va hacia atrás y se junta con las demás
+    fun enterBrowse() {
+        browse = true
+        if (n > 1) {
+            val target = round(carousel.pos) + 1f
+            carousel.settle(scope, target, 0f)
+        }
+    }
+
+    // Salir sin elegir: la portada que suena vuelve al frente
     fun exitBrowse() {
         browse = false
+        if (query.isNotEmpty()) {
+            carousel.jump(state.index.toFloat())
+        } else {
+            val diff = state.index - carousel.pos
+            if (abs(diff) <= 3f) carousel.settle(scope, state.index.toFloat(), 0f) else carousel.jump(state.index.toFloat())
+        }
         query = ""
-        val diff = state.index - carousel.pos
-        if (abs(diff) <= 3f) carousel.settle(scope, state.index.toFloat(), 0f) else carousel.jump(state.index.toFloat())
     }
 
     // Elegir una canción de la búsqueda: suena esa y se vuelve al carrusel normal
@@ -594,7 +611,7 @@ private fun PlayerScreen(
     Box(Modifier.fillMaxSize()) {
         // Carrusel de portadas: la de adelante es la que suena
         Box(Modifier.fillMaxWidth().height(carouselH)) {
-            CoverStack(covers, carousel, pauseScale, browseAnim, onSettle, onTapFront, scope, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, breathScale, onSettle, onTapFront, scope, Modifier.fillMaxSize())
             // Fundido inferior hacia el negro
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
@@ -602,7 +619,7 @@ private fun PlayerScreen(
             )
             // Logo Hi-Res en la esquina de la portada
             HiResCornerLogo(
-                visible = hiRes && settled,
+                visible = hiRes && settled && !browse,
                 coverSize = coverS,
                 modifier = Modifier.offset(x = (screenW - coverS) / 2, y = cy - coverS / 2)
                     .graphicsLayer { scaleX = pauseScale.value; scaleY = pauseScale.value }
@@ -672,13 +689,15 @@ private fun PlayerScreen(
         AnimatedVisibility(
             visible = browse,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
-                .padding(top = 12.dp, start = 24.dp, end = 24.dp),
-            enter = fadeIn(tween(300)),
-            exit = fadeOut(tween(200))
+                .padding(top = 10.dp, start = 40.dp, end = 40.dp),
+            enter = slideInVertically(tween(420, easing = FastOutSlowInEasing)) { -it } +
+                fadeIn(tween(420)),
+            exit = slideOutVertically(tween(320, easing = FastOutSlowInEasing)) { -it } +
+                fadeOut(tween(320))
         ) {
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0xFF1C1C1E))
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0xE61C1C1E))
+                    .padding(horizontal = 16.dp, vertical = 9.dp)
             ) {
                 BasicTextField(
                     value = query,
@@ -754,7 +773,7 @@ private fun PlayerScreen(
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
                 cassetteOpen = cassetteOpen,
-                onList = { if (browse) exitBrowse() else browse = true },
+                onList = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
                 onCassette = { cassetteOpen = !cassetteOpen },
                 onRepeat = { state.cycleRepeat() },
@@ -787,7 +806,7 @@ private fun CoverStack(
     queue: List<MediaItem>,
     carousel: CarouselState,
     pauseScale: State<Float>,
-    browseT: State<Float>,
+    breath: State<Float>,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
     scope: CoroutineScope,
@@ -851,16 +870,16 @@ private fun CoverStack(
         layout(w, h) {
             val pos = carousel.pos
             val ps = pauseScale.value
-            val bt = browseT.value
+            val bv = breath.value
             placeables.forEachIndexed { idx, pl ->
                 val p = (first + idx) - pos
-                // Modo búsqueda: la de adelante se echa atrás y se junta con las de segundo plano
-                val ap = abs(p) + bt * 1.6f * max(0f, 1f - abs(p))
+                val ap = abs(p)
                 if (ap < 4.8f) {
                     val sc = 1f / (1f + 0.38f * ap)
                     val dy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
                     val front = max(0f, 1f - ap)
-                    val k = sc * (1f - (1f - ps) * front)
+                    // La portada de adelante respira: crece y decrece muy poco
+                    val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         scaleX = k
                         scaleY = k
@@ -912,8 +931,8 @@ private fun HiResCornerLogo(visible: Boolean, coverSize: Dp, modifier: Modifier)
                     transformOrigin = TransformOrigin(0f, 1f)
                 ) +
                 slideInVertically(tween(650, easing = FastOutSlowInEasing)) { it / 3 },
-            exit = fadeOut(tween(260)) +
-                scaleOut(targetScale = 0.85f, animationSpec = tween(260), transformOrigin = TransformOrigin(0f, 1f))
+            exit = fadeOut(tween(550, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 0.85f, animationSpec = tween(550, easing = FastOutSlowInEasing), transformOrigin = TransformOrigin(0f, 1f))
         ) {
             Image(
                 painter = painterResource(R.drawable.hires_logo),

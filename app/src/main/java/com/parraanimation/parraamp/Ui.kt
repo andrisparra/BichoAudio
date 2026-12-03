@@ -9,7 +9,6 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import android.util.LruCache
 import android.util.Size
 import androidx.activity.compose.BackHandler
@@ -781,16 +780,18 @@ private fun PlayerScreen(
         BackHandler(enabled = browse) { exitBrowse() }
         val textAlpha by animateFloatAsState(if (cassetteOpen) 0f else 1f, tween(280), label = "textAlpha")
 
+        // Canciones Hi-Res: sin visualizador, para no saturar la pantalla con el oro
+        val vizStyle = if (hiRes) SpectrumStyle.OFF else viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
         SpectrumView(
-            style = viz.style,
+            style = vizStyle,
             isPlaying = state.isPlaying,
             color = vividColor,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
                 .graphicsLayer { alpha = SPECTRUM_OPACITY }
         )
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
-        if (viz.style != SpectrumStyle.OFF) {
+        if (vizStyle != SpectrumStyle.OFF) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
                     .background(
@@ -912,9 +913,8 @@ private fun PlayerScreen(
             // Calidad abajo de la barra: oro para Hi-Res, plata para 16 bits
             QualityInfo(infoState) {
                 if (cassetteOpen) return@QualityInfo
-                val s = viz.next()
+                viz.next()
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                Toast.makeText(ctx, "Visualizer: ${s.label}\n${SpectrumTap.debugInfo()}", Toast.LENGTH_LONG).show()
             }
         }
     }

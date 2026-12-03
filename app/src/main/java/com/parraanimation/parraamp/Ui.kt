@@ -707,6 +707,35 @@ private fun PlayerScreen(
     // Entrada suave al dorado: 0 = normal, 1 = oro
     val goldAmt by animateFloatAsState(if (goldOn) 1f else 0f, tween(900, easing = FastOutSlowInEasing), label = "goldAmt")
 
+    // Canción 16 bits (CD): tras 3 s sonando, el disco CD gira en pantalla y luego aparece la insignia 10 s
+    val cdQuality = q == Quality.LOSSLESS && !hiRes
+    var cdOverlay by remember { mutableStateOf(false) }
+    var cdBadge by remember { mutableStateOf(false) }
+    val cdAppear = remember { Animatable(0f) }
+    val cdZoom = remember { Animatable(0f) }
+    var shownCdFor by remember { mutableStateOf("") }
+    LaunchedEffect(mediaId, cdQuality) {
+        blurOn = false
+        cdOverlay = false
+        cdBadge = false
+        cdAppear.snapTo(0f)
+        cdZoom.snapTo(0f)
+        if (!cdQuality || mediaId.isEmpty() || shownCdFor == mediaId) return@LaunchedEffect
+        shownCdFor = mediaId
+        snapshotFlow { settled && state.isPlaying }.first { it }
+        delay(3000)
+        cdOverlay = true
+        blurOn = true
+        cdAppear.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
+        delay(400)
+        cdZoom.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+        cdOverlay = false
+        blurOn = false
+        cdBadge = true
+        delay(10000)
+        cdBadge = false
+    }
+
     val carouselH = screenH * 0.74f
 
 
@@ -723,6 +752,16 @@ private fun PlayerScreen(
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
             )
             // Logo Hi-Res en la esquina de la portada
+            CdBadge(
+                visible = cdBadge && settled && !browse,
+                coverSize = coverS,
+                modifier = Modifier.offset(x = (screenW - coverS) / 2, y = cy - coverS / 2)
+                    .graphicsLayer {
+                        val k = pauseScale.value * breathScale.value
+                        scaleX = k
+                        scaleY = k
+                    }
+            )
             HiResCornerLogo(
                 visible = hiRes && settled && !browse && !logoSeq,
                 coverSize = coverS,
@@ -771,6 +810,17 @@ private fun PlayerScreen(
                         scaleX = sc
                         scaleY = sc
                     }
+            )
+        }
+
+        // Disco CD 16 bits: aparece en el centro, gira, se acerca a la pantalla y se desvanece
+        if (cdOverlay) {
+            val big = coverS * 0.62f
+            CdDiscOverlay(
+                appear = cdAppear.asState(),
+                zoom = cdZoom.asState(),
+                size = big,
+                modifier = Modifier.align(Alignment.TopStart).offset(x = screenW / 2 - big / 2, y = cy - big / 2)
             )
         }
 
@@ -1076,6 +1126,61 @@ private fun StackCover(
 }
 
 // Logo Hi-Res en la esquina inferior izquierda de la portada de adelante: entra suave y sale suave
+// Disco CD que gira mientras aparece y se acerca a la pantalla (solo existe mientras se muestra)
+@Composable
+private fun CdDiscOverlay(appear: State<Float>, zoom: State<Float>, size: Dp, modifier: Modifier) {
+    val spin = rememberInfiniteTransition(label = "cdSpin").animateFloat(
+        0f, 360f,
+        infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart),
+        label = "spin"
+    )
+    Image(
+        painter = painterResource(R.drawable.cd_disc),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size).graphicsLayer {
+            val a = appear.value
+            val z = zoom.value
+            alpha = a * (1f - z)
+            val sc = (0.6f + 0.4f * a) * (1f + 2.6f * z)
+            scaleX = sc
+            scaleY = sc
+            rotationZ = spin.value
+        }
+    )
+}
+
+// Insignia "CD QUALITY 16 bit" en la esquina inferior izquierda de la portada
+@Composable
+private fun CdBadge(visible: Boolean, coverSize: Dp, modifier: Modifier) {
+    Box(modifier.size(coverSize)) {
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier.align(Alignment.BottomStart)
+                .padding(start = coverSize * 0.04f, bottom = coverSize * 0.03f),
+            enter = fadeIn(tween(600, easing = FastOutSlowInEasing)) +
+                scaleIn(
+                    initialScale = 0.6f,
+                    animationSpec = tween(650, easing = FastOutSlowInEasing),
+                    transformOrigin = TransformOrigin(0f, 1f)
+                ),
+            exit = fadeOut(tween(550, easing = FastOutSlowInEasing)) +
+                scaleOut(
+                    targetScale = 0.85f,
+                    animationSpec = tween(550, easing = FastOutSlowInEasing),
+                    transformOrigin = TransformOrigin(0f, 1f)
+                )
+        ) {
+            Image(
+                painter = painterResource(R.drawable.cd_quality),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(width = coverSize * 0.37f, height = coverSize * 0.37f * 0.4848f)
+            )
+        }
+    }
+}
+
 @Composable
 private fun HiResCornerLogo(visible: Boolean, coverSize: Dp, modifier: Modifier) {
     Box(modifier.size(coverSize)) {

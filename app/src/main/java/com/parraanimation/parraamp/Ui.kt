@@ -659,6 +659,8 @@ private fun PlayerScreen(
 
     val coverS = screenW * 0.79f
     val cy = coverS * 0.95f
+    // La altura de la portada en píxeles, para medir su centro en pantalla
+    val cyPx = with(LocalDensity.current) { cy.toPx() }
     val carouselH = screenH * 0.74f
 
 
@@ -666,7 +668,7 @@ private fun PlayerScreen(
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             Modifier.fillMaxWidth().height(carouselH)
-                .onGloballyPositioned { c -> coverCenterY = c.positionInWindow().y + cy }
+                .onGloballyPositioned { c -> coverCenterY = c.positionInWindow().y + cyPx }
                 .blur(blurR)
         ) {
             CoverStack(covers, carousel, pauseScale, breathScale, onSettle, onTapFront, scope, Modifier.fillMaxSize())

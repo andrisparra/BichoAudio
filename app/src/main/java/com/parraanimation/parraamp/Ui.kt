@@ -391,49 +391,6 @@ internal fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
 // ------------------------------ Reproduciendo ------------------------------
 
 private val PlayerBg = Color(0xFF000000)
-// Línea de título: blanca que se funde en oro con brillo animado (goldAmt: 0 blanco, 1 oro)
-@Composable
-private fun TrackLine(
-    text: String,
-    fontSize: TextUnit,
-    fontWeight: FontWeight,
-    lineHeight: TextUnit,
-    alpha: Float,
-    accentAmt: Float,
-    accentStops: List<Color>,
-    shimmer: State<Float>,
-    maxLines: Int
-) {
-    // Solo este texto se recompone con el brillo; el resto de la pantalla no
-    val s = shimmer.value
-    Box {
-        Text(
-            text,
-            color = Color.White.copy(alpha = alpha),
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            lineHeight = lineHeight,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.alpha(1f - accentAmt)
-        )
-        if (accentAmt > 0f) {
-            Text(
-                text,
-                color = Color.Unspecified,
-                fontSize = fontSize,
-                fontWeight = fontWeight,
-                lineHeight = lineHeight,
-                maxLines = maxLines,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                style = TextStyle(brush = Brush.linearGradient(accentStops, Offset(s, 0f), Offset(s + 300f, 0f), TileMode.Mirror)),
-                modifier = Modifier.alpha(accentAmt)
-            )
-        }
-    }
-}
 private val LogoGold = Color(0xFFD4B14E)
 private val GoldStops = listOf(Color(0xFFFFE08A), Color(0xFFF3C94E), Color(0xFFFFF0B3), Color(0xFFE2B33C))
 private val SilverStops = listOf(Color(0xFFF1F3F5), Color(0xFFB9BFC6), Color(0xFFFFFFFF), Color(0xFFA2A9B1))
@@ -676,12 +633,6 @@ private fun PlayerScreen(
     val logoZoom = remember { Animatable(0f) }
     var logoOverlay by remember { mutableStateOf(false) }
     var shownHiResFor by remember { mutableStateOf("") }
-    val goldT = rememberInfiniteTransition(label = "gold")
-    val shimmer = goldT.animateFloat(
-        0f, 900f,
-        infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
-        label = "shimmer"
-    )
 
     LaunchedEffect(mediaId, hiRes) {
         blurOn = false
@@ -703,27 +654,16 @@ private fun PlayerScreen(
         logoSeq = false
         blurOn = false
     }
-    // Títulos en oro solo con canciones Hi-Res mientras suenan, cuando el logo ya terminó de bajar
-    val goldOn = hiRes && state.isPlaying && !logoSeq
-    // Entrada suave al dorado: 0 = normal, 1 = oro
-    val goldAmt by animateFloatAsState(if (goldOn) 1f else 0f, tween(900, easing = FastOutSlowInEasing), label = "goldAmt")
 
     // Canción 16 bits (CD): tras 3 s sonando, el disco CD gira en pantalla y luego aparece la insignia 10 s
     val cdQuality = q == Quality.LOSSLESS && !hiRes
-    // Plata en 16 bits mientras suena (entrada suave y brillo en bucle); el oro queda para Hi-Res
-    val silverOn = cdQuality && state.isPlaying
-    val silverAmt by animateFloatAsState(if (silverOn) 1f else 0f, tween(900, easing = FastOutSlowInEasing), label = "silverAmt")
-    val accentAmt = if (hiRes) goldAmt else silverAmt
-    val accentStops = if (hiRes) GoldStops else SilverStops
     var cdOverlay by remember { mutableStateOf(false) }
-    var cdBadge by remember { mutableStateOf(false) }
     val cdAppear = remember { Animatable(0f) }
     val cdZoom = remember { Animatable(0f) }
     var shownCdFor by remember { mutableStateOf("") }
     LaunchedEffect(mediaId, cdQuality) {
         blurOn = false
         cdOverlay = false
-        cdBadge = false
         cdAppear.snapTo(0f)
         cdZoom.snapTo(0f)
         if (!cdQuality || mediaId.isEmpty() || shownCdFor == mediaId) return@LaunchedEffect
@@ -737,9 +677,6 @@ private fun PlayerScreen(
         cdZoom.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
         cdOverlay = false
         blurOn = false
-        cdBadge = true
-        delay(10000)
-        cdBadge = false
     }
 
     val carouselH = screenH * 0.74f
@@ -758,27 +695,6 @@ private fun PlayerScreen(
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
             )
             // Logo Hi-Res en la esquina de la portada
-            CdBadge(
-                visible = cdBadge && settled && !browse,
-                coverSize = coverS,
-                modifier = Modifier.offset(x = (screenW - coverS) / 2, y = cy - coverS / 2)
-                    .graphicsLayer {
-                        val k = pauseScale.value * breathScale.value
-                        scaleX = k
-                        scaleY = k
-                    }
-            )
-            HiResCornerLogo(
-                visible = hiRes && settled && !browse && !logoSeq,
-                coverSize = coverS,
-                modifier = Modifier.offset(x = (screenW - coverS) / 2, y = cy - coverS / 2)
-                    .graphicsLayer {
-                        // Misma escala que la portada: respira y se pausa junto con ella
-                        val k = pauseScale.value * breathScale.value
-                        scaleX = k
-                        scaleY = k
-                    }
-            )
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -937,9 +853,18 @@ private fun PlayerScreen(
                         else -> 20.sp
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TrackLine(t.title, titleSize, FontWeight.Bold, 31.sp, 1f, accentAmt, accentStops, shimmer, 1)
-                        TrackLine(t.artist, 21.sp, FontWeight.SemiBold, 25.sp, 1f, accentAmt, accentStops, shimmer, 1)
-                        TrackLine(t.album, 14.sp, FontWeight.Normal, 17.sp, 0.9f, accentAmt, accentStops, shimmer, 1)
+                        Text(
+                            t.title, color = Color.White, fontSize = titleSize, fontWeight = FontWeight.Bold,
+                            lineHeight = 31.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                        )
+                        Text(
+                            t.artist, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
+                            lineHeight = 25.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                        )
+                        Text(
+                            t.album, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp,
+                            lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                        )
                     }
                 }
                 IconButton(onClick = { if (!cassetteOpen) favs.toggle(mediaId) }, modifier = Modifier.align(Alignment.TopEnd)) {
@@ -964,7 +889,7 @@ private fun PlayerScreen(
                 onShuffle = { state.toggleShuffle() },
             )
             Spacer(Modifier.height(16.dp))
-            ProgressBar(state, accentAmt, accentStops, shimmer)
+            ProgressBar(state)
             Spacer(Modifier.height(10.dp))
             // Calidad abajo de la barra: oro para Hi-Res, plata para 16 bits
             QualityInfo(infoState) {
@@ -1156,63 +1081,6 @@ private fun CdDiscOverlay(appear: State<Float>, zoom: State<Float>, size: Dp, mo
     )
 }
 
-// Insignia "CD QUALITY 16 bit" en la esquina inferior izquierda de la portada
-@Composable
-private fun CdBadge(visible: Boolean, coverSize: Dp, modifier: Modifier) {
-    Box(modifier.size(coverSize)) {
-        AnimatedVisibility(
-            visible = visible,
-            modifier = Modifier.align(Alignment.BottomStart)
-                .padding(start = coverSize * 0.03f, bottom = coverSize * 0.03f),
-            enter = fadeIn(tween(600, easing = FastOutSlowInEasing)) +
-                scaleIn(
-                    initialScale = 0.6f,
-                    animationSpec = tween(650, easing = FastOutSlowInEasing),
-                    transformOrigin = TransformOrigin(0f, 1f)
-                ),
-            exit = fadeOut(tween(550, easing = FastOutSlowInEasing)) +
-                scaleOut(
-                    targetScale = 0.85f,
-                    animationSpec = tween(550, easing = FastOutSlowInEasing),
-                    transformOrigin = TransformOrigin(0f, 1f)
-                )
-        ) {
-            Image(
-                painter = painterResource(R.drawable.cd_quality),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(width = coverSize * 0.58f, height = coverSize * 0.58f * 0.1763f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun HiResCornerLogo(visible: Boolean, coverSize: Dp, modifier: Modifier) {
-    Box(modifier.size(coverSize)) {
-        AnimatedVisibility(
-            visible = visible,
-            modifier = Modifier.align(Alignment.BottomStart)
-                .padding(start = coverSize * 0.045f, bottom = coverSize * 0.052f),
-            enter = fadeIn(tween(600, easing = FastOutSlowInEasing)) +
-                scaleIn(
-                    initialScale = 0.6f,
-                    animationSpec = tween(650, easing = FastOutSlowInEasing),
-                    transformOrigin = TransformOrigin(0f, 1f)
-                ) +
-                slideInVertically(tween(650, easing = FastOutSlowInEasing)) { it / 3 },
-            exit = fadeOut(tween(550, easing = FastOutSlowInEasing)) +
-                scaleOut(targetScale = 0.85f, animationSpec = tween(550, easing = FastOutSlowInEasing), transformOrigin = TransformOrigin(0f, 1f))
-        ) {
-            Image(
-                painter = painterResource(R.drawable.hires_logo_gold),
-                contentDescription = null,
-                modifier = Modifier.size(coverSize * 0.16f)
-            )
-        }
-    }
-}
-
 // ---------------------------- Información de calidad ----------------------------
 
 private fun qualityLine(info: AudioInfo): String {
@@ -1225,6 +1093,25 @@ private fun qualityLine(info: AudioInfo): String {
     val bitsText = info.bits?.takeIf { it > 0 && info.lossless }?.let { "$it bit" }
     val tail = listOfNotNull(rate, bitsText).joinToString(" / ")
     return listOf(info.codec.takeIf { it != "—" } ?: "", tail).filter { it.isNotEmpty() }.joinToString(" ")
+}
+
+// Línea de calidad con brillo en bucle: dorado para Hi-Res, plateado para CD
+@Composable
+private fun ShimmerLine(text: String, stops: List<Color>) {
+    val shimmer = rememberInfiniteTransition(label = "qualityShimmer").animateFloat(
+        0f, 900f,
+        infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+        label = "qualityBrush"
+    )
+    val s = shimmer.value
+    Text(
+        text,
+        style = TextStyle(
+            brush = Brush.linearGradient(stops, Offset(s, 0f), Offset(s + 300f, 0f), TileMode.Mirror),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    )
 }
 
 // Oro (HiRes) y plata (calidad CD) aparecen con un fundido y un leve ascenso; con pérdida, solo gris y sin animación
@@ -1250,14 +1137,8 @@ private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
             label = "quality"
         ) { st ->
             when (st.kind) {
-                InfoKind.GOLD -> Text(
-                    st.line,
-                    style = TextStyle(brush = Brush.horizontalGradient(GoldStops), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                )
-                InfoKind.SILVER -> Text(
-                    st.line,
-                    style = TextStyle(brush = Brush.horizontalGradient(SilverStops), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                )
+                InfoKind.GOLD -> ShimmerLine(st.line, GoldStops)
+                InfoKind.SILVER -> ShimmerLine(st.line, SilverStops)
                 InfoKind.GRAY -> Text(st.line, color = Color(0xFF8E8E93), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
@@ -1269,7 +1150,7 @@ private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
 // Pastilla de progreso: avanza sola con la canción y se arrastra para adelantar o retroceder.
 // Tiempo transcurrido a la izquierda, Play/Pause en el centro y duración a la derecha.
 @Composable
-private fun ProgressBar(state: PlayerState, accentAmt: Float, accentStops: List<Color>, shimmer: State<Float>) {
+private fun ProgressBar(state: PlayerState) {
     // Posición en vivo: se lee en cada cuadro para que la barra avance mientras suena la canción
     var livePos by remember { mutableLongStateOf(state.positionMs) }
     LaunchedEffect(Unit) {
@@ -1309,27 +1190,22 @@ private fun ProgressBar(state: PlayerState, accentAmt: Float, accentStops: List<
             }
     ) {
         // Relleno: la parte ya reproducida
-        val wave = abs(shimmer.value / 450f - 1f)
-        val gold = lerp(accentStops[1], accentStops[2], wave)
-        Box(
-            Modifier.fillMaxHeight().fillMaxWidth(frac)
-                .background(lerp(Color.White.copy(alpha = 0.16f), gold.copy(alpha = 0.45f), accentAmt))
-        )
+        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Color.White.copy(alpha = 0.16f)))
         Row(
             Modifier.fillMaxSize().padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                fmt((target * dur).toLong()), color = lerp(Color.White, gold, accentAmt), fontSize = 13.sp,
+                fmt((target * dur).toLong()), color = Color.White, fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
             )
             Icon(
                 if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
-                tint = lerp(Color.White, gold, accentAmt),
+                tint = Color.White,
                 modifier = Modifier.size(34.dp).clickable { state.togglePlay() }
             )
             Text(
-                fmt(state.durationMs), color = lerp(Color.White, gold, accentAmt), fontSize = 13.sp,
+                fmt(state.durationMs), color = Color.White, fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
             )
         }

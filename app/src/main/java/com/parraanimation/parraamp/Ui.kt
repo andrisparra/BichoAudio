@@ -651,6 +651,9 @@ private fun PlayerScreen(
     // El logo solo aparece cuando el carrusel está quieto
     val settled by remember { derivedStateOf { abs(carousel.pos - round(carousel.pos)) < 0.03f } }
 
+    val coverS = screenW * 0.79f
+    val cy = coverS * 0.95f
+
     // Canción Hi-Res: el logo aparece sobre la portada desenfocada, baja a su esquina y los títulos quedan en oro
     var blurOn by remember { mutableStateOf(false) }
     val blurR by animateDpAsState(if (blurOn) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
@@ -684,7 +687,6 @@ private fun PlayerScreen(
     // Títulos en oro solo con canciones Hi-Res mientras suenan, cuando el logo ya terminó de bajar
     val goldOn = hiRes && state.isPlaying && !logoSeq
 
-    val cyPx = with(LocalDensity.current) { cy.toPx() }
     val carouselH = screenH * 0.74f
 
 

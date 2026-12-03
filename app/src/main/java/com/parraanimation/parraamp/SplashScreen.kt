@@ -14,8 +14,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -40,34 +38,25 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
-// Fondo del logo del bicho
 private val SplashBg = Color(0xFF222222)
-// Punto del orificio de la "D" (en AUDIO) dentro del logo de texto
-private val HoleOrigin = TransformOrigin(0.53f, 0.66f)
+// Orificio de la "C" de BICHO dentro del logo, como fracción de su ancho y alto
+private val HoleOrigin = TransformOrigin(0.52f, 0.26f)
 
 /**
- * Pantalla de inicio: el bicho carga; luego la cámara lo gira hasta dejar el texto "BichoAudio",
- * las patas y antenas se desvanecen, y la cámara entra por la "D" de AUDIO para pasar al reproductor.
+ * Pantalla de inicio: logo de BichoAudio con carga Premium. Luego la cámara entra agresivamente
+ * por la "C" de BICHO y al terminar llama a [onFinished] para pasar al reproductor.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val appear = remember { Animatable(0f) }
-    val spinAlpha = remember { Animatable(1f) }
-    val rot = remember { Animatable(0f) }
-    val cross = remember { Animatable(0f) } // 0 = bicho, 1 = texto BichoAudio
     val zoom = remember { Animatable(0f) }
     val finished = rememberUpdatedState(onFinished)
 
     LaunchedEffect(Unit) {
-        appear.animateTo(1f, tween(600, easing = FastOutSlowInEasing))
-        delay(1600) // cargando
-        launch { spinAlpha.animateTo(0f, tween(500)) }
-        rot.animateTo(-90f, tween(1200, easing = FastOutSlowInEasing)) // la cámara gira el logo
-        delay(300)
-        cross.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) // se quitan patas y antenas
-        zoom.animateTo(1f, tween(600, easing = FastOutLinearInEasing)) // la cámara entra por la D
+        appear.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
+        delay(2000) // cargando
+        zoom.animateTo(1f, tween(480, easing = FastOutLinearInEasing)) // entra por la C
         finished.value()
     }
 
@@ -78,42 +67,18 @@ fun SplashScreen(onFinished: () -> Unit) {
     )
 
     BoxWithConstraints(Modifier.fillMaxSize().background(SplashBg)) {
-        // Bicho: gira y se desvanece al convertirse en el texto
-        Box(
-            Modifier
-                .align(Alignment.Center)
-                .fillMaxHeight(0.55f)
-                .aspectRatio(862f / 1920f)
-                .graphicsLayer {
-                    alpha = appear.value * (1f - cross.value)
-                    val a = appear.value
-                    val sc = 0.9f + 0.1f * a
-                    scaleX = sc
-                    scaleY = sc
-                    rotationZ = rot.value
-                }
-        ) {
-            Image(
-                painter = painterResource(R.drawable.bichoaudio_bug),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        // Texto BichoAudio: aparece al quitar las patas y la cámara entra por la D
         Image(
             painter = painterResource(R.drawable.bichoaudio_logo),
             contentDescription = "BichoAudio",
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .align(Alignment.Center)
-                .fillMaxWidth(0.62f)
+                .fillMaxWidth(0.72f)
                 .graphicsLayer {
-                    val c = cross.value
+                    val a = appear.value
                     val z = zoom.value
-                    alpha = c * (1f - z)
-                    val sc = (0.92f + 0.08f * c) * (1f + 9f * z * z)
+                    alpha = a * (1f - z * z)
+                    val sc = (0.9f + 0.1f * a) * (1f + 16f * z * z * z)
                     scaleX = sc
                     scaleY = sc
                     transformOrigin = HoleOrigin
@@ -124,9 +89,9 @@ fun SplashScreen(onFinished: () -> Unit) {
         Canvas(
             Modifier
                 .align(Alignment.Center)
-                .offset(y = maxHeight * 0.36f)
+                .offset(y = maxHeight * 0.2f)
                 .size(56.dp)
-                .alpha(spinAlpha.value * appear.value * (1f - zoom.value))
+                .alpha(appear.value * (1f - zoom.value))
                 .graphicsLayer { rotationZ = spin.value }
         ) {
             val stroke = 4.dp.toPx()

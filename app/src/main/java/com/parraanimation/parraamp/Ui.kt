@@ -399,7 +399,8 @@ private fun TrackLine(
     fontWeight: FontWeight,
     lineHeight: TextUnit,
     alpha: Float,
-    goldAmt: Float,
+    accentAmt: Float,
+    accentStops: List<Color>,
     shimmer: State<Float>,
     maxLines: Int
 ) {
@@ -415,9 +416,9 @@ private fun TrackLine(
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.alpha(1f - goldAmt)
+            modifier = Modifier.alpha(1f - accentAmt)
         )
-        if (goldAmt > 0f) {
+        if (accentAmt > 0f) {
             Text(
                 text,
                 color = Color.Unspecified,
@@ -427,8 +428,8 @@ private fun TrackLine(
                 maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                style = TextStyle(brush = Brush.linearGradient(GoldStops, Offset(s, 0f), Offset(s + 300f, 0f), TileMode.Mirror)),
-                modifier = Modifier.alpha(goldAmt)
+                style = TextStyle(brush = Brush.linearGradient(accentStops, Offset(s, 0f), Offset(s + 300f, 0f), TileMode.Mirror)),
+                modifier = Modifier.alpha(accentAmt)
             )
         }
     }
@@ -709,6 +710,11 @@ private fun PlayerScreen(
 
     // Canción 16 bits (CD): tras 3 s sonando, el disco CD gira en pantalla y luego aparece la insignia 10 s
     val cdQuality = q == Quality.LOSSLESS && !hiRes
+    // Plata en 16 bits mientras suena (entrada suave y brillo en bucle); el oro queda para Hi-Res
+    val silverOn = cdQuality && state.isPlaying
+    val silverAmt by animateFloatAsState(if (silverOn) 1f else 0f, tween(900, easing = FastOutSlowInEasing), label = "silverAmt")
+    val accentAmt = if (hiRes) goldAmt else silverAmt
+    val accentStops = if (hiRes) GoldStops else SilverStops
     var cdOverlay by remember { mutableStateOf(false) }
     var cdBadge by remember { mutableStateOf(false) }
     val cdAppear = remember { Animatable(0f) }
@@ -931,9 +937,9 @@ private fun PlayerScreen(
                         else -> 20.sp
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TrackLine(t.title, titleSize, FontWeight.Bold, 31.sp, 1f, goldAmt, shimmer, 1)
-                        TrackLine(t.artist, 21.sp, FontWeight.SemiBold, 25.sp, 1f, goldAmt, shimmer, 1)
-                        TrackLine(t.album, 14.sp, FontWeight.Normal, 17.sp, 0.9f, goldAmt, shimmer, 1)
+                        TrackLine(t.title, titleSize, FontWeight.Bold, 31.sp, 1f, accentAmt, accentStops, shimmer, 1)
+                        TrackLine(t.artist, 21.sp, FontWeight.SemiBold, 25.sp, 1f, accentAmt, accentStops, shimmer, 1)
+                        TrackLine(t.album, 14.sp, FontWeight.Normal, 17.sp, 0.9f, accentAmt, accentStops, shimmer, 1)
                     }
                 }
                 IconButton(onClick = { if (!cassetteOpen) favs.toggle(mediaId) }, modifier = Modifier.align(Alignment.TopEnd)) {
@@ -958,7 +964,7 @@ private fun PlayerScreen(
                 onShuffle = { state.toggleShuffle() },
             )
             Spacer(Modifier.height(16.dp))
-            ProgressBar(state, goldAmt, shimmer)
+            ProgressBar(state, accentAmt, accentStops, shimmer)
             Spacer(Modifier.height(10.dp))
             // Calidad abajo de la barra: oro para Hi-Res, plata para 16 bits
             QualityInfo(infoState) {
@@ -1175,7 +1181,7 @@ private fun CdBadge(visible: Boolean, coverSize: Dp, modifier: Modifier) {
                 painter = painterResource(R.drawable.cd_quality),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(width = coverSize * 0.37f, height = coverSize * 0.37f * 0.4848f)
+                modifier = Modifier.size(width = coverSize * 0.20f, height = coverSize * 0.20f * 1.4086f)
             )
         }
     }
@@ -1263,7 +1269,7 @@ private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
 // Pastilla de progreso: avanza sola con la canción y se arrastra para adelantar o retroceder.
 // Tiempo transcurrido a la izquierda, Play/Pause en el centro y duración a la derecha.
 @Composable
-private fun ProgressBar(state: PlayerState, goldAmt: Float, shimmer: State<Float>) {
+private fun ProgressBar(state: PlayerState, accentAmt: Float, accentStops: List<Color>, shimmer: State<Float>) {
     // Posición en vivo: se lee en cada cuadro para que la barra avance mientras suena la canción
     var livePos by remember { mutableLongStateOf(state.positionMs) }
     LaunchedEffect(Unit) {
@@ -1304,26 +1310,26 @@ private fun ProgressBar(state: PlayerState, goldAmt: Float, shimmer: State<Float
     ) {
         // Relleno: la parte ya reproducida
         val wave = abs(shimmer.value / 450f - 1f)
-        val gold = lerp(GoldStops[1], GoldStops[2], wave)
+        val gold = lerp(accentStops[1], accentStops[2], wave)
         Box(
             Modifier.fillMaxHeight().fillMaxWidth(frac)
-                .background(lerp(Color.White.copy(alpha = 0.16f), gold.copy(alpha = 0.45f), goldAmt))
+                .background(lerp(Color.White.copy(alpha = 0.16f), gold.copy(alpha = 0.45f), accentAmt))
         )
         Row(
             Modifier.fillMaxSize().padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                fmt((target * dur).toLong()), color = lerp(Color.White, gold, goldAmt), fontSize = 13.sp,
+                fmt((target * dur).toLong()), color = lerp(Color.White, gold, accentAmt), fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
             )
             Icon(
                 if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
-                tint = lerp(Color.White, gold, goldAmt),
+                tint = lerp(Color.White, gold, accentAmt),
                 modifier = Modifier.size(34.dp).clickable { state.togglePlay() }
             )
             Text(
-                fmt(state.durationMs), color = lerp(Color.White, gold, goldAmt), fontSize = 13.sp,
+                fmt(state.durationMs), color = lerp(Color.White, gold, accentAmt), fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
             )
         }

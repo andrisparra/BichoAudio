@@ -89,6 +89,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -108,6 +109,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -449,7 +451,18 @@ private fun PlayerScreen(
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val n = state.queue.size
+    // Modo búsqueda (botón de lista): la portada de adelante se echa atrás y el carrusel muestra la lista para buscar
+    var browse by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val browseAnim = animateFloatAsState(
+        if (browse) 1f else 0f,
+        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "browse"
+    )
+    val covers = remember(browse, query, state.queue) {
+        if (!browse || query.isBlank()) state.queue else state.queue.filter { matchesQuery(it, query) }
+    }
+    val n = covers.size
     val md = state.item?.mediaMetadata
     val mediaId = state.item?.mediaId ?: ""
     val isFav = mediaId in favs.ids
@@ -483,9 +496,14 @@ private fun PlayerScreen(
     val carousel = remember { CarouselState(state.index.coerceAtLeast(0).toFloat()) }
     var commanded by remember { mutableIntStateOf(state.index) }
     var forward by remember { mutableStateOf(true) }
+    val focusItem by remember(covers) {
+        derivedStateOf { covers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), covers.size.coerceAtLeast(1))) }
+    }
+    val shownMd = if (browse) focusItem?.mediaMetadata ?: md else md
 
     // Cambios que no vienen del dedo (termina una canción, notificación...): el carrusel se mueve solo
     LaunchedEffect(state.index, n) {
+        if (browse) return@LaunchedEffect
         if (n > 1 && state.index != commanded) {
             commanded = state.index
             val cur = Math.floorMod(round(carousel.pos).toInt(), n)
@@ -496,9 +514,17 @@ private fun PlayerScreen(
         }
     }
 
+    // Al escribir en el buscador, el carrusel se pone en el primer resultado
+    LaunchedEffect(query, browse) {
+        if (browse) {
+            val at = covers.indexOfFirst { it.mediaId == state.item?.mediaId }
+            carousel.jump((if (at >= 0) at else 0).toFloat())
+        }
+    }
+
     // Al soltar el dedo: se cambia de pista y el carrusel se asienta con un rebote suave
     val onSettle: (Int) -> Unit = { targetAbs ->
-        if (n > 1) {
+        if (n > 1 && !browse) {
             val idx = Math.floorMod(targetAbs, n)
             forward = targetAbs >= round(carousel.pos).toInt()
             if (idx != state.index) {
@@ -507,6 +533,30 @@ private fun PlayerScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
         }
+    }
+
+    // Salir del modo búsqueda sin elegir: la portada que suena vuelve al frente
+    fun exitBrowse() {
+        browse = false
+        query = ""
+        val diff = state.index - carousel.pos
+        if (abs(diff) <= 3f) carousel.settle(scope, state.index.toFloat(), 0f) else carousel.jump(state.index.toFloat())
+    }
+
+    // Elegir una canción de la búsqueda: suena esa y se vuelve al carrusel normal
+    fun confirmBrowse() {
+        val item = focusItem
+        val full = if (item == null) -1 else state.queue.indexOfFirst { it.mediaId == item.mediaId }
+        if (full < 0) {
+            exitBrowse()
+            return
+        }
+        commanded = full
+        state.jumpTo(full)
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        browse = false
+        query = ""
+        carousel.jump(full.toFloat())
     }
 
     // Pausa: la portada de adelante se encoge un poco
@@ -520,13 +570,17 @@ private fun PlayerScreen(
     val pulseScale = remember { Animatable(0.8f) }
     var pulsePlay by remember { mutableStateOf(false) }
     val onTapFront: () -> Unit = {
-        pulsePlay = !state.isPlaying
-        state.togglePlay()
-        scope.launch {
-            pulseAlpha.snapTo(1f)
-            pulseScale.snapTo(0.8f)
-            launch { pulseScale.animateTo(1.3f, tween(450, easing = FastOutSlowInEasing)) }
-            pulseAlpha.animateTo(0f, tween(450))
+        if (browse) {
+            confirmBrowse()
+        } else {
+            pulsePlay = !state.isPlaying
+            state.togglePlay()
+            scope.launch {
+                pulseAlpha.snapTo(1f)
+                pulseScale.snapTo(0.8f)
+                launch { pulseScale.animateTo(1.3f, tween(450, easing = FastOutSlowInEasing)) }
+                pulseAlpha.animateTo(0f, tween(450))
+            }
         }
     }
 
@@ -540,7 +594,7 @@ private fun PlayerScreen(
     Box(Modifier.fillMaxSize()) {
         // Carrusel de portadas: la de adelante es la que suena
         Box(Modifier.fillMaxWidth().height(carouselH)) {
-            CoverStack(state.queue, carousel, pauseScale, onSettle, onTapFront, scope, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, browseAnim, onSettle, onTapFront, scope, Modifier.fillMaxSize())
             // Fundido inferior hacia el negro
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
@@ -574,6 +628,7 @@ private fun PlayerScreen(
         // Página del casete: se abre y se cierra con el botón del casete (o con el botón atrás)
         var cassetteOpen by remember { mutableStateOf(false) }
         BackHandler(enabled = cassetteOpen) { cassetteOpen = false }
+        BackHandler(enabled = browse) { exitBrowse() }
         val textAlpha by animateFloatAsState(if (cassetteOpen) 0f else 1f, tween(280), label = "textAlpha")
 
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
@@ -613,6 +668,35 @@ private fun PlayerScreen(
             )
         }
 
+        // Buscador del modo lista: filtra el carrusel mientras suena la canción
+        AnimatedVisibility(
+            visible = browse,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                .padding(top = 12.dp, start = 24.dp, end = 24.dp),
+            enter = fadeIn(tween(300)),
+            exit = fadeOut(tween(200))
+        ) {
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0xFF1C1C1E))
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+            ) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                    cursorBrush = SolidColor(Color.White),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) {
+                            Text("Buscar en la lista", color = Color(0xFF8E8E93), fontSize = 15.sp)
+                        }
+                        inner()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
         // Datos, título y barra
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -622,7 +706,7 @@ private fun PlayerScreen(
         ) {
             // Con el casete abierto los textos se desvanecen (el casete ya los muestra) pero su espacio se conserva
             Column(Modifier.graphicsLayer { alpha = textAlpha }, horizontalAlignment = Alignment.CenterHorizontally) {
-            val text = TrackText(md?.title?.toString() ?: "", md?.artist?.toString() ?: "", md?.albumTitle?.toString() ?: "")
+            val text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: "")
             Box(Modifier.fillMaxWidth().padding(horizontal = 36.dp)) {
                 AnimatedContent(
                     targetState = text,
@@ -670,7 +754,7 @@ private fun PlayerScreen(
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
                 cassetteOpen = cassetteOpen,
-                onList = onOpenLibrary,
+                onList = { if (browse) exitBrowse() else browse = true },
                 onEqualizer = { drawer.open() },
                 onCassette = { cassetteOpen = !cassetteOpen },
                 onRepeat = { state.cycleRepeat() },
@@ -690,6 +774,12 @@ private fun PlayerScreen(
     }
 }
 
+// Coincide si el texto está en el título, el artista o el álbum (sin distinguir mayúsculas)
+private fun matchesQuery(item: MediaItem, q: String): Boolean {
+    val md = item.mediaMetadata
+    return listOfNotNull(md.title, md.artist, md.albumTitle).any { it.toString().contains(q, ignoreCase = true) }
+}
+
 // Pila vertical de portadas, estilo coverflow: la de adelante es grande y las vecinas se achican, se oscurecen
 // y quedan detrás. Se coloca con una Layout propia para leer la posición solo al colocar y dibujar.
 @Composable
@@ -697,6 +787,7 @@ private fun CoverStack(
     queue: List<MediaItem>,
     carousel: CarouselState,
     pauseScale: State<Float>,
+    browseT: State<Float>,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
     scope: CoroutineScope,
@@ -729,14 +820,14 @@ private fun CoverStack(
                     change.consume()
                 }
                 if (moved < viewConfiguration.touchSlop) {
-                    // Toque: pausa o reanuda si fue sobre la portada de adelante
-                    val p = down.position
-                    if (abs(p.x - size.width / 2f) <= s / 2f && abs(p.y - s * 0.95f) <= s / 2f) tapU.value()
+                    // Toque: primero se asienta el carrusel; luego, si fue sobre la portada de adelante, pausa o reanuda (o confirma la búsqueda)
                     if (n > 1) {
                         val target = round(carousel.pos)
                         settleU.value(target.toInt())
                         carousel.settle(scope, target, 0f)
                     }
+                    val p = down.position
+                    if (abs(p.x - size.width / 2f) <= s / 2f && abs(p.y - s * 0.95f) <= s / 2f) tapU.value()
                 } else if (n > 1) {
                     val v = if (ok) -tracker.calculateVelocity().y / pitch else 0f
                     val c0 = round(carousel.pos)
@@ -760,9 +851,11 @@ private fun CoverStack(
         layout(w, h) {
             val pos = carousel.pos
             val ps = pauseScale.value
+            val bt = browseT.value
             placeables.forEachIndexed { idx, pl ->
                 val p = (first + idx) - pos
-                val ap = abs(p)
+                // Modo búsqueda: la de adelante se echa atrás y se junta con las de segundo plano
+                val ap = abs(p) + bt * 1.6f * max(0f, 1f - abs(p))
                 if (ap < 4.8f) {
                     val sc = 1f / (1f + 0.38f * ap)
                     val dy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))

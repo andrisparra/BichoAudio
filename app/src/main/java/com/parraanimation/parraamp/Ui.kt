@@ -659,7 +659,8 @@ private fun PlayerScreen(
     val blurR by animateDpAsState(if (blurOn) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
     var logoSeq by remember { mutableStateOf(false) }
     val logoAppear = remember { Animatable(0f) }
-    val logoMove = remember { Animatable(0f) }
+    val logoZoom = remember { Animatable(0f) }
+    var logoOverlay by remember { mutableStateOf(false) }
     var shownHiResFor by remember { mutableStateOf("") }
     val goldT = rememberInfiniteTransition(label = "gold")
     val shimmer = goldT.animateFloat(
@@ -671,16 +672,20 @@ private fun PlayerScreen(
     LaunchedEffect(mediaId, hiRes) {
         blurOn = false
         logoSeq = false
+        logoOverlay = false
         logoAppear.snapTo(0f)
-        logoMove.snapTo(0f)
+        logoZoom.snapTo(0f)
         if (!hiRes || mediaId.isEmpty() || shownHiResFor == mediaId) return@LaunchedEffect
         shownHiResFor = mediaId
         logoSeq = true
         snapshotFlow { settled }.first { it }
+        delay(2000)
+        logoOverlay = true
         blurOn = true
-        logoAppear.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
-        delay(900)
-        logoMove.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        logoAppear.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
+        delay(400)
+        logoZoom.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+        logoOverlay = false
         logoSeq = false
         blurOn = false
     }
@@ -707,7 +712,12 @@ private fun PlayerScreen(
                 visible = hiRes && settled && !browse && !logoSeq,
                 coverSize = coverS,
                 modifier = Modifier.offset(x = (screenW - coverS) / 2, y = cy - coverS / 2)
-                    .graphicsLayer { scaleX = pauseScale.value; scaleY = pauseScale.value }
+                    .graphicsLayer {
+                        // Misma escala que la portada: respira y se pausa junto con ella
+                        val k = pauseScale.value * breathScale.value
+                        scaleX = k
+                        scaleY = k
+                    }
             )
             // Destello de pausa o reproducción
             Box(
@@ -727,13 +737,9 @@ private fun PlayerScreen(
             }
         }
 
-        // Logo Hi-Res que aparece sobre la portada y baja a su esquina inferior izquierda
-        if (logoSeq) {
+        // Logo Hi-Res de la animación: aparece en el centro y se acerca rápido a la pantalla
+        if (logoOverlay) {
             val big = coverS * 0.62f
-            val small = coverS * 0.126f
-            val dx = -coverS / 2 + coverS * 0.045f + small / 2
-            val dy = coverS / 2 - coverS * 0.052f - small / 2
-            val ratio = small.value / big.value
             Image(
                 painter = painterResource(R.drawable.hires_logo_gold),
                 contentDescription = null,
@@ -743,14 +749,12 @@ private fun PlayerScreen(
                     .offset(x = screenW / 2 - big / 2, y = cy - big / 2)
                     .size(big)
                     .graphicsLayer {
-                        val m = logoMove.value
                         val a = logoAppear.value
-                        alpha = a
-                        val sc = (1f + 0.35f * (1f - a)) * (1f + (ratio - 1f) * m)
+                        val z = logoZoom.value
+                        alpha = a * (1f - z)
+                        val sc = (0.6f + 0.4f * a) * (1f + 2.6f * z)
                         scaleX = sc
                         scaleY = sc
-                        translationX = dx.toPx() * m
-                        translationY = dy.toPx() * m
                     }
             )
         }

@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
 
 private val SplashBg = Color(0xFF222222)
 // Orificio de la "C" de BICHO dentro del logo, como fracción de su ancho y alto
-private val HoleOrigin = TransformOrigin(0.52f, 0.26f)
+private val HoleOrigin = TransformOrigin(0.53f, 0.25f)
 
 /**
  * Pantalla de inicio: logo de BichoAudio con carga Premium. Luego la cámara entra agresivamente
@@ -73,7 +73,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .align(Alignment.Center)
-                .fillMaxWidth(0.72f)
+                .fillMaxWidth(0.5f)
                 .graphicsLayer {
                     val a = appear.value
                     val z = zoom.value
@@ -89,8 +89,8 @@ fun SplashScreen(onFinished: () -> Unit) {
         Canvas(
             Modifier
                 .align(Alignment.Center)
-                .offset(y = maxHeight * 0.2f)
-                .size(56.dp)
+                .offset(y = maxHeight * 0.09f)
+                .size(44.dp)
                 .alpha(appear.value * (1f - zoom.value))
                 .graphicsLayer { rotationZ = spin.value }
         ) {

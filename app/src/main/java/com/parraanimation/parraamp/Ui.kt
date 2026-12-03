@@ -131,6 +131,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.sin
 import com.parrasoftware.fidelidac.ui.songlist.NowPlayingUi
@@ -419,6 +420,15 @@ private class CarouselState(initial: Float) {
     fun dragBy(items: Float) { pos += items }
     fun cancel() { job?.cancel(); job = null }
     fun jump(target: Float) { cancel(); pos = target }
+    // Barrido rápido entre portadas hasta llegar al destino, con curva suave
+    fun sweep(scope: CoroutineScope, target: Float, durationMs: Int) {
+        cancel()
+        job = scope.launch {
+            anim.snapTo(pos)
+            anim.animateTo(target, tween(durationMs, easing = FastOutSlowInEasing)) { pos = value }
+            pos = target
+        }
+    }
     fun settle(scope: CoroutineScope, target: Float, velocity: Float) {
         cancel()
         job = scope.launch {
@@ -457,8 +467,8 @@ private fun PlayerScreen(
     // Respiración de la portada: suave y lenta, solo mientras suena
     val breathT = rememberInfiniteTransition(label = "breath")
     val breath = breathT.animateFloat(
-        1f, 1.012f,
-        infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        1f, 1.05f,
+        infiniteRepeatable(tween(3600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "breath"
     )
     val breathAmt by animateFloatAsState(if (state.isPlaying) 1f else 0f, tween(900), label = "breathAmt")
@@ -551,13 +561,14 @@ private fun PlayerScreen(
     // Salir sin elegir: la portada que suena vuelve al frente
     fun exitBrowse() {
         browse = false
-        if (query.isNotEmpty()) {
-            carousel.jump(state.index.toFloat())
-        } else {
-            val diff = state.index - carousel.pos
-            if (abs(diff) <= 3f) carousel.settle(scope, state.index.toFloat(), 0f) else carousel.jump(state.index.toFloat())
-        }
         query = ""
+        val q = state.queue.size
+        if (q > 1) {
+            val cur = round(carousel.pos)
+            val steps = Math.floorMod(state.index - cur.toInt() + q / 2, q) - q / 2
+            val target = cur + steps
+            carousel.sweep(scope, target, (260 + 30 * abs(steps)).coerceIn(260, 1100))
+        }
     }
 
     // Elegir una canción de la búsqueda: suena esa y se vuelve al carrusel normal
@@ -603,6 +614,18 @@ private fun PlayerScreen(
 
     // El logo solo aparece cuando el carrusel está quieto
     val settled by remember { derivedStateOf { abs(carousel.pos - round(carousel.pos)) < 0.03f } }
+    // Al empezar una canción (con el carrusel quieto): la portada se voltea, muestra el nombre 5 s y vuelve
+    val flip = remember { Animatable(0f) }
+    LaunchedEffect(mediaId) {
+        if (mediaId.isEmpty()) return@LaunchedEffect
+        snapshotFlow { settled }.first { it }
+        flip.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        delay(5000)
+        flip.animateTo(0f, tween(900, easing = FastOutSlowInEasing))
+    }
+    val flipOpen by remember { derivedStateOf { flip.value > 0.5f } }
+    val textShow by animateFloatAsState(if (flipOpen) 0f else 1f, tween(520, easing = FastOutSlowInEasing), label = "textShow")
+
 
     val coverS = screenW * 0.79f
     val cy = coverS * 0.95f
@@ -611,7 +634,7 @@ private fun PlayerScreen(
     Box(Modifier.fillMaxSize()) {
         // Carrusel de portadas: la de adelante es la que suena
         Box(Modifier.fillMaxWidth().height(carouselH)) {
-            CoverStack(covers, carousel, pauseScale, breathScale, onSettle, onTapFront, scope, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, breathScale, flip, mediaId, onSettle, onTapFront, scope, Modifier.fillMaxSize())
             // Fundido inferior hacia el negro
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
@@ -724,7 +747,13 @@ private fun PlayerScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Con el casete abierto los textos se desvanecen (el casete ya los muestra) pero su espacio se conserva
-            Column(Modifier.graphicsLayer { alpha = textAlpha }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                Modifier.graphicsLayer {
+                    alpha = textAlpha * textShow
+                    translationY = (1f - textShow) * -24.dp.toPx()
+                },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             val text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: "")
             Box(Modifier.fillMaxWidth().padding(horizontal = 36.dp)) {
                 AnimatedContent(
@@ -807,6 +836,8 @@ private fun CoverStack(
     carousel: CarouselState,
     pauseScale: State<Float>,
     breath: State<Float>,
+    flip: State<Float>,
+    playingId: String,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
     scope: CoroutineScope,
@@ -858,7 +889,10 @@ private fun CoverStack(
         },
         content = {
             for (i in first until first + count) {
-                key(i) { StackCover(queue[Math.floorMod(i, n)], i, carousel, pauseScale) }
+                key(i) {
+                    val item = queue[Math.floorMod(i, n)]
+                    StackCover(item, i, carousel, pauseScale, flip, item.mediaId == playingId)
+                }
             }
         }
     ) { measurables, constraints ->
@@ -892,28 +926,98 @@ private fun CoverStack(
 }
 
 @Composable
-private fun StackCover(item: MediaItem, index: Int, carousel: CarouselState, pauseScale: State<Float>) {
+private fun StackCover(
+    item: MediaItem,
+    index: Int,
+    carousel: CarouselState,
+    pauseScale: State<Float>,
+    flip: State<Float>,
+    flipOn: Boolean
+) {
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
+    // Color más dominante de la portada: es el fondo de su cara trasera
+    val back by produceState(Color(0xFF1C1C1E), bmp) {
+        val b = bmp
+        value = if (b != null) withContext(Dispatchers.Default) { dominantColor(b) } else Color(0xFF1C1C1E)
+    }
+    val rot = if (flipOn) flip.value else 0f
+    val md = item.mediaMetadata
     Box(
         Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Panel)
+            .graphicsLayer {
+                rotationY = rot * 180f
+                cameraDistance = 16f * density
+            }
             .drawWithContent {
                 drawContent()
                 val ap = abs(index - carousel.pos)
                 // Las vecinas se oscurecen con la distancia; en pausa la de adelante también baja un poco
                 val paused = (1f - pauseScale.value) / 0.07f * 0.18f * max(0f, 1f - ap)
                 val dim = (0.28f * min(ap, 3.2f) + paused).coerceIn(0f, 0.9f)
-                if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
+                if (dim > 0.005f && rot < 0.5f) drawRect(Color.Black.copy(alpha = dim))
             }
     ) {
-        if (bmp != null) {
-            Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (rot < 0.5f) {
+            if (bmp != null) {
+                Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(64.dp))
+                }
+            }
         } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(64.dp))
+            // Cara trasera: color dominante, con degradado para que el texto se lea
+            Box(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.background(back)) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.10f), 1f to Color.Black.copy(alpha = 0.55f))
+                    )
+                )
+                Column(
+                    Modifier.align(Alignment.Center).padding(horizontal = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        md.title?.toString() ?: "", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        md.artist?.toString() ?: "", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                    )
+                    Text(
+                        md.albumTitle?.toString() ?: "", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }
+}
+
+// Color más dominante de una portada: se cuenta en una miniatura y se ignoran los casi negros y casi blancos
+private fun dominantColor(bmp: ImageBitmap): Color {
+    val small = android.graphics.Bitmap.createScaledBitmap(bmp.asAndroidBitmap(), 24, 24, true)
+        .copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+    val counts = HashMap<Int, Int>()
+    for (y in 0 until 24) for (x in 0 until 24) {
+        val c = small.getPixel(x, y)
+        val r = (c shr 16) and 0xFF
+        val g = (c shr 8) and 0xFF
+        val b = c and 0xFF
+        val mx = max(r, max(g, b))
+        val mn = min(r, min(g, b))
+        if (mx < 28 || mn > 232) continue
+        val key = ((r / 16) shl 8) or ((g / 16) shl 4) or (b / 16)
+        counts[key] = (counts[key] ?: 0) + 1
+    }
+    val best = counts.maxByOrNull { it.value }?.key ?: return Color(0xFF1C1C1E)
+    val rq = (best shr 8) and 0xF
+    val gq = (best shr 4) and 0xF
+    val bq = best and 0xF
+    return Color(rq * 16 + 8, gq * 16 + 8, bq * 16 + 8)
 }
 
 // Logo Hi-Res en la esquina inferior izquierda de la portada de adelante: entra suave y sale suave

@@ -112,6 +112,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -391,7 +392,7 @@ internal fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
 // ------------------------------ Reproduciendo ------------------------------
 
 private val PlayerBg = Color(0xFF000000)
-// Línea de título: en oro con brillo animado cuando es Hi-Res y está sonando; si no, blanca
+// Línea de título: blanca que se funde en oro con brillo animado (goldAmt: 0 blanco, 1 oro)
 @Composable
 private fun TrackLine(
     text: String,
@@ -399,27 +400,39 @@ private fun TrackLine(
     fontWeight: FontWeight,
     lineHeight: TextUnit,
     alpha: Float,
-    gold: Boolean,
+    goldAmt: Float,
     shimmer: State<Float>,
     maxLines: Int
 ) {
     // Solo este texto se recompone con el brillo; el resto de la pantalla no
     val s = shimmer.value
-    Text(
-        text,
-        color = if (gold) Color.Unspecified else Color.White.copy(alpha = alpha),
-        fontSize = fontSize,
-        fontWeight = fontWeight,
-        lineHeight = lineHeight,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-        style = if (gold) {
-            TextStyle(brush = Brush.linearGradient(GoldStops, Offset(s, 0f), Offset(s + 300f, 0f), TileMode.Mirror))
-        } else {
-            TextStyle.Default
+    Box {
+        Text(
+            text,
+            color = Color.White.copy(alpha = alpha),
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            lineHeight = lineHeight,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.alpha(1f - goldAmt)
+        )
+        if (goldAmt > 0f) {
+            Text(
+                text,
+                color = Color.Unspecified,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                lineHeight = lineHeight,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = TextStyle(brush = Brush.linearGradient(GoldStops, Offset(s, 0f), Offset(s + 300f, 0f), TileMode.Mirror)),
+                modifier = Modifier.alpha(goldAmt)
+            )
         }
-    )
+    }
 }
 private val LogoGold = Color(0xFFD4B14E)
 private val GoldStops = listOf(Color(0xFFFFE08A), Color(0xFFF3C94E), Color(0xFFFFF0B3), Color(0xFFE2B33C))
@@ -692,6 +705,8 @@ private fun PlayerScreen(
     }
     // Títulos en oro solo con canciones Hi-Res mientras suenan, cuando el logo ya terminó de bajar
     val goldOn = hiRes && state.isPlaying && !logoSeq
+    // Entrada suave al dorado: 0 = normal, 1 = oro
+    val goldAmt by animateFloatAsState(if (goldOn) 1f else 0f, tween(900, easing = FastOutSlowInEasing), label = "goldAmt")
 
     val carouselH = screenH * 0.74f
 
@@ -865,9 +880,9 @@ private fun PlayerScreen(
                         else -> 20.sp
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TrackLine(t.title, titleSize, FontWeight.Bold, 31.sp, 1f, goldOn, shimmer, 1)
-                        TrackLine(t.artist, 21.sp, FontWeight.SemiBold, 25.sp, 1f, goldOn, shimmer, 1)
-                        TrackLine(t.album, 14.sp, FontWeight.Normal, 17.sp, 0.9f, goldOn, shimmer, 1)
+                        TrackLine(t.title, titleSize, FontWeight.Bold, 31.sp, 1f, goldAmt, shimmer, 1)
+                        TrackLine(t.artist, 21.sp, FontWeight.SemiBold, 25.sp, 1f, goldAmt, shimmer, 1)
+                        TrackLine(t.album, 14.sp, FontWeight.Normal, 17.sp, 0.9f, goldAmt, shimmer, 1)
                     }
                 }
                 IconButton(onClick = { if (!cassetteOpen) favs.toggle(mediaId) }, modifier = Modifier.align(Alignment.TopEnd)) {
@@ -892,7 +907,7 @@ private fun PlayerScreen(
                 onShuffle = { state.toggleShuffle() },
             )
             Spacer(Modifier.height(16.dp))
-            ProgressBar(state)
+            ProgressBar(state, goldAmt, shimmer)
             Spacer(Modifier.height(10.dp))
             // Calidad abajo de la barra: oro para Hi-Res, plata para 16 bits
             QualityInfo(infoState) {
@@ -1143,7 +1158,7 @@ private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
 // Pastilla de progreso: avanza sola con la canción y se arrastra para adelantar o retroceder.
 // Tiempo transcurrido a la izquierda, Play/Pause en el centro y duración a la derecha.
 @Composable
-private fun ProgressBar(state: PlayerState) {
+private fun ProgressBar(state: PlayerState, goldAmt: Float, shimmer: State<Float>) {
     // Posición en vivo: se lee en cada cuadro para que la barra avance mientras suena la canción
     var livePos by remember { mutableLongStateOf(state.positionMs) }
     LaunchedEffect(Unit) {
@@ -1183,22 +1198,27 @@ private fun ProgressBar(state: PlayerState) {
             }
     ) {
         // Relleno: la parte ya reproducida
-        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Color.White.copy(alpha = 0.16f)))
+        val wave = abs(shimmer.value / 450f - 1f)
+        val gold = lerp(GoldStops[1], GoldStops[2], wave)
+        Box(
+            Modifier.fillMaxHeight().fillMaxWidth(frac)
+                .background(lerp(Color.White.copy(alpha = 0.16f), gold.copy(alpha = 0.45f), goldAmt))
+        )
         Row(
             Modifier.fillMaxSize().padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                fmt((target * dur).toLong()), color = Color.White, fontSize = 13.sp,
+                fmt((target * dur).toLong()), color = lerp(Color.White, gold, goldAmt), fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
             )
             Icon(
                 if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
-                tint = Color.White,
+                tint = lerp(Color.White, gold, goldAmt),
                 modifier = Modifier.size(34.dp).clickable { state.togglePlay() }
             )
             Text(
-                fmt(state.durationMs), color = Color.White, fontSize = 13.sp,
+                fmt(state.durationMs), color = lerp(Color.White, gold, goldAmt), fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
             )
         }

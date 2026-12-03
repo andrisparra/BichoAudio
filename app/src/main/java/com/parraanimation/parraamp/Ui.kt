@@ -111,6 +111,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -389,7 +390,36 @@ internal fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
 // ------------------------------ Reproduciendo ------------------------------
 
 private val PlayerBg = Color(0xFF000000)
-private val titleShadow = Shadow(color = Color.Black.copy(alpha = 0.7f), offset = Offset(0f, 4f), blurRadius = 18f)
+// Línea de título: en oro con brillo animado cuando es Hi-Res y está sonando; si no, blanca
+@Composable
+private fun TrackLine(
+    text: String,
+    fontSize: TextUnit,
+    fontWeight: FontWeight,
+    lineHeight: TextUnit,
+    alpha: Float,
+    gold: Boolean,
+    shimmer: State<Float>,
+    maxLines: Int
+) {
+    // Solo este texto se recompone con el brillo; el resto de la pantalla no
+    val s = shimmer.value
+    Text(
+        text,
+        color = if (gold) Color.Unspecified else Color.White.copy(alpha = alpha),
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        lineHeight = lineHeight,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        style = if (gold) {
+            TextStyle(brush = Brush.linearGradient(GoldStops, Offset(s, 0f), Offset(s + 300f, 0f), TileMode.Mirror))
+        } else {
+            TextStyle.Default
+        }
+    )
+}
 private val LogoGold = Color(0xFFD4B14E)
 private val GoldStops = listOf(Color(0xFFFFE08A), Color(0xFFF3C94E), Color(0xFFFFF0B3), Color(0xFFE2B33C))
 private val SilverStops = listOf(Color(0xFFF1F3F5), Color(0xFFB9BFC6), Color(0xFFFFFFFF), Color(0xFFA2A9B1))
@@ -621,54 +651,47 @@ private fun PlayerScreen(
     // El logo solo aparece cuando el carrusel está quieto
     val settled by remember { derivedStateOf { abs(carousel.pos - round(carousel.pos)) < 0.03f } }
 
-    // Títulos sobre la portada que suena: desenfoque de las portadas, subida hacia la cámara y golpe al caer
+    // Canción Hi-Res: el logo aparece sobre la portada desenfocada, baja a su esquina y los títulos quedan en oro
     var blurOn by remember { mutableStateOf(false) }
     val blurR by animateDpAsState(if (blurOn) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
-    val titleT = remember { Animatable(0f) }
-    val impact = remember { Animatable(0f) }
-    var coverCenterY by remember { mutableFloatStateOf(0f) }
-    var textCenterY by remember { mutableFloatStateOf(0f) }
+    var logoSeq by remember { mutableStateOf(false) }
+    val logoAppear = remember { Animatable(0f) }
+    val logoMove = remember { Animatable(0f) }
+    var shownHiResFor by remember { mutableStateOf("") }
+    val goldT = rememberInfiniteTransition(label = "gold")
+    val shimmer = goldT.animateFloat(
+        0f, 900f,
+        infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+        label = "shimmer"
+    )
 
-    LaunchedEffect(mediaId) {
-        if (mediaId.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(mediaId, hiRes) {
         blurOn = false
-        titleT.snapTo(0f)
-        impact.snapTo(0f)
+        logoSeq = false
+        logoAppear.snapTo(0f)
+        logoMove.snapTo(0f)
+        if (!hiRes || mediaId.isEmpty() || shownHiResFor == mediaId) return@LaunchedEffect
+        shownHiResFor = mediaId
+        logoSeq = true
         snapshotFlow { settled }.first { it }
-        delay(3000)
         blurOn = true
-        titleT.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
-        delay(500)
-        titleT.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 170f))
-        impact.animateTo(
-            0f,
-            keyframes {
-                durationMillis = 560
-                0f at 0
-                -1f at 45
-                0.75f at 110
-                -0.5f at 180
-                0.3f at 260
-                -0.12f at 360
-                0f at 560
-            }
-        )
+        logoAppear.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
+        delay(900)
+        logoMove.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        logoSeq = false
         blurOn = false
     }
+    // Títulos en oro solo con canciones Hi-Res mientras suenan, cuando el logo ya terminó de bajar
+    val goldOn = hiRes && state.isPlaying && !logoSeq
 
-
-    val coverS = screenW * 0.79f
-    val cy = coverS * 0.95f
-    // La altura de la portada en píxeles, para medir su centro en pantalla
     val cyPx = with(LocalDensity.current) { cy.toPx() }
     val carouselH = screenH * 0.74f
 
 
-    Box(Modifier.fillMaxSize().graphicsLayer { translationY = impact.value * 10.dp.toPx() }) {
+    Box(Modifier.fillMaxSize()) {
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             Modifier.fillMaxWidth().height(carouselH)
-                .onGloballyPositioned { c -> coverCenterY = c.positionInWindow().y + cyPx }
                 .blur(blurR)
         ) {
             CoverStack(covers, carousel, pauseScale, breathScale, onSettle, onTapFront, scope, Modifier.fillMaxSize())
@@ -679,7 +702,7 @@ private fun PlayerScreen(
             )
             // Logo Hi-Res en la esquina de la portada
             HiResCornerLogo(
-                visible = hiRes && settled && !browse,
+                visible = hiRes && settled && !browse && !logoSeq,
                 coverSize = coverS,
                 modifier = Modifier.offset(x = (screenW - coverS) / 2, y = cy - coverS / 2)
                     .graphicsLayer { scaleX = pauseScale.value; scaleY = pauseScale.value }
@@ -702,17 +725,33 @@ private fun PlayerScreen(
             }
         }
 
-        // Viñeta suave: oscurece las portadas cuando se muestran los títulos
-        Box(
-            Modifier.fillMaxWidth().height(carouselH).graphicsLayer { alpha = titleT.value }
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.25f),
-                        0.5f to Color.Black.copy(alpha = 0.6f),
-                        1f to Color.Black.copy(alpha = 0.25f)
-                    )
-                )
-        )
+        // Logo Hi-Res que aparece sobre la portada y baja a su esquina inferior izquierda
+        if (logoSeq) {
+            val big = coverS * 0.62f
+            val small = coverS * 0.126f
+            val dx = -coverS / 2 + coverS * 0.045f + small / 2
+            val dy = coverS / 2 - coverS * 0.052f - small / 2
+            val ratio = small.value / big.value
+            Image(
+                painter = painterResource(R.drawable.hires_logo_gold),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = screenW / 2 - big / 2, y = cy - big / 2)
+                    .size(big)
+                    .graphicsLayer {
+                        val m = logoMove.value
+                        val a = logoAppear.value
+                        alpha = a
+                        val sc = (1f + 0.35f * (1f - a)) * (1f + (ratio - 1f) * m)
+                        scaleX = sc
+                        scaleY = sc
+                        translationX = dx.toPx() * m
+                        translationY = dy.toPx() * m
+                    }
+            )
+        }
 
         // Página del casete: se abre y se cierra con el botón del casete (o con el botón atrás)
         var cassetteOpen by remember { mutableStateOf(false) }
@@ -797,15 +836,7 @@ private fun PlayerScreen(
         ) {
             // Con el casete abierto los textos se desvanecen (el casete ya los muestra) pero su espacio se conserva
             Column(
-                Modifier
-                    .onGloballyPositioned { c -> textCenterY = c.positionInWindow().y + c.size.height / 2f }
-                    .graphicsLayer {
-                        val lift = titleT.value
-                        alpha = textAlpha
-                        translationY = (coverCenterY - textCenterY) * lift
-                        scaleX = 1f + 0.2f * lift
-                        scaleY = 1f + 0.2f * lift
-                    },
+                Modifier.graphicsLayer { alpha = textAlpha },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
             val text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: "")
@@ -827,18 +858,9 @@ private fun PlayerScreen(
                         else -> 20.sp
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            t.title, color = Color.White, fontSize = titleSize, fontWeight = FontWeight.Bold, style = TextStyle(shadow = titleShadow),
-                            lineHeight = 31.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                        )
-                        Text(
-                            t.artist, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(shadow = titleShadow),
-                            lineHeight = 25.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                        )
-                        Text(
-                            t.album, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, style = TextStyle(shadow = titleShadow),
-                            lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                        )
+                        TrackLine(t.title, titleSize, FontWeight.Bold, 31.sp, 1f, goldOn, shimmer, 1)
+                        TrackLine(t.artist, 21.sp, FontWeight.SemiBold, 25.sp, 1f, goldOn, shimmer, 1)
+                        TrackLine(t.album, 14.sp, FontWeight.Normal, 17.sp, 0.9f, goldOn, shimmer, 1)
                     }
                 }
                 IconButton(onClick = { if (!cassetteOpen) favs.toggle(mediaId) }, modifier = Modifier.align(Alignment.TopEnd)) {
@@ -1021,7 +1043,7 @@ private fun HiResCornerLogo(visible: Boolean, coverSize: Dp, modifier: Modifier)
                 scaleOut(targetScale = 0.85f, animationSpec = tween(550, easing = FastOutSlowInEasing), transformOrigin = TransformOrigin(0f, 1f))
         ) {
             Image(
-                painter = painterResource(R.drawable.hires_logo),
+                painter = painterResource(R.drawable.hires_logo_gold),
                 contentDescription = null,
                 modifier = Modifier.size(coverSize * 0.126f)
             )

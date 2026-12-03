@@ -1163,7 +1163,7 @@ private fun CdBadge(visible: Boolean, coverSize: Dp, modifier: Modifier) {
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier.align(Alignment.BottomStart)
-                .padding(start = coverSize * 0.04f, bottom = coverSize * 0.03f),
+                .padding(start = coverSize * 0.03f, bottom = coverSize * 0.03f),
             enter = fadeIn(tween(600, easing = FastOutSlowInEasing)) +
                 scaleIn(
                     initialScale = 0.6f,
@@ -1181,7 +1181,7 @@ private fun CdBadge(visible: Boolean, coverSize: Dp, modifier: Modifier) {
                 painter = painterResource(R.drawable.cd_quality),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(width = coverSize * 0.20f, height = coverSize * 0.20f * 1.4086f)
+                modifier = Modifier.size(width = coverSize * 0.58f, height = coverSize * 0.58f * 0.1763f)
             )
         }
     }

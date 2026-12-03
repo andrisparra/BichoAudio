@@ -105,6 +105,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -384,6 +388,7 @@ internal fun MiniPlayer(state: PlayerState, onOpen: () -> Unit) {
 // ------------------------------ Reproduciendo ------------------------------
 
 private val PlayerBg = Color(0xFF000000)
+private val titleShadow = Shadow(color = Color.Black.copy(alpha = 0.7f), offset = Offset(0f, 4f), blurRadius = 18f)
 private val LogoGold = Color(0xFFD4B14E)
 private val GoldStops = listOf(Color(0xFFFFE08A), Color(0xFFF3C94E), Color(0xFFFFF0B3), Color(0xFFE2B33C))
 private val SilverStops = listOf(Color(0xFFF1F3F5), Color(0xFFB9BFC6), Color(0xFFFFFFFF), Color(0xFFA2A9B1))
@@ -614,27 +619,55 @@ private fun PlayerScreen(
 
     // El logo solo aparece cuando el carrusel está quieto
     val settled by remember { derivedStateOf { abs(carousel.pos - round(carousel.pos)) < 0.03f } }
-    // Al empezar una canción (con el carrusel quieto): la portada se voltea, muestra el nombre 5 s y vuelve
-    val flip = remember { Animatable(0f) }
+
     LaunchedEffect(mediaId) {
         if (mediaId.isEmpty()) return@LaunchedEffect
+        blurOn = false
+        titleT.snapTo(0f)
+        impact.snapTo(0f)
         snapshotFlow { settled }.first { it }
-        flip.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
-        delay(5000)
-        flip.animateTo(0f, tween(900, easing = FastOutSlowInEasing))
+        delay(3000)
+        blurOn = true
+        titleT.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+        delay(500)
+        titleT.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 170f))
+        impact.animateTo(
+            0f,
+            keyframes {
+                durationMillis = 560
+                0f at 0
+                -1f at 45
+                0.75f at 110
+                -0.5f at 180
+                0.3f at 260
+                -0.12f at 360
+                0f at 560
+            }
+        )
+        blurOn = false
     }
-    val flipOpen by remember { derivedStateOf { flip.value > 0.5f } }
-    val textShow by animateFloatAsState(if (flipOpen) 0f else 1f, tween(520, easing = FastOutSlowInEasing), label = "textShow")
 
 
     val coverS = screenW * 0.79f
     val cy = coverS * 0.95f
     val carouselH = screenH * 0.74f
 
-    Box(Modifier.fillMaxSize()) {
+    // Títulos sobre la portada que suena: desenfoque de las portadas, subida hacia la cámara y golpe al caer
+    var blurOn by remember { mutableStateOf(false) }
+    val blurR by animateDpAsState(if (blurOn) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
+    val titleT = remember { Animatable(0f) }
+    val impact = remember { Animatable(0f) }
+    var coverCenterY by remember { mutableFloatStateOf(0f) }
+    var textCenterY by remember { mutableFloatStateOf(0f) }
+
+    Box(Modifier.fillMaxSize().graphicsLayer { translationY = impact.value * 10.dp.toPx() }) {
         // Carrusel de portadas: la de adelante es la que suena
-        Box(Modifier.fillMaxWidth().height(carouselH)) {
-            CoverStack(covers, carousel, pauseScale, breathScale, flip.asState(), mediaId, onSettle, onTapFront, scope, Modifier.fillMaxSize())
+        Box(
+            Modifier.fillMaxWidth().height(carouselH)
+                .onGloballyPositioned { c -> coverCenterY = c.positionInWindow().y + cy }
+                .blur(blurR)
+        ) {
+            CoverStack(covers, carousel, pauseScale, breathScale, onSettle, onTapFront, scope, Modifier.fillMaxSize())
             // Fundido inferior hacia el negro
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
@@ -664,6 +697,18 @@ private fun PlayerScreen(
                 )
             }
         }
+
+        // Viñeta suave: oscurece las portadas cuando se muestran los títulos
+        Box(
+            Modifier.fillMaxWidth().height(carouselH).graphicsLayer { alpha = titleT.value }
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.25f),
+                        0.5f to Color.Black.copy(alpha = 0.6f),
+                        1f to Color.Black.copy(alpha = 0.25f)
+                    )
+                )
+        )
 
         // Página del casete: se abre y se cierra con el botón del casete (o con el botón atrás)
         var cassetteOpen by remember { mutableStateOf(false) }
@@ -748,10 +793,15 @@ private fun PlayerScreen(
         ) {
             // Con el casete abierto los textos se desvanecen (el casete ya los muestra) pero su espacio se conserva
             Column(
-                Modifier.graphicsLayer {
-                    alpha = textAlpha * textShow
-                    translationY = (1f - textShow) * -24.dp.toPx()
-                },
+                Modifier
+                    .onGloballyPositioned { c -> textCenterY = c.positionInWindow().y + c.size.height / 2f }
+                    .graphicsLayer {
+                        val lift = titleT.value
+                        alpha = textAlpha
+                        translationY = (coverCenterY - textCenterY) * lift
+                        scaleX = 1f + 0.2f * lift
+                        scaleY = 1f + 0.2f * lift
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
             val text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: "")
@@ -774,15 +824,15 @@ private fun PlayerScreen(
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            t.title, color = Color.White, fontSize = titleSize, fontWeight = FontWeight.Bold,
+                            t.title, color = Color.White, fontSize = titleSize, fontWeight = FontWeight.Bold, shadow = titleShadow,
                             lineHeight = 31.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                         )
                         Text(
-                            t.artist, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
+                            t.artist, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, shadow = titleShadow,
                             lineHeight = 25.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                         )
                         Text(
-                            t.album, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp,
+                            t.album, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, shadow = titleShadow,
                             lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                         )
                     }
@@ -836,8 +886,6 @@ private fun CoverStack(
     carousel: CarouselState,
     pauseScale: State<Float>,
     breath: State<Float>,
-    flip: State<Float>,
-    playingId: String,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
     scope: CoroutineScope,
@@ -891,7 +939,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, flip, item.mediaId == playingId)
+                    StackCover(item, i, carousel, pauseScale)
                 }
             }
         }
@@ -926,98 +974,28 @@ private fun CoverStack(
 }
 
 @Composable
-private fun StackCover(
-    item: MediaItem,
-    index: Int,
-    carousel: CarouselState,
-    pauseScale: State<Float>,
-    flip: State<Float>,
-    flipOn: Boolean
-) {
+private fun StackCover(item: MediaItem, index: Int, carousel: CarouselState, pauseScale: State<Float>) {
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
-    // Color más dominante de la portada: es el fondo de su cara trasera
-    val back by produceState(Color(0xFF1C1C1E), bmp) {
-        val b = bmp
-        value = if (b != null) withContext(Dispatchers.Default) { dominantColor(b) } else Color(0xFF1C1C1E)
-    }
-    val rot = if (flipOn) flip.value else 0f
-    val md = item.mediaMetadata
     Box(
         Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Panel)
-            .graphicsLayer {
-                rotationY = rot * 180f
-                cameraDistance = 16f * density
-            }
             .drawWithContent {
                 drawContent()
                 val ap = abs(index - carousel.pos)
                 // Las vecinas se oscurecen con la distancia; en pausa la de adelante también baja un poco
                 val paused = (1f - pauseScale.value) / 0.07f * 0.18f * max(0f, 1f - ap)
                 val dim = (0.28f * min(ap, 3.2f) + paused).coerceIn(0f, 0.9f)
-                if (dim > 0.005f && rot < 0.5f) drawRect(Color.Black.copy(alpha = dim))
+                if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
             }
     ) {
-        if (rot < 0.5f) {
-            if (bmp != null) {
-                Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(64.dp))
-                }
-            }
+        if (bmp != null) {
+            Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
-            // Cara trasera: color dominante, con degradado para que el texto se lea
-            Box(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.background(back)) {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.10f), 1f to Color.Black.copy(alpha = 0.55f))
-                    )
-                )
-                Column(
-                    Modifier.align(Alignment.Center).padding(horizontal = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        md.title?.toString() ?: "", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        md.artist?.toString() ?: "", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                    )
-                    Text(
-                        md.albumTitle?.toString() ?: "", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                    )
-                }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(64.dp))
             }
         }
     }
-}
-
-// Color más dominante de una portada: se cuenta en una miniatura y se ignoran los casi negros y casi blancos
-private fun dominantColor(bmp: ImageBitmap): Color {
-    val small = android.graphics.Bitmap.createScaledBitmap(bmp.asAndroidBitmap(), 24, 24, true)
-        .copy(android.graphics.Bitmap.Config.ARGB_8888, false)
-    val counts = HashMap<Int, Int>()
-    for (y in 0 until 24) for (x in 0 until 24) {
-        val c = small.getPixel(x, y)
-        val r = (c shr 16) and 0xFF
-        val g = (c shr 8) and 0xFF
-        val b = c and 0xFF
-        val mx = max(r, max(g, b))
-        val mn = min(r, min(g, b))
-        if (mx < 28 || mn > 232) continue
-        val key = ((r / 16) shl 8) or ((g / 16) shl 4) or (b / 16)
-        counts[key] = (counts[key] ?: 0) + 1
-    }
-    val best = counts.maxByOrNull { it.value }?.key ?: return Color(0xFF1C1C1E)
-    val rq = (best shr 8) and 0xF
-    val gq = (best shr 4) and 0xF
-    val bq = best and 0xF
-    return Color(rq * 16 + 8, gq * 16 + 8, bq * 16 + 8)
 }
 
 // Logo Hi-Res en la esquina inferior izquierda de la portada de adelante: entra suave y sale suave

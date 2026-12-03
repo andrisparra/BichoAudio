@@ -35,6 +35,7 @@ import kotlinx.coroutines.Job
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.pager.HorizontalPager
@@ -701,7 +702,7 @@ private fun PlayerScreen(
             Modifier.fillMaxWidth().height(carouselH)
                 .blur(blurR)
         ) {
-            CoverStack(covers, carousel, pauseScale, breathScale, onSettle, onTapFront, scope, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, breathScale, state.isPlaying, onSettle, onTapFront, scope, Modifier.fillMaxSize())
             // Fundido inferior hacia el negro
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
@@ -918,6 +919,7 @@ private fun CoverStack(
     carousel: CarouselState,
     pauseScale: State<Float>,
     breath: State<Float>,
+    playing: Boolean,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
     scope: CoroutineScope,
@@ -971,7 +973,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale)
+                    StackCover(item, i, carousel, pauseScale, playing)
                 }
             }
         }
@@ -1006,11 +1008,39 @@ private fun CoverStack(
 }
 
 @Composable
-private fun StackCover(item: MediaItem, index: Int, carousel: CarouselState, pauseScale: State<Float>) {
+private fun StackCover(
+    item: MediaItem,
+    index: Int,
+    carousel: CarouselState,
+    pauseScale: State<Float>,
+    playing: Boolean
+) {
+    // Ritmo y fase propios de cada canción: ninguna respira igual que otra
+    val seed = abs(item.mediaId.hashCode())
+    val period = 3200 + seed % 2000
+    val ownT = rememberInfiniteTransition(label = "ownBreath")
+    val own = ownT.animateFloat(
+        1f, 1.05f,
+        infiniteRepeatable(
+            tween(period, easing = FastOutSlowInEasing),
+            RepeatMode.Reverse,
+            initialStartOffset = StartOffset(seed % period)
+        ),
+        label = "own"
+    )
+    val ownAmt by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "ownAmt")
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
     Box(
-        Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).background(Panel)
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                // La de adelante ya respira con el carrusel; aquí respiran las de atrás
+                val w = min(abs(index - carousel.pos), 1f)
+                val k = 1f + (own.value - 1f) * ownAmt * w
+                scaleX = k
+                scaleY = k
+            }
+            .clip(RoundedCornerShape(4.dp)).background(Panel)
             .drawWithContent {
                 drawContent()
                 val ap = abs(index - carousel.pos)
@@ -1051,7 +1081,7 @@ private fun HiResCornerLogo(visible: Boolean, coverSize: Dp, modifier: Modifier)
             Image(
                 painter = painterResource(R.drawable.hires_logo_gold),
                 contentDescription = null,
-                modifier = Modifier.size(coverSize * 0.126f)
+                modifier = Modifier.size(coverSize * 0.16f)
             )
         }
     }

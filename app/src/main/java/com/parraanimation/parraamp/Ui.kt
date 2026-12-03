@@ -102,6 +102,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -620,12 +622,6 @@ private fun PlayerScreen(
         ) {
             // Con el casete abierto los textos se desvanecen (el casete ya los muestra) pero su espacio se conserva
             Column(Modifier.graphicsLayer { alpha = textAlpha }, horizontalAlignment = Alignment.CenterHorizontally) {
-            QualityInfo(infoState) {
-                if (cassetteOpen) return@QualityInfo
-                val s = viz.next()
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                Toast.makeText(ctx, "Visualizer: ${s.label}\n${SpectrumTap.debugInfo()}", Toast.LENGTH_LONG).show()
-            }
             val text = TrackText(md?.title?.toString() ?: "", md?.artist?.toString() ?: "", md?.albumTitle?.toString() ?: "")
             Box(Modifier.fillMaxWidth().padding(horizontal = 36.dp)) {
                 AnimatedContent(
@@ -669,9 +665,7 @@ private fun PlayerScreen(
             }
             }
             Spacer(Modifier.height(18.dp))
-            ProgressBar(state)
-            Spacer(Modifier.height(14.dp))
-            // Lista, ecualizador, casete, repetir y aleatorio: siempre visibles
+            // Lista, ecualizador, casete, repetir y aleatorio: siempre visibles, arriba de la barra
             PlayerButtonsRow(
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
@@ -682,6 +676,16 @@ private fun PlayerScreen(
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
+            Spacer(Modifier.height(16.dp))
+            ProgressBar(state)
+            Spacer(Modifier.height(10.dp))
+            // Calidad abajo de la barra: oro para Hi-Res, plata para 16 bits
+            QualityInfo(infoState) {
+                if (cassetteOpen) return@QualityInfo
+                val s = viz.next()
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                Toast.makeText(ctx, "Visualizer: ${s.label}\n${SpectrumTap.debugInfo()}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 }
@@ -880,67 +884,73 @@ private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
 
 // ---------------------------- Barra de progreso ----------------------------
 
-// Solo esta función se actualiza con la posición; el resto de la pantalla no se recompone
+// Pastilla de progreso: avanza sola con la canción y se arrastra para adelantar o retroceder.
+// Tiempo transcurrido a la izquierda, Play/Pause en el centro y duración a la derecha.
 @Composable
 private fun ProgressBar(state: PlayerState) {
-    var drag by remember { mutableStateOf<Float?>(null) }
-    val dur = state.durationMs.coerceAtLeast(1L)
-    val target = (drag ?: (state.positionMs.toFloat() / dur)).coerceIn(0f, 1f)
-    val frac = animateFloatAsState(
-        target,
-        if (drag != null) snap<Float>() else tween<Float>(260, easing = LinearEasing),
-        label = "frac"
-    )
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        DragTimeLabel(drag != null, "${fmt((target * dur).toLong())} / ${fmt(state.durationMs)}")
-        ProgressTrack(frac, onDrag = { drag = it }, onSeek = { state.seekToFraction(it) })
-    }
-}
-
-// Tiempo que aparece solo mientras se arrastra la barra
-@Composable
-private fun DragTimeLabel(visible: Boolean, text: String) {
-    Box(Modifier.fillMaxWidth().height(18.dp), contentAlignment = Alignment.Center) {
-        AnimatedVisibility(visible = visible, enter = fadeIn(tween(150)), exit = fadeOut(tween(250))) {
-            Text(text, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    // Posición en vivo: se lee en cada cuadro para que la barra avance mientras suena la canción
+    var livePos by remember { mutableLongStateOf(state.positionMs) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos { }
+            livePos = state.positionMs
         }
     }
-}
-
-private fun seekFraction(x: Float, width: Int, pad: Float): Float =
-    if (width <= 2 * pad) 0f else ((x - pad) / (width - 2 * pad)).coerceIn(0f, 1f)
-
-@Composable
-private fun ProgressTrack(frac: State<Float>, onDrag: (Float?) -> Unit, onSeek: (Float) -> Unit) {
-    Canvas(
-        Modifier.fillMaxWidth(0.59f).height(24.dp)
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val dur = state.durationMs.coerceAtLeast(1L)
+    val target = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
+    val frac by animateFloatAsState(
+        target,
+        if (drag != null) snap<Float>() else tween<Float>(120, easing = LinearEasing),
+        label = "frac"
+    )
+    Box(
+        Modifier
+            .fillMaxWidth(0.86f)
+            .height(46.dp)
+            .clip(RoundedCornerShape(23.dp))
+            .background(Color(0xCC1C1C1E))
             .pointerInput(Unit) {
-                val pad = 8.dp.toPx()
-                detectTapGestures { o -> onSeek(seekFraction(o.x, size.width, pad)) }
+                detectTapGestures { o -> state.seekToFraction(seekFrac(o.x, size.width.toFloat())) }
             }
             .pointerInput(Unit) {
-                val pad = 8.dp.toPx()
                 var last = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = { o -> last = seekFraction(o.x, size.width, pad); onDrag(last) },
-                    onDragEnd = { onSeek(last); onDrag(null) },
-                    onDragCancel = { onDrag(null) },
+                    onDragStart = { o -> last = seekFrac(o.x, size.width.toFloat()); drag = last },
+                    onDragEnd = { state.seekToFraction(last); drag = null },
+                    onDragCancel = { drag = null },
                     onHorizontalDrag = { change, _ ->
-                        last = seekFraction(change.position.x, size.width, pad)
-                        onDrag(last)
+                        last = seekFrac(change.position.x, size.width.toFloat())
+                        drag = last
                     }
                 )
             }
     ) {
-        val pad = 8.dp.toPx()
-        val w = size.width - 2 * pad
-        val y = size.height / 2
-        val x = pad + w * frac.value
-        drawLine(Color(0xFF7D7D7D), Offset(pad, y), Offset(pad + w, y), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
-        drawLine(Color.White, Offset(pad, y), Offset(x, y), strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
-        drawCircle(Color.White, radius = 6.5.dp.toPx(), center = Offset(x, y))
+        // Relleno: la parte ya reproducida
+        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Color.White.copy(alpha = 0.16f)))
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                fmt((target * dur).toLong()), color = Color.White, fontSize = 13.sp,
+                fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
+            )
+            Icon(
+                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
+                tint = Color.White,
+                modifier = Modifier.size(34.dp).clickable { state.togglePlay() }
+            )
+            Text(
+                fmt(state.durationMs), color = Color.White, fontSize = 13.sp,
+                fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
+
+// Posición relativa (0 a 1) de un toque o arrastre dentro de la barra
+private fun seekFrac(x: Float, width: Float): Float = if (width <= 0f) 0f else (x / width).coerceIn(0f, 1f)
 
 // ------------------------------- Favoritos -------------------------------
 

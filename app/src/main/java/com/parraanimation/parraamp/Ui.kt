@@ -109,6 +109,7 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -620,6 +621,14 @@ private fun PlayerScreen(
     // El logo solo aparece cuando el carrusel está quieto
     val settled by remember { derivedStateOf { abs(carousel.pos - round(carousel.pos)) < 0.03f } }
 
+    // Títulos sobre la portada que suena: desenfoque de las portadas, subida hacia la cámara y golpe al caer
+    var blurOn by remember { mutableStateOf(false) }
+    val blurR by animateDpAsState(if (blurOn) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
+    val titleT = remember { Animatable(0f) }
+    val impact = remember { Animatable(0f) }
+    var coverCenterY by remember { mutableFloatStateOf(0f) }
+    var textCenterY by remember { mutableFloatStateOf(0f) }
+
     LaunchedEffect(mediaId) {
         if (mediaId.isEmpty()) return@LaunchedEffect
         blurOn = false
@@ -652,13 +661,6 @@ private fun PlayerScreen(
     val cy = coverS * 0.95f
     val carouselH = screenH * 0.74f
 
-    // Títulos sobre la portada que suena: desenfoque de las portadas, subida hacia la cámara y golpe al caer
-    var blurOn by remember { mutableStateOf(false) }
-    val blurR by animateDpAsState(if (blurOn) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
-    val titleT = remember { Animatable(0f) }
-    val impact = remember { Animatable(0f) }
-    var coverCenterY by remember { mutableFloatStateOf(0f) }
-    var textCenterY by remember { mutableFloatStateOf(0f) }
 
     Box(Modifier.fillMaxSize().graphicsLayer { translationY = impact.value * 10.dp.toPx() }) {
         // Carrusel de portadas: la de adelante es la que suena
@@ -824,15 +826,15 @@ private fun PlayerScreen(
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            t.title, color = Color.White, fontSize = titleSize, fontWeight = FontWeight.Bold, shadow = titleShadow,
+                            t.title, color = Color.White, fontSize = titleSize, fontWeight = FontWeight.Bold, style = TextStyle(shadow = titleShadow),
                             lineHeight = 31.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                         )
                         Text(
-                            t.artist, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, shadow = titleShadow,
+                            t.artist, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(shadow = titleShadow),
                             lineHeight = 25.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                         )
                         Text(
-                            t.album, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, shadow = titleShadow,
+                            t.album, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, style = TextStyle(shadow = titleShadow),
                             lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
                         )
                     }

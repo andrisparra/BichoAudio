@@ -40,12 +40,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-// Punto de la "A" (el orificio) dentro del logo, como fracción de su ancho y alto
-private val HoleOrigin = TransformOrigin(0.13f, 0.74f)
+// Punto del orificio de la "D" (en AUDIO) dentro del logo, como fracción de su ancho y alto
+private val HoleOrigin = TransformOrigin(0.53f, 0.66f)
 
 /**
  * Pantalla de inicio: logo de BichoAudio con carga Premium. Al terminar, el logo se acerca a la cámara
- * y entra por el orificio de la "A"; al final llama a [onFinished] para pasar al reproductor.
+ * y entra por el orificio de la "D"; al final llama a [onFinished] para pasar al reproductor.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {

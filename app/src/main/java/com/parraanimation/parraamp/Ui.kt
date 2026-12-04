@@ -634,6 +634,7 @@ private fun PlayerScreen(
     var logoOverlay by remember { mutableStateOf(false) }
     var shownHiResFor by remember { mutableStateOf("") }
     var badgeReady by remember { mutableStateOf(false) }
+    val badgeId = if (hiRes && badgeReady) mediaId else ""
 
     LaunchedEffect(mediaId, hiRes) {
         badgeReady = false
@@ -643,7 +644,7 @@ private fun PlayerScreen(
         logoAppear.snapTo(0f)
         logoZoom.snapTo(0f)
         if (!hiRes || mediaId.isEmpty()) return@LaunchedEffect
-        if (shownHiResFor == mediaId) { badgeReady = true; return@LaunchedEffect }
+        if (shownHiResFor == mediaId) { delay(2000); badgeReady = true; return@LaunchedEffect }
         shownHiResFor = mediaId
         logoSeq = true
         snapshotFlow { settled }.first { it }
@@ -656,6 +657,7 @@ private fun PlayerScreen(
         logoOverlay = false
         logoSeq = false
         blurOn = false
+        delay(2000)
         badgeReady = true
     }
 
@@ -692,21 +694,11 @@ private fun PlayerScreen(
             Modifier.fillMaxWidth().height(carouselH)
                 .blur(blurR)
         ) {
-            CoverStack(covers, carousel, pauseScale, breathScale, state.isPlaying, onSettle, onTapFront, scope, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, breathScale, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
             // Fundido inferior hacia el negro
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
-            )
-            // Escala del logo = misma que la portada de adelante (pausa x respiración)
-            val badgeScale = remember { derivedStateOf { pauseScale.value * breathScale.value } }
-            // Logo Hi-Res en la esquina inferior izquierda de la portada de adelante
-            HiResCorner(
-                visible = hiRes && badgeReady,
-                screenW = screenW,
-                cy = cy,
-                coverS = coverS,
-                breath = badgeScale
             )
             // Destello de pausa o reproducción
             Box(
@@ -931,6 +923,7 @@ private fun CoverStack(
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
     scope: CoroutineScope,
+    badgeId: String,
     modifier: Modifier
 ) {
     val n = queue.size
@@ -981,7 +974,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, playing)
+                    StackCover(item, i, carousel, pauseScale, playing, badgeId)
                 }
             }
         }
@@ -1021,7 +1014,8 @@ private fun StackCover(
     index: Int,
     carousel: CarouselState,
     pauseScale: State<Float>,
-    playing: Boolean
+    playing: Boolean,
+    badgeId: String
 ) {
     // Ritmo y fase propios de cada canción: ninguna respira igual que otra
     val seed = abs(item.mediaId.hashCode())
@@ -1064,6 +1058,9 @@ private fun StackCover(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(64.dp))
             }
+        }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            CoverHiResBadge(visible = item.mediaId == badgeId)
         }
     }
 }

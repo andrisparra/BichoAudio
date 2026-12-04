@@ -1253,6 +1253,9 @@ private val infoCache = LruCache<Long, AudioInfo>(3000)
 internal val coverGate = Semaphore(3)
 private val probeGate = Semaphore(2)
 
+/** Calidad ya analizada de una canción, o null si aún no se ha analizado (la usa la lista de canciones). */
+internal fun cachedQuality(id: Long): Quality? = infoCache.get(id)?.quality
+
 @Composable
 internal fun rememberAudioInfo(id: Long?, hintMime: String?): AudioInfo? {
     val ctx = LocalContext.current

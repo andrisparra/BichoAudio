@@ -636,16 +636,32 @@ private fun PlayerScreen(
 
 
     Box(Modifier.fillMaxSize()) {
+        // Fondo dinámico: color más vivo de la portada que suena, muy desenfocado y en movimiento
+        DynamicBackdrop(color = vividColor, playing = state.isPlaying, modifier = Modifier.fillMaxSize())
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             Modifier.fillMaxWidth().height(carouselH)
                 .blur(blurR)
         ) {
+            // Sombra suave bajo la portada de adelante: la integra con el fondo
+            Box(Modifier.fillMaxSize().drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent),
+                        center = Offset(size.width / 2f, cy.toPx()),
+                        radius = coverS.toPx() * 0.85f
+                    )
+                )
+            })
             CoverStack(covers, carousel, pauseScale, breathScale, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
-            // Fundido inferior hacia el negro
+            // Degradados suaves arriba y abajo: se funden con el fondo en vez de cortar la portada
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(carouselH * 0.12f)
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent)))
+            )
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))))
             )
             // Destello de pausa o reproducción
             Box(
@@ -773,6 +789,11 @@ private fun PlayerScreen(
             }
         }
 
+        // Degradado oscuro bajo los textos para que se lean sobre cualquier color de portada
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.42f)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+        )
         // Datos, título y barra
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -1128,7 +1149,8 @@ private fun ProgressBar(state: PlayerState) {
         Modifier
             .fillMaxWidth(0.86f)
             .height(46.dp)
-            .liquidGlass(tint = Color(0xFF1C1C1E), tintAlpha = 0.50f, cornerRadius = 23.dp)
+            .clip(RoundedCornerShape(23.dp))
+            .background(Color(0xCC1C1C1E))
             .pointerInput(Unit) {
                 detectTapGestures { o -> state.seekToFraction(seekFrac(o.x, size.width.toFloat())) }
             }

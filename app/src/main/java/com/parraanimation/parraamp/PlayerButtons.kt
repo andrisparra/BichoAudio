@@ -141,7 +141,8 @@ private fun RoundButton(
                 scaleX = sc
                 scaleY = sc
             }
-            .liquidGlass(tint = bg, tintAlpha = if (active || gold) 0.62f else 0.40f, circle = true)
+            .clip(CircleShape)
+            .background(bg)
             .clickable(interactionSource = interaction, indication = null) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()

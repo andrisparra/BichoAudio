@@ -5,7 +5,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -46,8 +45,7 @@ fun BoxScope.HiResCorner(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier.align(Alignment.TopStart).offset(x = left, y = top),
-        enter = fadeIn(tween(700, easing = FastOutSlowInEasing)) +
-                scaleIn(initialScale = 0.92f, animationSpec = tween(700, easing = FastOutSlowInEasing)),
+        enter = fadeIn(tween(700, easing = FastOutSlowInEasing)),
         exit = fadeOut(tween(450, easing = FastOutSlowInEasing))
     ) {
         Image(

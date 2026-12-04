@@ -633,14 +633,17 @@ private fun PlayerScreen(
     val logoZoom = remember { Animatable(0f) }
     var logoOverlay by remember { mutableStateOf(false) }
     var shownHiResFor by remember { mutableStateOf("") }
+    var badgeReady by remember { mutableStateOf(false) }
 
     LaunchedEffect(mediaId, hiRes) {
+        badgeReady = false
         blurOn = false
         logoSeq = false
         logoOverlay = false
         logoAppear.snapTo(0f)
         logoZoom.snapTo(0f)
-        if (!hiRes || mediaId.isEmpty() || shownHiResFor == mediaId) return@LaunchedEffect
+        if (!hiRes || mediaId.isEmpty()) return@LaunchedEffect
+        if (shownHiResFor == mediaId) { badgeReady = true; return@LaunchedEffect }
         shownHiResFor = mediaId
         logoSeq = true
         snapshotFlow { settled }.first { it }
@@ -653,6 +656,7 @@ private fun PlayerScreen(
         logoOverlay = false
         logoSeq = false
         blurOn = false
+        badgeReady = true
     }
 
     // Canción 16 bits (CD): tras 3 s sonando, el disco CD gira en pantalla y luego aparece la insignia 10 s
@@ -694,13 +698,15 @@ private fun PlayerScreen(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
             )
+            // Escala del logo = misma que la portada de adelante (pausa x respiración)
+            val badgeScale = remember { derivedStateOf { pauseScale.value * breathScale.value } }
             // Logo Hi-Res en la esquina inferior izquierda de la portada de adelante
             HiResCorner(
-                visible = hiRes && !logoSeq,
+                visible = hiRes && badgeReady,
                 screenW = screenW,
                 cy = cy,
                 coverS = coverS,
-                breath = breathScale
+                breath = badgeScale
             )
             // Destello de pausa o reproducción
             Box(

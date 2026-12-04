@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -420,9 +421,16 @@ class FxAudioProcessor : BaseAudioProcessor() {
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()
         if (size == 0) return
-        val out = replaceOutputBuffer(size)
+        val out = replaceOutputBuffer(size).order(ByteOrder.LITTLE_ENDIAN)
         engine.refresh()
-        if (engine.bypass) out.put(inputBuffer) else process(inputBuffer, out)
+        if (engine.bypass) {
+            out.put(inputBuffer)
+        } else {
+            // PCM de 16 bits es little-endian; se lee así en todos los equipos, sin depender del búfer
+            val src = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+            process(src, out)
+            inputBuffer.position(inputBuffer.limit())
+        }
         out.flip()
     }
 

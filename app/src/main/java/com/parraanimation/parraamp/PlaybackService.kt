@@ -25,25 +25,9 @@ class PlaybackService : MediaSessionService() {
             FidelidacFx.resetAll()
             fxPrefs.edit().putBoolean("reset_v7", true).apply()
         }
-        // Salida en float (para no perder 24 bit) y con el procesador de graves, agudos, reverb y estéreo
-        val renderers = object : DefaultRenderersFactory(this) {
-            override fun buildAudioSink(
-                context: Context,
-                enableFloatOutput: Boolean,
-                enableAudioTrackPlaybackParams: Boolean
-            ): AudioSink? =
-                FidelidacAudioSink( // efectos en alta resolución + visualizador de espectro
-                    DefaultAudioSink.Builder(context)
-                        .setEnableFloatOutput(enableFloatOutput)
-                        .setEnableAudioTrackPlaybackParams(false)
-                        .setAudioProcessors(arrayOf<AudioProcessor>(FidelidacFx.processor))
-                        .build(),
-                    enableFloatOutput
-                )
-        }
-        renderers.setEnableAudioFloatOutput(true)
-        // La velocidad la hace la plataforma (funciona también con salida en float y con alta resolución)
-        renderers.setEnableAudioTrackPlaybackParams(false)
+        // PRUEBA DE DIAGNÓSTICO: reproducción estándar de Android/ExoPlayer, sin nuestros efectos,
+        // sin salida en float y sin visualizador. Sirve para saber si la distorsión viene de nuestro código.
+        val renderers = DefaultRenderersFactory(this)
         val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()

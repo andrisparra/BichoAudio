@@ -1128,7 +1128,7 @@ private fun ProgressBar(state: PlayerState) {
         Modifier
             .fillMaxWidth(0.86f)
             .height(46.dp)
-            .liquidGlass(tint = Color(0xFF1C1C1E), shape = RoundedCornerShape(23.dp), tintAlpha = 0.50f)
+            .liquidGlass(tint = Color(0xFF1C1C1E), tintAlpha = 0.50f, cornerRadius = 23.dp)
             .pointerInput(Unit) {
                 detectTapGestures { o -> state.seekToFraction(seekFrac(o.x, size.width.toFloat())) }
             }

@@ -110,32 +110,17 @@ class PlayerState {
         c.play()
     }
 
-    // Aleatorio FM: toda la biblioteca en orden aleatorio, sin fin
-    fun playRandom(tracks: List<Track>) {
-        val c = controller ?: return
-        if (tracks.isEmpty()) return
-        c.shuffleModeEnabled = true
-        c.repeatMode = Player.REPEAT_MODE_ALL
-        c.setMediaItems(tracks.map { it.toMediaItem() }, tracks.indices.random(), 0L)
-        c.prepare()
-        c.play()
-    }
-
     // Saltar a otra pista conservando el estado: si estaba en pausa, sigue en pausa
     fun jumpTo(i: Int) { controller?.seekToDefaultPosition(i) }
 
-    fun skipTo(i: Int) { controller?.let { it.seekToDefaultPosition(i); it.play() } }
     fun removeAt(i: Int) { controller?.removeMediaItem(i) }
     fun togglePlay() { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
     fun next() { controller?.seekToNext() }
-    fun previous() { controller?.seekToPrevious() }
     fun seekTo(ms: Long) { controller?.seekTo(ms); positionMs = ms }
     fun seekToFraction(f: Float) {
         val c = controller ?: return
         if (c.duration != C.TIME_UNSET) seekTo((c.duration * f).toLong())
     }
-    // Velocidad de la canción (0.5x a 2.0x) conservando el tono
-    fun changeSpeed(s: Float) { controller?.setPlaybackSpeed(s); speed = s }
     fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
     fun cycleRepeat() {
         controller?.let {

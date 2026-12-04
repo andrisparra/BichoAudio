@@ -45,6 +45,7 @@ const val SPECTRUM_OPACITY = 0.45f
 enum class SpectrumStyle(val label: String) {
     LINE("line"), FLOW("flow"), ORBS("orbs"),
     MIRROR("mirror"), GLOW("glow"), RADIAL("radial"), LED("led"), RINGS("rings"),
+    THIN("thin"), DOTS("dots"),
     OFF("off");
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
@@ -186,6 +187,8 @@ fun SpectrumView(
             SpectrumStyle.RADIAL -> drawRadial(bars, color)
             SpectrumStyle.LED -> drawLed(bars, color)
             SpectrumStyle.RINGS -> drawRings(bars, color)
+            SpectrumStyle.THIN -> drawThin(bars, color)
+            SpectrumStyle.DOTS -> drawDots(bars, color)
             SpectrumStyle.OFF -> Unit
         }
     }
@@ -362,5 +365,46 @@ private fun DrawScope.drawRings(bars: FloatArray, color: Color) {
             center = Offset(cx, cy),
             style = Stroke(width = (2f + 6f * e).dp.toPx())
         )
+    }
+}
+
+/** Líneas finas y translúcidas: un trazo por banda, sin relleno, muy discreto. */
+private fun DrawScope.drawThin(bars: FloatArray, color: Color) {
+    val n = bars.size
+    val slot = size.width / n
+    val base = size.height * 0.95f
+    val w = 2.dp.toPx()
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val x = slot * (i + 0.5f)
+        drawLine(
+            color.copy(alpha = 0.18f + 0.6f * v),
+            Offset(x, base),
+            Offset(x, base - max(w, v * size.height * 0.8f)),
+            strokeWidth = w,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/** Puntos sueltos que se encienden con el volumen de cada banda; el más alto queda más brillante. */
+private fun DrawScope.drawDots(bars: FloatArray, color: Color) {
+    val n = bars.size
+    val rows = 8
+    val cw = size.width / n
+    val ch = size.height / rows
+    val r = min(cw, ch) * 0.22f
+    for (i in 0 until n) {
+        val lit = (bars[i].coerceIn(0f, 1f) * rows).toInt()
+        for (k in 0 until rows) {
+            val on = k < lit
+            val cx = cw * (i + 0.5f)
+            val cy = size.height - ch * (k + 0.5f)
+            drawCircle(
+                color.copy(alpha = if (on) 0.25f + 0.7f * (k + 1f) / rows else 0.06f),
+                radius = r,
+                center = Offset(cx, cy)
+            )
+        }
     }
 }

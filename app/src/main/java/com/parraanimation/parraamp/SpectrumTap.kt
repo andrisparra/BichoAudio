@@ -246,16 +246,4 @@ object SpectrumTap {
         }
     }
 
-    /** Texto de diagnóstico (se muestra al cambiar de modelo de visualizador). */
-    fun debugInfo(): String {
-        val enc = when (encoding) {
-            C.ENCODING_PCM_16BIT -> "16-bit"
-            C.ENCODING_PCM_24BIT -> "24-bit"
-            C.ENCODING_PCM_32BIT -> "32-bit"
-            C.ENCODING_PCM_FLOAT -> "float"
-            else -> "other($encoding)"
-        }
-        val pos = if (posUs == Long.MIN_VALUE) "none" else "ok"
-        return "$enc ${rate}Hz ch$channels | blocks $fed | frames $fCount | pos $pos"
-    }
 }

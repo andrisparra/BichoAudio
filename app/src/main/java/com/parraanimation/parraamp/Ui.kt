@@ -694,7 +694,13 @@ private fun PlayerScreen(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
             )
-            // Logo Hi-Res en la esquina de la portada
+            // Logo Hi-Res en la esquina inferior izquierda de la portada de adelante
+            HiResCorner(
+                visible = hiRes,
+                screenW = screenW,
+                cy = cy,
+                coverS = coverS
+            )
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -752,8 +758,7 @@ private fun PlayerScreen(
         BackHandler(enabled = browse) { exitBrowse() }
         val textAlpha by animateFloatAsState(if (cassetteOpen) 0f else 1f, tween(280), label = "textAlpha")
 
-        // Canciones Hi-Res: sin visualizador, para no saturar la pantalla con el oro
-        val vizStyle = if (hiRes) SpectrumStyle.OFF else viz.style
+        val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
         SpectrumView(
             style = vizStyle,

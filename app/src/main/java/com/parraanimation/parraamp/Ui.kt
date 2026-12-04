@@ -696,10 +696,11 @@ private fun PlayerScreen(
             )
             // Logo Hi-Res en la esquina inferior izquierda de la portada de adelante
             HiResCorner(
-                visible = hiRes,
+                visible = hiRes && !logoSeq,
                 screenW = screenW,
                 cy = cy,
-                coverS = coverS
+                coverS = coverS,
+                breath = breathScale
             )
             // Destello de pausa o reproducción
             Box(

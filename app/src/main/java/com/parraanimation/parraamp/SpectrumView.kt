@@ -43,7 +43,9 @@ const val SPECTRUM_OPACITY = 0.45f
 
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
 enum class SpectrumStyle(val label: String) {
-    LINE("line"), FLOW("flow"), ORBS("orbs"), OFF("off");
+    LINE("line"), FLOW("flow"), ORBS("orbs"),
+    MIRROR("mirror"), GLOW("glow"), RADIAL("radial"), LED("led"), RINGS("rings"),
+    OFF("off");
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
 }
@@ -179,6 +181,11 @@ fun SpectrumView(
             SpectrumStyle.LINE -> drawSpectrumLine(bars, path, color)
             SpectrumStyle.FLOW -> drawFlow(bars, color)
             SpectrumStyle.ORBS -> drawOrbs(bars, color)
+            SpectrumStyle.MIRROR -> drawMirror(bars, color)
+            SpectrumStyle.GLOW -> drawGlow(bars, path, color)
+            SpectrumStyle.RADIAL -> drawRadial(bars, color)
+            SpectrumStyle.LED -> drawLed(bars, color)
+            SpectrumStyle.RINGS -> drawRings(bars, color)
             SpectrumStyle.OFF -> Unit
         }
     }
@@ -210,7 +217,6 @@ private fun DrawScope.drawSpectrumLine(bars: FloatArray, path: Path, color: Colo
 
 // ------------------------- Visualizadores nuevos -------------------------
 
-/** Barras en semicírculo que nacen alrededor del centro inferior, como un radar de música. */
 /** Tres capas de agua que ondulan a la vez: el sonido se ve como un líquido que fluye. */
 private fun DrawScope.drawFlow(bars: FloatArray, color: Color) {
     val t = (System.nanoTime() / 1_000_000_000.0).toFloat()
@@ -232,7 +238,6 @@ private fun DrawScope.drawFlow(bars: FloatArray, color: Color) {
     }
 }
 
-/** Matriz de puntos que se encienden en columnas, como un ecualizador de LED. */
 /** Esferas de luz que suben y bajan por banda, con halo suave alrededor. */
 private fun DrawScope.drawOrbs(bars: FloatArray, color: Color) {
     val n = bars.size
@@ -254,4 +259,108 @@ private fun DrawScope.drawOrbs(bars: FloatArray, color: Color) {
     }
 }
 
-/** Anillos que se expanden desde el centro inferior; los graves los hacen crecer más rápido. */
+/** Espejo: barras que crecen desde una línea central hacia arriba y abajo, con degradado. */
+private fun DrawScope.drawMirror(bars: FloatArray, color: Color) {
+    val n = bars.size
+    val slot = size.width / n
+    val bw = slot * 0.6f
+    val mid = size.height * 0.62f
+    val rad = CornerRadius(bw / 2f, bw / 2f)
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val h = max(bw * 0.5f, v * size.height * 0.5f)
+        val x = i * slot + (slot - bw) / 2f
+        val brush = Brush.verticalGradient(
+            listOf(color.copy(alpha = 0.15f + 0.8f * v), color.copy(alpha = 0.05f)),
+            mid - h, mid + h
+        )
+        drawRoundRect(brush, Offset(x, mid - h), Size(bw, h * 2f), rad)
+    }
+}
+
+/** Onda con halo: una curva suave de color con núcleo blanco brillante. */
+private fun DrawScope.drawGlow(bars: FloatArray, path: Path, color: Color) {
+    val n = bars.size
+    val step = size.width / (n - 1)
+    fun xAt(i: Int) = i * step
+    fun yAt(i: Int) = size.height * 0.92f - bars[i].coerceIn(0f, 1f) * size.height * 0.8f
+    path.reset()
+    path.moveTo(xAt(0), yAt(0))
+    for (i in 1 until n) {
+        val mx = (xAt(i - 1) + xAt(i)) / 2f
+        val my = (yAt(i - 1) + yAt(i)) / 2f
+        path.quadraticBezierTo(xAt(i - 1), yAt(i - 1), mx, my)
+    }
+    path.lineTo(xAt(n - 1), yAt(n - 1))
+    drawPath(path, color.copy(alpha = 0.22f), style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(path, color.copy(alpha = 0.6f), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round))
+    drawPath(path, Color.White.copy(alpha = 0.85f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+}
+
+/** Barras radiales en semicírculo, con centro en el borde inferior. */
+private fun DrawScope.drawRadial(bars: FloatArray, color: Color) {
+    val cx = size.width / 2f
+    val cy = size.height * 0.95f
+    val r0 = min(size.width * 0.22f, size.height * 0.45f)
+    val rMax = min(size.width * 0.5f, size.height * 0.95f)
+    val n = bars.size
+    val thick = size.width / n * 0.55f
+    for (i in 0 until n) {
+        val a = PI.toFloat() * (1f + (i + 0.5f) / n)
+        val v = bars[i].coerceIn(0f, 1f)
+        val r1 = r0 + (rMax - r0) * v
+        val c = cos(a)
+        val s = sin(a)
+        drawLine(
+            color.copy(alpha = 0.3f + 0.65f * v),
+            Offset(cx + c * r0, cy + s * r0),
+            Offset(cx + c * r1, cy + s * r1),
+            strokeWidth = thick,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/** Ecualizador de LED: columnas de celdas que se encienden de abajo hacia arriba. */
+private fun DrawScope.drawLed(bars: FloatArray, color: Color) {
+    val n = bars.size
+    val rows = 14
+    val cw = size.width / n
+    val ch = size.height / rows
+    val gx = cw * 0.2f
+    val gy = ch * 0.22f
+    for (i in 0 until n) {
+        val lit = (bars[i].coerceIn(0f, 1f) * rows).toInt()
+        for (r in 0 until rows) {
+            val on = r < lit
+            val y = size.height - (r + 1) * ch
+            val alpha = if (on) 0.3f + 0.65f * (r + 1f) / rows else 0.07f
+            drawRoundRect(
+                color.copy(alpha = alpha),
+                Offset(i * cw + gx / 2f, y + gy / 2f),
+                Size(cw - gx, ch - gy),
+                CornerRadius(cw * 0.15f, cw * 0.15f)
+            )
+        }
+    }
+}
+
+/** Anillos que se expanden desde el centro inferior; los graves los hacen crecer más. */
+private fun DrawScope.drawRings(bars: FloatArray, color: Color) {
+    val cx = size.width / 2f
+    val cy = size.height * 0.9f
+    val rings = 5
+    val group = bars.size / rings
+    for (k in 0 until rings) {
+        var sum = 0f
+        for (j in k * group until (k + 1) * group) sum += bars[j]
+        val e = (sum / group).coerceIn(0f, 1f)
+        val r = size.width * 0.12f * (k + 1) + e * size.width * 0.12f
+        drawCircle(
+            color.copy(alpha = 0.2f + 0.6f * e),
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = (2f + 6f * e).dp.toPx())
+        )
+    }
+}

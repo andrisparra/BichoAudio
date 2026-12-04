@@ -66,60 +66,6 @@ class SpectrumSettings(ctx: Context) {
     }
 }
 
-// ------------------------------- Color más vivo de la carátula -------------------------------
-
-private val vividCache = HashMap<String, Color>()
-private val DefaultVivid = Color(0xFFFCE373)
-
-@Composable
-fun rememberVividColor(uri: Uri?): Color {
-    val ctx = LocalContext.current
-    val target by produceState(DefaultVivid, uri) {
-        value = if (uri == null) DefaultVivid else {
-            val key = uri.toString()
-            vividCache[key] ?: withContext(Dispatchers.Default) {
-                vividColorOf(withContext(Dispatchers.IO) { loadArt(ctx, uri, 96) })
-            }.also { vividCache[key] = it }
-        }
-    }
-    val animated by animateColorAsState(target, tween(700), label = "vividColor")
-    return animated
-}
-
-/** Agrupa los píxeles por tono y elige el tono con más color y brillo; lo avivamos un poco. */
-private fun vividColorOf(img: ImageBitmap?): Color {
-    if (img == null) return DefaultVivid
-    var bmp = img.asAndroidBitmap()
-    if (bmp.config == Bitmap.Config.HARDWARE) bmp = bmp.copy(Bitmap.Config.ARGB_8888, false) ?: return DefaultVivid
-    val small = Bitmap.createScaledBitmap(bmp, 48, 48, true)
-    val px = IntArray(48 * 48)
-    small.getPixels(px, 0, 48, 0, 0, 48, 48)
-
-    val bins = 24
-    val score = FloatArray(bins)
-    val sumH = FloatArray(bins)
-    val sumS = FloatArray(bins)
-    val sumV = FloatArray(bins)
-    val cnt = IntArray(bins)
-    val hsv = FloatArray(3)
-    for (c in px) {
-        android.graphics.Color.colorToHSV(c, hsv)
-        val s = hsv[1]
-        val v = hsv[2]
-        if (s < 0.25f || v < 0.25f) continue
-        val bin = ((hsv[0] / 360f) * bins).toInt().coerceIn(0, bins - 1)
-        score[bin] += s * v
-        sumH[bin] += hsv[0]; sumS[bin] += s; sumV[bin] += v
-        cnt[bin]++
-    }
-    var best = -1
-    for (i in 0 until bins) if (cnt[i] > 0 && (best < 0 || score[i] > score[best])) best = i
-    if (best < 0) return Color(0xFFEDEDED) // carátula en blanco y negro: barras claras
-    val h = sumH[best] / cnt[best]
-    val s = max(sumS[best] / cnt[best], 0.65f)
-    val v = max(sumV[best] / cnt[best], 0.92f)
-    return Color(android.graphics.Color.HSVToColor(floatArrayOf(h, min(s, 1f), min(v, 1f))))
-}
 
 // ------------------------------- Dibujo -------------------------------
 

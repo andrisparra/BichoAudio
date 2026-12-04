@@ -435,12 +435,9 @@ private fun PlayerScreen(
     val mediaId = state.item?.mediaId ?: ""
     val isFav = mediaId in favs.ids
 
-    // Visualizador de espectro: modelo elegido y color más vivo de la carátula que suena
+    // Visualizador de espectro: modelo elegido
     val ctx = LocalContext.current
     val viz = remember { SpectrumSettings(ctx) }
-    val vividColor = rememberVividColor(
-        mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
-    )
 
     // Calidad del archivo
     val probed = rememberAudioInfo(state.item?.mediaId?.toLongOrNull(), null)
@@ -635,9 +632,7 @@ private fun PlayerScreen(
     val carouselH = screenH * 0.74f
 
 
-    Box(Modifier.fillMaxSize()) {
-        // Fondo dinámico: color más vivo de la portada que suena, muy desenfocado y en movimiento
-        DynamicBackdrop(color = vividColor, playing = state.isPlaying, modifier = Modifier.fillMaxSize())
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             Modifier.fillMaxWidth().height(carouselH)
@@ -725,7 +720,7 @@ private fun PlayerScreen(
         SpectrumView(
             style = vizStyle,
             isPlaying = state.isPlaying,
-            color = vividColor,
+            color = Color.White,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
                 .graphicsLayer { alpha = SPECTRUM_OPACITY }
         )

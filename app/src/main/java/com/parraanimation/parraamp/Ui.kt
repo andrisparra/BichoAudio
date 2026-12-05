@@ -116,6 +116,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -446,17 +448,6 @@ private fun PlayerScreen(
         }
     }
     val setFlatU = rememberUpdatedState(setFlat)
-    // Latido de la percusión (estilo plano): se lee del analizador de espectro que ya existe
-    val beat = remember { BeatPulse() }
-    LaunchedEffect(Unit) {
-        val bands = FloatArray(SpectrumTap.BANDS)
-        while (true) {
-            withFrameNanos { now ->
-                SpectrumTap.heartbeat()
-                beat.update(now, state.isPlaying && SpectrumTap.sample(bands, true), bands)
-            }
-        }
-    }
     // Respiración de la portada: suave y lenta, solo mientras suena
     val breathT = rememberInfiniteTransition(label = "breath")
     val breath = breathT.animateFloat(
@@ -611,7 +602,8 @@ private fun PlayerScreen(
     val settled by remember { derivedStateOf { abs(carousel.pos - round(carousel.pos)) < 0.03f } }
 
     val coverS = screenW * 0.79f
-    val cy = coverS * 0.95f
+    // Centro de la portada que suena: en el clásico (79 % del ancho) y en el plano (ancho completo)
+    val cy = (coverS + (screenW - coverS) * flatT.value) * 0.95f
 
     // Canción Hi-Res: el logo aparece sobre la portada desenfocada, baja a su esquina y los títulos quedan en oro
     var blurOn by remember { mutableStateOf(false) }
@@ -695,7 +687,7 @@ private fun PlayerScreen(
                     )
                 )
             })
-            CoverStack(covers, carousel, pauseScale, breathScale, flatT, beat, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
             // Degradados suaves arriba y abajo: se funden con el fondo en vez de cortar la portada
             Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().height(carouselH * 0.12f)
@@ -918,7 +910,7 @@ private fun PlayerScreen(
 
         }
         // Estilo plano: barra de progreso justo sobre el borde de la portada que suena
-        if (flatT.value >= 0.5f) FlatProgressBar(state, Modifier.align(Alignment.TopCenter).offset(y = screenW * 1.45f - 14.dp))
+        if (flatT.value >= 0.5f) FlatProgressBar(state, carousel, screenW, Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -937,7 +929,6 @@ private fun CoverStack(
     pauseScale: State<Float>,
     breath: State<Float>,
     flatT: State<Float>,
-    beat: BeatPulse,
     playing: Boolean,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
@@ -1027,9 +1018,8 @@ private fun CoverStack(
                     val layerAlpha = cAlpha + (1f - cAlpha) * t
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
-                    // Plano: la de adelante late con las percusiones; clásico: respiración suave
-                    val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front * (1f - t)) *
-                        (1f + 0.035f * beat.v * front * t)
+                    // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
+                    val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         scaleX = k
                         scaleY = k
@@ -1067,6 +1057,9 @@ private fun StackCover(
     val ownAmt by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "ownAmt")
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
+    // Estilo plano: las portadas de arriba y abajo en blanco y negro; la que suena, a color
+    val grayscale = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+    val neighborGray by remember { derivedStateOf { flatT.value > 0.5f && abs(index - carousel.pos) > 0.5f } }
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer {
@@ -1087,7 +1080,8 @@ private fun StackCover(
             }
     ) {
         if (bmp != null) {
-            Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                colorFilter = if (neighborGray) grayscale else null)
         } else {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(64.dp))
@@ -1500,33 +1494,31 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (B
     }
 }
 
-// Latido de percusión: sube con cada golpe de los graves y baja enseguida
-private class BeatPulse {
-    var v by mutableFloatStateOf(0f)
-    private var avg = 0f
-    private var lastNs = 0L
-    fun update(nowNs: Long, ok: Boolean, bands: FloatArray) {
-        if (ok) {
-            val bass = (bands[0] + bands[1] + bands[2] + bands[3]) / 4f
-            avg = avg * 0.92f + bass * 0.08f
-            if (bass > avg * 1.35f + 0.04f && nowNs - lastNs > 260_000_000L) {
-                lastNs = nowNs
-                v = 1f
-            }
-        }
-        v *= 0.86f
-        if (v < 0.001f) v = 0f
-    }
-}
-
-// Barra de progreso del estilo plano: fina, con la bolita blanca; se puede tocar o arrastrar para buscar
+// Barra de progreso del estilo plano: va pegada al borde de la portada que suena, se desliza con ella
+// y se puede tocar o arrastrar para buscar
 @Composable
-private fun FlatProgressBar(state: PlayerState, modifier: Modifier) {
+private fun FlatProgressBar(state: PlayerState, carousel: CarouselState, screenW: Dp, modifier: Modifier) {
     val dur = state.durationMs.coerceAtLeast(1L)
     var drag by remember { mutableStateOf<Float?>(null) }
     val frac = drag ?: (state.positionMs.toFloat() / dur).coerceIn(0f, 1f)
+    val thumb by animateDpAsState(if (drag != null) 20.dp else 14.dp, label = "thumb")
+    // Distancia (en portadas) entre la portada que suena y la de en medio; 0 = está en el centro
+    fun playingOffset(): Float {
+        val n = state.queue.size.coerceAtLeast(1).toFloat()
+        var d = state.index - carousel.pos
+        d -= n * round(d / n)
+        return d
+    }
     Box(
-        modifier.fillMaxWidth().height(28.dp).padding(horizontal = 24.dp)
+        modifier.fillMaxWidth().height(28.dp)
+            .offset {
+                val w = screenW.toPx()
+                // Pegada al borde inferior de la portada que suena (la de en medio está a 0.95 del ancho)
+                val y = 0.95f * w + w / 2f + playingOffset() * w - 14.dp.toPx()
+                IntOffset(0, y.roundToInt())
+            }
+            .graphicsLayer { alpha = (1.2f - abs(playingOffset())).coerceIn(0f, 1f) }
+            .padding(horizontal = 24.dp)
             .pointerInput(Unit) {
                 detectTapGestures { o -> state.seekToFraction(seekFrac(o.x, size.width.toFloat())) }
             }
@@ -1548,7 +1540,7 @@ private fun FlatProgressBar(state: PlayerState, modifier: Modifier) {
         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(4.dp)
             .background(Color.White, RoundedCornerShape(2.dp)))
         Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).fillMaxHeight()) {
-            Box(Modifier.align(Alignment.CenterEnd).size(14.dp).clip(CircleShape).background(Color.White))
+            Box(Modifier.align(Alignment.CenterEnd).size(thumb).clip(CircleShape).background(Color.White))
         }
     }
 }

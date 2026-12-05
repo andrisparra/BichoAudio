@@ -15,32 +15,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.delay
 
 private val SplashBg = Color(0xFF222222)
-// Orificio de la "C" de BICHO dentro del logo, como fracción de su ancho y alto
-private val HoleOrigin = TransformOrigin(0.53f, 0.25f)
 
 /**
- * Pantalla de inicio: logo de BichoAudio con carga Premium. Luego la cámara entra agresivamente
- * por la "C" de BICHO y al terminar llama a [onFinished] para pasar al reproductor.
+ * Pantalla de inicio: aparece el logo BichoAudio; luego el bicho aparece y viene rápido hacia
+ * la cámara. Al terminar llama a [onFinished] para pasar al reproductor.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
-    val appear = remember { Animatable(0f) }
-    val zoom = remember { Animatable(0f) }
+    val wordIn = remember { Animatable(0f) }     // aparece BichoAudio
+    val wordOut = remember { Animatable(0f) }    // BichoAudio se va
+    val bichoIn = remember { Animatable(0f) }    // aparece el bicho
+    val bichoZoom = remember { Animatable(0f) }  // el bicho viene hacia la cámara
     val finished = rememberUpdatedState(onFinished)
 
     LaunchedEffect(Unit) {
-        appear.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
-        delay(2000) // cargando
-        zoom.animateTo(1f, tween(480, easing = FastOutLinearInEasing)) // entra por la C
+        wordIn.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
+        delay(1400)
+        wordOut.animateTo(1f, tween(250, easing = FastOutSlowInEasing))
+        bichoIn.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
+        bichoZoom.animateTo(1f, tween(450, easing = FastOutLinearInEasing))
         finished.value()
     }
 
@@ -52,14 +52,21 @@ fun SplashScreen(onFinished: () -> Unit) {
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth(0.5f)
+                .graphicsLayer { alpha = wordIn.value * (1f - wordOut.value) }
+        )
+        Image(
+            painter = painterResource(R.drawable.bichoaudio_hq),
+            contentDescription = "Bicho",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth(0.36f)
                 .graphicsLayer {
-                    val a = appear.value
-                    val z = zoom.value
-                    alpha = a * (1f - z * z)
-                    val sc = (0.9f + 0.1f * a) * (1f + 16f * z * z * z)
+                    val z = bichoZoom.value
+                    val sc = (0.8f + 0.2f * bichoIn.value) * (1f + 14f * z * z * z)
                     scaleX = sc
                     scaleY = sc
-                    transformOrigin = HoleOrigin
+                    alpha = bichoIn.value * (1f - z * z)
                 }
         )
     }

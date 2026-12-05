@@ -115,8 +115,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -910,7 +908,7 @@ private fun PlayerScreen(
 
         }
         // Estilo plano: barra de progreso justo sobre el borde de la portada que suena
-        if (flatT.value >= 0.5f) FlatProgressBar(state, carousel, screenW, Modifier.align(Alignment.TopCenter))
+        if (flatT.value >= 0.5f && state.isPlaying) FlatProgressBar(state, carousel, screenW, breathScale, Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -1019,7 +1017,7 @@ private fun CoverStack(
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front)
+                    val k = sc * (1f - (1f - ps) * front * (1f - t)) * (1f + (bv - 1f) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         scaleX = k
                         scaleY = k
@@ -1057,9 +1055,8 @@ private fun StackCover(
     val ownAmt by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "ownAmt")
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
-    // Estilo plano: las portadas de arriba y abajo en blanco y negro; la que suena, a color
-    val grayscale = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
-    val neighborGray by remember { derivedStateOf { flatT.value > 0.5f && abs(index - carousel.pos) > 0.5f } }
+    // Esquinas: redondeadas en el estilo plano; el clásico se queda como estaba
+    val cornerShape by remember { derivedStateOf { RoundedCornerShape(if (flatT.value > 0.5f) 16.dp else 4.dp) } }
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer {
@@ -1069,7 +1066,7 @@ private fun StackCover(
                 scaleX = k
                 scaleY = k
             }
-            .clip(RoundedCornerShape(4.dp)).background(Panel)
+            .clip(cornerShape).background(Panel)
             .drawWithContent {
                 drawContent()
                 val ap = abs(index - carousel.pos)
@@ -1080,8 +1077,7 @@ private fun StackCover(
             }
     ) {
         if (bmp != null) {
-            Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                colorFilter = if (neighborGray) grayscale else null)
+            Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(64.dp))
@@ -1497,7 +1493,7 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (B
 // Barra de progreso del estilo plano: va pegada al borde de la portada que suena, se desliza con ella
 // y se puede tocar o arrastrar para buscar
 @Composable
-private fun FlatProgressBar(state: PlayerState, carousel: CarouselState, screenW: Dp, modifier: Modifier) {
+private fun FlatProgressBar(state: PlayerState, carousel: CarouselState, screenW: Dp, breathScale: State<Float>, modifier: Modifier) {
     val dur = state.durationMs.coerceAtLeast(1L)
     var drag by remember { mutableStateOf<Float?>(null) }
     val frac = drag ?: (state.positionMs.toFloat() / dur).coerceIn(0f, 1f)
@@ -1513,8 +1509,10 @@ private fun FlatProgressBar(state: PlayerState, carousel: CarouselState, screenW
         modifier.fillMaxWidth().height(28.dp)
             .offset {
                 val w = screenW.toPx()
-                // Pegada al borde inferior de la portada que suena (la de en medio está a 0.95 del ancho)
-                val y = 0.95f * w + w / 2f + playingOffset() * w - 14.dp.toPx()
+                // Pegada al borde inferior de la portada que suena: sigue su respiración
+                val front = (1f - abs(playingOffset())).coerceIn(0f, 1f)
+                val y = 0.95f * w + (w / 2f) * (1f + (breathScale.value - 1f) * front) +
+                    playingOffset() * w - 14.dp.toPx()
                 IntOffset(0, y.roundToInt())
             }
             .graphicsLayer { alpha = (1.2f - abs(playingOffset())).coerceIn(0f, 1f) }

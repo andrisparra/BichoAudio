@@ -927,7 +927,7 @@ private fun CoverStack(
                 tracker.resetTracking()
                 tracker.addPosition(down.uptimeMillis, down.position)
                 val s = size.width * 0.79f
-                val pitch = 0.392f * s
+                val pitch = (0.392f + (1f - 0.392f) * flatT.value) * s
                 var moved = 0f
                 val ok = verticalDrag(down.id) { change ->
                     tracker.addPosition(change.uptimeMillis, change.position)
@@ -958,7 +958,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, playing, badgeId)
+                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId)
                 }
             }
         }
@@ -981,19 +981,18 @@ private fun CoverStack(
                     val cSc = 1f / (1f + 0.38f * ap)
                     val cDy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
                     val cAlpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
-                    // Plano: fila horizontal sin perspectiva; la de adelante queda al centro
-                    val fSc = (1f - 0.2f * min(ap, 1f) - 0.1f * max(0f, ap - 1f)).coerceAtLeast(0.55f)
-                    val fDx = p * s * 0.92f
-                    val fAlpha = ((3.2f - ap) / 1.2f).coerceIn(0f, 1f)
+                    // Plano: pila vertical del mismo tamaño, sin perspectiva; la de adelante queda en el centro
+                    val fSc = 1f
+                    val fDy = p * s
+                    val fAlpha = 1f
                     // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
                     val sc = cSc + (fSc - cSc) * t
-                    val dx = fDx * t
-                    val dy = cDy * (1f - t)
+                    val dy = cDy + (fDy - cDy) * t
                     val layerAlpha = cAlpha + (fAlpha - cAlpha) * t
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front)
-                    pl.placeWithLayer(((w - s) / 2f + dx).roundToInt(), (cyPx - s / 2f + dy).roundToInt(), -ap) {
+                    pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         scaleX = k
                         scaleY = k
                         this.alpha = layerAlpha
@@ -1010,6 +1009,7 @@ private fun StackCover(
     index: Int,
     carousel: CarouselState,
     pauseScale: State<Float>,
+    flatT: State<Float>,
     playing: Boolean,
     badgeId: String
 ) {
@@ -1044,7 +1044,7 @@ private fun StackCover(
                 val ap = abs(index - carousel.pos)
                 // Las vecinas se oscurecen con la distancia; en pausa la de adelante también baja un poco
                 val paused = (1f - pauseScale.value) / 0.07f * 0.18f * max(0f, 1f - ap)
-                val dim = (0.28f * min(ap, 3.2f) + paused).coerceIn(0f, 0.9f)
+                val dim = ((0.28f * min(ap, 3.2f) + paused) * (1f - flatT.value)).coerceIn(0f, 0.9f)
                 if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
             }
     ) {

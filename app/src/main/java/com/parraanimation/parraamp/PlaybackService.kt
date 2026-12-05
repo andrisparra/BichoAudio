@@ -17,7 +17,6 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        // Salida en float para preservar audio de alta resolución (24 bit) cuando el dispositivo lo soporta
         FidelidacFx.init(this)
         // Una sola vez: borra los ajustes viejos guardados (música, mono, voz, etc.) que pudieron quedar activos
         val fxPrefs = getSharedPreferences("fx", Context.MODE_PRIVATE)
@@ -25,9 +24,25 @@ class PlaybackService : MediaSessionService() {
             FidelidacFx.resetAll()
             fxPrefs.edit().putBoolean("reset_v7", true).apply()
         }
-        // PRUEBA DE DIAGNÓSTICO: reproducción estándar de Android/ExoPlayer, sin nuestros efectos,
-        // sin salida en float y sin visualizador. Sirve para saber si la distorsión viene de nuestro código.
-        val renderers = DefaultRenderersFactory(this)
+        // Ecualizador, graves, agudos, reverb y estéreo SIN conversión a float (la conversión causaba la distorsión en 16 bits)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink? =
+                FidelidacAudioSink( // efectos en alta resolución + visualizador de espectro
+                    DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(false)
+                        .setEnableAudioTrackPlaybackParams(false)
+                        .setAudioProcessors(arrayOf<AudioProcessor>(FidelidacFx.processor))
+                        .build(),
+                    false
+                )
+        }
+        renderers.setEnableAudioFloatOutput(false)
+        // La velocidad la hace la plataforma (funciona también con salida en float y con alta resolución)
+        renderers.setEnableAudioTrackPlaybackParams(false)
         val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()

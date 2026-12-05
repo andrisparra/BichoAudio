@@ -1,5 +1,11 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.ui.geometry.Size
+import kotlin.math.exp
+import androidx.compose.runtime.mutableFloatStateOf
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
@@ -1149,32 +1155,36 @@ private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
 
 // ---------------------------- Barra de progreso ----------------------------
 
-// Pastilla de progreso: avanza sola con la canción y se arrastra para adelantar o retroceder.
+// Barra de progreso de moco: relleno verde translúcido con brillo espejo y gotas que escurren.
+// Avanza con cada cuadro (120 Hz) y se puede tocar o arrastrar para buscar.
 // Tiempo transcurrido a la izquierda, Play/Pause en el centro y duración a la derecha.
 @Composable
 private fun ProgressBar(state: PlayerState) {
-    // Posición en vivo: se lee en cada cuadro para que la barra avance mientras suena la canción
+    var drag by remember { mutableStateOf<Float?>(null) }
     var livePos by remember { mutableLongStateOf(state.positionMs) }
+    var shownFrac by remember { mutableFloatStateOf(0f) }
+    var clock by remember { mutableFloatStateOf(0f) }
+    // Cada cuadro: el moco se acerca suavemente a la posición real y las gotas se mueven
     LaunchedEffect(Unit) {
+        var last = 0L
         while (true) {
-            withFrameNanos { }
-            livePos = state.positionMs
+            withFrameNanos { now ->
+                val dt = if (last == 0L) 0f else (now - last) / 1_000_000_000f
+                last = now
+                clock = now / 1_000_000_000f
+                livePos = state.positionMs
+                val dur = state.durationMs.coerceAtLeast(1L)
+                val tgt = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
+                shownFrac = if (drag != null) tgt else shownFrac + (tgt - shownFrac) * (1f - exp(-dt / 0.05f))
+            }
         }
     }
-    var drag by remember { mutableStateOf<Float?>(null) }
     val dur = state.durationMs.coerceAtLeast(1L)
-    val target = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
-    val frac by animateFloatAsState(
-        target,
-        if (drag != null) snap<Float>() else tween<Float>(120, easing = LinearEasing),
-        label = "frac"
-    )
+    val shownMs = ((drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f) * dur).toLong()
     Box(
         Modifier
             .fillMaxWidth(0.86f)
             .height(46.dp)
-            .clip(RoundedCornerShape(23.dp))
-            .background(Color(0xCC1C1C1E))
             .pointerInput(Unit) {
                 detectTapGestures { o -> state.seekToFraction(seekFrac(o.x, size.width.toFloat())) }
             }
@@ -1191,14 +1201,23 @@ private fun ProgressBar(state: PlayerState) {
                 )
             }
     ) {
-        // Relleno: la parte ya reproducida
-        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Color.White.copy(alpha = 0.16f)))
+        // Pastilla oscura de fondo
+        Canvas(Modifier.matchParentSize()) {
+            drawRoundRect(
+                color = Color(0xCC1C1C1E),
+                cornerRadius = CornerRadius(size.height / 2f)
+            )
+        }
+        // Moco verde: no se recorta, así las gotas escurren por debajo de la pastilla
+        Canvas(Modifier.matchParentSize()) {
+            drawSlime(shownFrac, clock)
+        }
         Row(
             Modifier.fillMaxSize().padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                fmt((target * dur).toLong()), color = Color.White, fontSize = 13.sp,
+                fmt(shownMs), color = Color.White, fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
             )
             Icon(
@@ -1211,6 +1230,51 @@ private fun ProgressBar(state: PlayerState) {
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
             )
         }
+    }
+}
+
+// Dibuja el moco: relleno verde translúcido, brillo espejo y gotas que escurren del borde inferior
+private fun DrawScope.drawSlime(frac: Float, t: Float) {
+    val h = size.height
+    val fillW = size.width * frac
+    if (fillW < 2f) return
+    val r = CornerRadius(h / 2f)
+    // Cuerpo verde translúcido
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            listOf(Color(0xCC9CFF6E), Color(0x9933D63A), Color(0x7722A82A))
+        ),
+        size = Size(fillW, h),
+        cornerRadius = r
+    )
+    // Brillo espejo arriba
+    val shineW = (fillW - 14.dp.toPx()).coerceAtLeast(0f)
+    if (shineW > 0f) {
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.32f),
+            topLeft = Offset(7.dp.toPx(), 4.dp.toPx()),
+            size = Size(shineW, h * 0.26f),
+            cornerRadius = CornerRadius(h)
+        )
+    }
+    // Gotas: se alargan y se encogen con el tiempo; la última sale del frente del moco
+    val yBase = h * 0.78f
+    val drops = listOf(0.16f, 0.40f, 0.63f, -1f)
+    drops.forEachIndexed { i, f ->
+        val x = if (f < 0f) fillW - 6.dp.toPx() else fillW * f
+        if (x < 0f || x > fillW) return@forEachIndexed
+        val phase = i * 1.7f
+        val wave = 0.5f + 0.5f * sin(t * 1.6f + phase)
+        val len = 7.dp.toPx() + 12.dp.toPx() * wave
+        val wd = 5.dp.toPx() + 1.5.dp.toPx() * wave
+        val dropColor = Color(0xBB7CFF52)
+        drawRoundRect(
+            color = dropColor,
+            topLeft = Offset(x - wd / 2f, yBase),
+            size = Size(wd, len),
+            cornerRadius = CornerRadius(wd / 2f)
+        )
+        drawCircle(color = dropColor, radius = wd * 0.95f, center = Offset(x, yBase + len))
     }
 }
 

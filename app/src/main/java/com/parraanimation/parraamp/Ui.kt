@@ -18,6 +18,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
@@ -421,6 +423,19 @@ private fun PlayerScreen(
     // Modo búsqueda (botón de lista): la portada de adelante se echa atrás y el carrusel muestra la lista para buscar
     var browse by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    // Estilo del carrusel: 1 = clásico (pila vertical), 2 = plano (fila horizontal). Se recuerda para la próxima vez
+    val styleCtx = LocalContext.current
+    val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
+    var flat by remember { mutableStateOf(stylePrefs.getBoolean("flat_carousel", false)) }
+    val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
+    val setFlat: (Boolean) -> Unit = { v ->
+        if (v != flat) {
+            flat = v
+            stylePrefs.edit().putBoolean("flat_carousel", v).apply()
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+    val setFlatU = rememberUpdatedState(setFlat)
     // Respiración de la portada: suave y lenta, solo mientras suena
     val breathT = rememberInfiniteTransition(label = "breath")
     val breath = breathT.animateFloat(
@@ -640,6 +655,8 @@ private fun PlayerScreen(
         Box(
             Modifier.fillMaxWidth().height(carouselH)
                 .blur(blurR)
+                // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
+                .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), setFlatU.value) }
         ) {
             // Sombra suave bajo la portada de adelante: la integra con el fondo
             Box(Modifier.fillMaxSize().drawBehind {
@@ -651,7 +668,7 @@ private fun PlayerScreen(
                     )
                 )
             })
-            CoverStack(covers, carousel, pauseScale, breathScale, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
             // Degradados suaves arriba y abajo: se funden con el fondo en vez de cortar la portada
             Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().height(carouselH * 0.12f)
@@ -795,7 +812,6 @@ private fun PlayerScreen(
         // Datos, título y barra
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .drawerSwipe(drawer, opening = true) // deslizar a la izquierda aquí abajo trae el ecualizador
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -886,6 +902,7 @@ private fun CoverStack(
     carousel: CarouselState,
     pauseScale: State<Float>,
     breath: State<Float>,
+    flatT: State<Float>,
     playing: Boolean,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
@@ -915,7 +932,7 @@ private fun CoverStack(
                 val ok = verticalDrag(down.id) { change ->
                     tracker.addPosition(change.uptimeMillis, change.position)
                     val dy = change.positionChange().y
-                    moved += abs(dy)
+                    moved += abs(change.positionChange().x) + abs(dy)
                     if (n > 1) carousel.dragBy(-dy / pitch)
                     change.consume()
                 }
@@ -955,19 +972,31 @@ private fun CoverStack(
             val pos = carousel.pos
             val ps = pauseScale.value
             val bv = breath.value
+            val t = flatT.value
             placeables.forEachIndexed { idx, pl ->
                 val p = (first + idx) - pos
                 val ap = abs(p)
                 if (ap < 4.8f) {
-                    val sc = 1f / (1f + 0.38f * ap)
-                    val dy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
-                    val front = max(0f, 1f - ap)
+                    // Clásico: pila vertical con perspectiva
+                    val cSc = 1f / (1f + 0.38f * ap)
+                    val cDy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
+                    val cAlpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
+                    // Plano: fila horizontal sin perspectiva; la de adelante queda al centro
+                    val fSc = (1f - 0.2f * min(ap, 1f) - 0.1f * max(0f, ap - 1f)).coerceAtLeast(0.55f)
+                    val fDx = p * s * 0.92f
+                    val fAlpha = ((3.2f - ap) / 1.2f).coerceIn(0f, 1f)
+                    // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
+                    val sc = cSc + (fSc - cSc) * t
+                    val dx = fDx * t
+                    val dy = cDy * (1f - t)
+                    val layerAlpha = cAlpha + (fAlpha - cAlpha) * t
                     // La portada de adelante respira: crece y decrece muy poco
+                    val front = max(0f, 1f - ap)
                     val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front)
-                    pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
+                    pl.placeWithLayer(((w - s) / 2f + dx).roundToInt(), (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         scaleX = k
                         scaleY = k
-                        alpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
+                        this.alpha = layerAlpha
                     }
                 }
             }
@@ -1411,3 +1440,24 @@ internal fun loadArt(ctx: Context, uri: Uri, px: Int): ImageBitmap? = runCatchin
         } finally { r.release() }
     }
 }.getOrNull()
+
+// Deslizar horizontal sobre el carrusel: si el movimiento es sobre todo horizontal, avisa el estilo
+// (dx negativo = de derecha a izquierda = plano). Escucha en la fase Initial sin consumir eventos,
+// así las portadas siguen recibiendo el arrastre vertical.
+private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (Boolean) -> Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var dx = 0f
+        var dy = 0f
+        var done = false
+        while (!done) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            val d = change.positionChange()
+            dx += d.x
+            dy += d.y
+            if (!change.pressed) done = true
+        }
+        if (abs(dx) >= minDx && abs(dx) > abs(dy) * 1.6f) onSwipe(dx < 0f)
+    }
+}

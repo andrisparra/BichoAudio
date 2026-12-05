@@ -388,6 +388,20 @@ private class CarouselState(initial: Float) {
             pos = target
         }
     }
+    // Barajeo: pasa por portadas al azar y al final se asienta en la que va a sonar
+    fun barajeo(scope: CoroutineScope, target: Float, steps: List<Float>) {
+        cancel()
+        job = scope.launch {
+            anim.snapTo(pos)
+            for (st in steps) anim.animateTo(st, tween(150, easing = LinearEasing)) { pos = value }
+            if (abs(target - pos) > 3f) {
+                pos = target
+            } else {
+                anim.animateTo(target, spring(dampingRatio = 0.82f, stiffness = 140f)) { pos = value }
+            }
+            pos = target
+        }
+    }
     fun settle(scope: CoroutineScope, target: Float, velocity: Float) {
         cancel()
         job = scope.launch {
@@ -493,7 +507,12 @@ private fun PlayerScreen(
             val d = Math.floorMod(state.index - cur + n / 2, n) - n / 2
             forward = d >= 0
             val target = round(carousel.pos) + d
-            if (abs(d) <= 3) carousel.settle(scope, target, 0f) else carousel.jump(target)
+            if (state.shuffle) {
+                // Aleatorio: la pila se barajea entre portadas antes de quedarse con la que suena
+                val from = round(carousel.pos)
+                val steps = List(6) { from + kotlin.random.Random.nextInt(-3, 4).toFloat() }
+                carousel.barajeo(scope, target, steps)
+            } else if (abs(d) <= 3) carousel.settle(scope, target, 0f) else carousel.jump(target)
         }
     }
 
@@ -1050,6 +1069,18 @@ private fun StackCover(
                 val paused = (1f - pauseScale.value) / 0.07f * 0.18f * max(0f, 1f - ap)
                 val dim = ((0.28f * min(ap, 3.2f) + paused) * (1f - flatT.value)).coerceIn(0f, 0.9f)
                 if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
+                // Estilo plano: los bordes de cada portada se funden con la siguiente (negro, como el fondo)
+                val ft = flatT.value
+                if (ft > 0.01f) {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.9f * ft),
+                            0.22f to Color.Transparent,
+                            0.78f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.9f * ft)
+                        )
+                    )
+                }
             }
     ) {
         if (bmp != null) {

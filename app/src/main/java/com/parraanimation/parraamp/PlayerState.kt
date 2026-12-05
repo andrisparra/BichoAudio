@@ -121,7 +121,12 @@ class PlayerState {
         val c = controller ?: return
         if (c.duration != C.TIME_UNSET) seekTo((c.duration * f).toLong())
     }
-    fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
+    fun toggleShuffle() {
+        controller?.let {
+            it.shuffleModeEnabled = !it.shuffleModeEnabled
+            shuffle = it.shuffleModeEnabled // el botón se pinta al instante, sin esperar al evento del reproductor
+        }
+    }
     fun cycleRepeat() {
         controller?.let {
             it.repeatMode = when (it.repeatMode) {

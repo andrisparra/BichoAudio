@@ -949,7 +949,7 @@ private fun CoverStack(
                 // Clásico: portadas al 79 % del ancho; plano: a todo el ancho, una encima de otra
                 val t0 = flatT.value
                 val s = size.width * (0.79f + 0.21f * t0)
-                val pitch = 0.392f * size.width * 0.79f * (1f - t0) + s * t0
+                val pitch = 0.392f * size.width * 0.79f * (1f - t0) + s * 0.82f * t0
                 var moved = 0f
                 val ok = verticalDrag(down.id) { change ->
                     tracker.addPosition(change.uptimeMillis, change.position)
@@ -1005,9 +1005,10 @@ private fun CoverStack(
                     val cAlpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
                     // Plano: pila vertical del mismo tamaño, sin perspectiva; la de adelante queda en el centro
                     val fSc = 1f
-                    val fDy = p * s
-                    // Las portadas de arriba y abajo que no suenan quedan al 50 % de opacidad
-                    val fAlpha = 1f - 0.5f * min(ap, 1f)
+                    // Cada portada se monta un poco sobre la siguiente (18 %) para que se fundan
+                    val fDy = p * s * 0.82f
+                    // Las portadas de arriba y abajo quedan al 100 % de opacidad; el fundido lo hace el solapamiento
+                    val fAlpha = 1f
                     // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
                     val sc = cSc + (fSc - cSc) * t
                     val dy = cDy + (fDy - cDy) * t
@@ -1060,6 +1061,7 @@ private fun StackCover(
                 val k = 1f + (own.value - 1f) * ownAmt * w * (1f - flatT.value)
                 scaleX = k
                 scaleY = k
+                compositingStrategy = CompositingStrategy.Offscreen
             }
             .clip(RoundedCornerShape(4.dp)).background(Panel)
             .drawWithContent {
@@ -1069,16 +1071,18 @@ private fun StackCover(
                 val paused = (1f - pauseScale.value) / 0.07f * 0.18f * max(0f, 1f - ap)
                 val dim = ((0.28f * min(ap, 3.2f) + paused) * (1f - flatT.value)).coerceIn(0f, 0.9f)
                 if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
-                // Estilo plano: los bordes de cada portada se funden con la siguiente (negro, como el fondo)
+                // Estilo plano: los bordes de cada portada se vuelven transparentes para que se fundan con la siguiente
                 val ft = flatT.value
                 if (ft > 0.01f) {
+                    val edge = Color.Black.copy(alpha = 1f - ft)
                     drawRect(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.9f * ft),
-                            0.22f to Color.Transparent,
-                            0.78f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.9f * ft)
-                        )
+                            0f to edge,
+                            0.18f to Color.Black,
+                            0.82f to Color.Black,
+                            1f to edge
+                        ),
+                        blendMode = BlendMode.DstIn
                     )
                 }
             }

@@ -1,0 +1,17 @@
+BichoAudio - pantalla de inicio nueva (splash)
+
+- Logo de BichoAudio con una carga Premium (arco girando).
+- Tras la carga, el logo se acerca a la cámara y entra por el orificio de la "A".
+- Después pasa al reproductor.
+
+PASO 1 (antes de copiar): buscar el archivo que tenía la pantalla de inicio anterior.
+  grep -rl "fun SplashScreen" ~/BichoAudio/app/src
+  Si aparece un archivo, bórralo con:  rm RUTA_QUE_APARECIÓ
+  (si aparece más de uno, o el archivo tiene más cosas además de SplashScreen, avísame)
+
+ARCHIVOS (copiar):
+- app/src/main/java/com/parraanimation/parraamp/SplashScreen.kt (nuevo)
+- app/src/main/java/com/parraanimation/parraamp/MainActivity.kt (reemplazar)
+
+COMANDO PARA TERMUX (después del PASO 1):
+cd ~ && cp ~/storage/downloads/BichoAudio_SPLASH.zip ~/ && unzip -o BichoAudio_SPLASH.zip && D=~/BichoAudio/app/src/main/java/com/parraanimation/parraamp && cp ~/SPLASH_pkg/app/src/main/java/com/parraanimation/parraamp/*.kt "$D"/ && cd ~/BichoAudio && git add . && git commit -m "Nueva pantalla de inicio con logo hacia la camara" && git push

@@ -36,18 +36,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Deferred
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import kotlin.math.absoluteValue
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedVisibility
@@ -56,11 +50,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -74,21 +65,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,26 +84,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -134,7 +106,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -354,7 +325,6 @@ private fun PermissionScreen(onRequestPermission: () -> Unit) {
 // ------------------------------ Reproduciendo ------------------------------
 
 private val PlayerBg = Color(0xFF000000)
-private val LogoGold = Color(0xFFD4B14E)
 private val GoldStops = listOf(Color(0xFFFFE08A), Color(0xFFF3C94E), Color(0xFFFFF0B3), Color(0xFFE2B33C))
 private val SilverStops = listOf(Color(0xFFF1F3F5), Color(0xFFB9BFC6), Color(0xFFFFFFFF), Color(0xFFA2A9B1))
 
@@ -1016,7 +986,7 @@ private fun CoverStack(
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f - (1f - ps) * front * (1f - t)) * (1f + (bv - 1f) * front * (1f + t))
+                    val k = sc * (1f - (1f - ps) * front * (1f - t)) * (1f + (bv - 1f) * front * (1f - t))
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         scaleX = k
                         scaleY = k
@@ -1305,7 +1275,6 @@ val AudioInfo.quality: Quality
         else -> Quality.LOSSY
     }
 
-private val TagGold = Color(0xFFF0D46E)
 
 fun losslessMime(mime: String?): Boolean? = when (mime) {
     null -> null
@@ -1399,21 +1368,7 @@ private fun rateText(sr: Int): String? = when {
     else -> String.format(java.util.Locale.US, "%.1f kHz", sr / 1000.0)
 }
 
-private val BadgeGold = Color(0xFFD8B866)
-private val BadgeText = Color(0xFFE6CB86)
-private val BadgeFill = Color(0xFF3B3322)
 
-@Composable
-private fun BadgePill(text: String, size: TextUnit) {
-    val shape = RoundedCornerShape(8.dp)
-    Text(
-        text, color = BadgeText, fontSize = size, fontWeight = FontWeight.Medium,
-        maxLines = 1, softWrap = false,
-        modifier = Modifier.clip(shape).background(BadgeFill)
-            .border(1.5.dp, BadgeGold, shape)
-            .padding(horizontal = (size.value * 0.7f).dp, vertical = (size.value * 0.25f).dp)
-    )
-}
 
 private val artCache = object : LruCache<String, ImageBitmap>(96 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4

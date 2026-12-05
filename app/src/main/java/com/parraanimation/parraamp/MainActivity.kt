@@ -18,6 +18,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -30,6 +32,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT)
         )
+        applyImmersive()
         // Pide la frecuencia de pantalla más alta (120 Hz si el teléfono la tiene) para animaciones más fluidas
         window.attributes = window.attributes.also { it.preferredRefreshRate = 120f }
         FidelidacFx.init(this)
@@ -51,6 +54,24 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         state.release()
         super.onDestroy()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersive()
+    }
+
+    // Modo inmersivo: oculta solo la barra de notificaciones (estado). La barra de navegación se queda.
+    // Se activa o desactiva desde la preferencia "immersive" (la pantalla de Configuración la podrá cambiar)
+    private fun applyImmersive() {
+        val on = getSharedPreferences("app_prefs", MODE_PRIVATE).getBoolean("immersive", true)
+        val c = WindowInsetsControllerCompat(window, window.decorView)
+        if (on) {
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            c.show(WindowInsetsCompat.Type.statusBars())
+        }
     }
 }
 

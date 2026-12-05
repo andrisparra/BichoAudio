@@ -653,7 +653,8 @@ private fun PlayerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Carrusel de portadas: la de adelante es la que suena
         Box(
-            Modifier.fillMaxWidth().height(carouselH)
+            // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
+            Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), setFlatU.value) }
@@ -1027,13 +1028,10 @@ private fun StackCover(
         label = "own"
     )
     val ownAmt by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "ownAmt")
-    // En el estilo plano las portadas de arriba y abajo se desenfocan
-    val blurNeighbor by remember { derivedStateOf { flatT.value > 0.5f && abs(index - carousel.pos) > 0.5f } }
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
     Box(
         Modifier.fillMaxSize()
-            .blur(if (blurNeighbor) 14.dp else 0.dp)
             .graphicsLayer {
                 // La de adelante ya respira con el carrusel; aquí respiran las de atrás (solo en el estilo clásico)
                 val w = min(abs(index - carousel.pos), 1f)

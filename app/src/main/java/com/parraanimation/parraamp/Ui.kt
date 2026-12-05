@@ -31,6 +31,9 @@ import kotlin.math.round
 import kotlin.math.sign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Deferred
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -1356,8 +1359,26 @@ private fun BadgePill(text: String, size: TextUnit) {
     )
 }
 
-private val artCache = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
+private val artCache = object : LruCache<String, ImageBitmap>(96 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+}
+
+private val artInFlight = java.util.concurrent.ConcurrentHashMap<String, Deferred<ImageBitmap?>>()
+private val artScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/**
+ * Pide una portada. La carga vive en su propio alcance: si la portada sale de pantalla
+ * durante un deslizado, la carga termina igual y queda en el caché (no se vuelve a cargar).
+ */
+private fun requestArt(ctx: Context, uri: Uri, px: Int): Deferred<ImageBitmap?> {
+    val key = "$uri@$px"
+    artInFlight[key]?.let { return it }
+    val d = artScope.async {
+        coverGate.withPermit { loadArt(ctx.applicationContext, uri, px) }?.also { artCache.put(key, it) }
+    }
+    artInFlight[key] = d
+    d.invokeOnCompletion { artInFlight.remove(key, d) }
+    return d
 }
 
 @Composable
@@ -1365,14 +1386,11 @@ private fun rememberArt(uri: Uri?, px: Int, distance: () -> Int = { 0 }): ImageB
     val ctx = LocalContext.current
     return produceState<ImageBitmap?>(uri?.let { artCache.get("$it@$px") }, uri, px) {
         value = if (uri == null) null else {
-            val key = "$uri@$px"
-            val cached = artCache.get(key)
+            val cached = artCache.get("$uri@$px")
             if (cached != null) cached else {
                 val d = distance()
                 if (d > 0) delay(90L * d) // las portadas de atrás esperan un poco: la de adelante carga primero
-                val loaded = coverGate.withPermit { withContext(Dispatchers.IO) { loadArt(ctx, uri, px) } }
-                if (loaded != null) artCache.put(key, loaded)
-                loaded
+                requestArt(ctx, uri, px).await()
             }
         }
     }.value

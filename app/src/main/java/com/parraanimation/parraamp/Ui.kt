@@ -827,7 +827,6 @@ private fun PlayerScreen(
         // Degradado oscuro bajo los textos para que se lean sobre cualquier color de portada
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.42f)
-                .graphicsLayer { alpha = 1f - flatT.value } // en el estilo plano la sombra va detrás de los controles
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
         )
         // Datos, título y barra
@@ -892,10 +891,10 @@ private fun PlayerScreen(
                 }
             }
             }
+            }
             Spacer(Modifier.height(18.dp))
             ProgressBar(state)
             Spacer(Modifier.height(16.dp))
-            }
             // Lista, ecualizador, casete, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
             PlayerButtonsRow(
                 shuffle = state.shuffle,
@@ -1017,7 +1016,7 @@ private fun CoverStack(
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f - (1f - ps) * front * (1f - t)) * (1f + (bv - 1f) * front)
+                    val k = sc * (1f - (1f - ps) * front * (1f - t)) * (1f + (bv - 1f) * front * (1f + t))
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         scaleX = k
                         scaleY = k

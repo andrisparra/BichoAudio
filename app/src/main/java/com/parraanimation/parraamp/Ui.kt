@@ -927,8 +927,10 @@ private fun CoverStack(
                 carousel.cancel()
                 tracker.resetTracking()
                 tracker.addPosition(down.uptimeMillis, down.position)
-                val s = size.width * 0.79f
-                val pitch = (0.392f + (1f - 0.392f) * flatT.value) * s
+                // Clásico: portadas al 79 % del ancho; plano: a todo el ancho, una encima de otra
+                val t0 = flatT.value
+                val s = size.width * (0.79f + 0.21f * t0)
+                val pitch = 0.392f * size.width * 0.79f * (1f - t0) + s * t0
                 var moved = 0f
                 val ok = verticalDrag(down.id) { change ->
                     tracker.addPosition(change.uptimeMillis, change.position)
@@ -966,7 +968,7 @@ private fun CoverStack(
     ) { measurables, constraints ->
         val w = constraints.maxWidth
         val h = constraints.maxHeight
-        val s = (w * 0.79f).roundToInt()
+        val s = (w * (0.79f + 0.21f * flatT.value)).roundToInt()
         val cyPx = s * 0.95f
         val placeables = measurables.map { it.measure(Constraints.fixed(s, s)) }
         layout(w, h) {
@@ -985,7 +987,8 @@ private fun CoverStack(
                     // Plano: pila vertical del mismo tamaño, sin perspectiva; la de adelante queda en el centro
                     val fSc = 1f
                     val fDy = p * s
-                    val fAlpha = 1f
+                    // Las portadas de arriba y abajo que no suenan quedan al 50 % de opacidad
+                    val fAlpha = 1f - 0.5f * min(ap, 1f)
                     // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
                     val sc = cSc + (fSc - cSc) * t
                     val dy = cDy + (fDy - cDy) * t

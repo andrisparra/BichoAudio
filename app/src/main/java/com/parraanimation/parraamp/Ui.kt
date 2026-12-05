@@ -1,5 +1,8 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.runtime.mutableIntStateOf
+import kotlin.math.cos
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -413,16 +416,22 @@ private fun PlayerScreen(
     // Estilo del carrusel: 1 = clásico (pila vertical), 2 = plano (fila horizontal). Se recuerda para la próxima vez
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
-    var flat by remember { mutableStateOf(stylePrefs.getBoolean("flat_carousel", false)) }
+    var level by remember {
+        mutableIntStateOf(stylePrefs.getInt("carousel_style", if (stylePrefs.getBoolean("flat_carousel", false)) 1 else 0))
+    }
+    val flat = level == 1
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
-    val setFlat: (Boolean) -> Unit = { v ->
-        if (v != flat) {
-            flat = v
-            stylePrefs.edit().putBoolean("flat_carousel", v).apply()
+    val cassetteT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "cassetteT")
+    val setLevel: (Int) -> Unit = { v ->
+        if (v != level) {
+            level = v
+            stylePrefs.edit().putInt("carousel_style", v).apply()
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
-    val setFlatU = rememberUpdatedState(setFlat)
+    // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
+    val swipeTo: (Int) -> Unit = { d -> setLevel((level + d).coerceIn(0, 2)) }
+    val swipeToU = rememberUpdatedState(swipeTo)
     // Respiración de la portada: suave y lenta, solo mientras suena
     val breathT = rememberInfiniteTransition(label = "breath")
     val breath = breathT.animateFloat(
@@ -650,7 +659,7 @@ private fun PlayerScreen(
             Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
-                .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), setFlatU.value) }
+                .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
             // Sombra suave bajo la portada de adelante: la integra con el fondo
             Box(Modifier.fillMaxSize().drawBehind {
@@ -662,7 +671,8 @@ private fun PlayerScreen(
                     )
                 )
             })
-            CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
+            if (cassetteT.value < 0.99f) CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
+            if (cassetteT.value > 0.01f) CassetteStack(covers, carousel, { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) }, state.isPlaying, onSettle, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = cassetteT.value })
             // Degradados suaves arriba y abajo: se funden con el fondo en vez de cortar la portada
             Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().height(carouselH * 0.12f)
@@ -693,7 +703,7 @@ private fun PlayerScreen(
         }
 
         // Logo Hi-Res de la animación: aparece en el centro y se acerca rápido a la pantalla
-        if (logoOverlay) {
+        if (logoOverlay && level != 2) {
             val big = coverS * 0.62f
             Image(
                 painter = painterResource(R.drawable.hires_logo_gold),
@@ -1156,36 +1166,32 @@ private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
 
 // ---------------------------- Barra de progreso ----------------------------
 
-// Barra de progreso de moco: relleno verde translúcido con brillo espejo y gotas que escurren.
-// Avanza con cada cuadro (120 Hz) y se puede tocar o arrastrar para buscar.
+// Pastilla de progreso: avanza sola con la canción y se arrastra para adelantar o retroceder.
 // Tiempo transcurrido a la izquierda, Play/Pause en el centro y duración a la derecha.
 @Composable
 private fun ProgressBar(state: PlayerState) {
-    var drag by remember { mutableStateOf<Float?>(null) }
+    // Posición en vivo: se lee en cada cuadro para que la barra avance mientras suena la canción
     var livePos by remember { mutableLongStateOf(state.positionMs) }
-    var shownFrac by remember { mutableFloatStateOf(0f) }
-    var clock by remember { mutableFloatStateOf(0f) }
-    // Cada cuadro: el moco se acerca suavemente a la posición real y las gotas se mueven
     LaunchedEffect(Unit) {
-        var last = 0L
         while (true) {
-            withFrameNanos { now ->
-                val dt = if (last == 0L) 0f else (now - last) / 1_000_000_000f
-                last = now
-                clock = now / 1_000_000_000f
-                livePos = state.positionMs
-                val dur = state.durationMs.coerceAtLeast(1L)
-                val tgt = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
-                shownFrac = if (drag != null) tgt else shownFrac + (tgt - shownFrac) * (1f - exp(-dt / 0.05f))
-            }
+            withFrameNanos { }
+            livePos = state.positionMs
         }
     }
+    var drag by remember { mutableStateOf<Float?>(null) }
     val dur = state.durationMs.coerceAtLeast(1L)
-    val shownMs = ((drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f) * dur).toLong()
+    val target = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
+    val frac by animateFloatAsState(
+        target,
+        if (drag != null) snap<Float>() else tween<Float>(120, easing = LinearEasing),
+        label = "frac"
+    )
     Box(
         Modifier
             .fillMaxWidth(0.86f)
             .height(46.dp)
+            .clip(RoundedCornerShape(23.dp))
+            .background(Color(0xCC1C1C1E))
             .pointerInput(Unit) {
                 detectTapGestures { o -> state.seekToFraction(seekFrac(o.x, size.width.toFloat())) }
             }
@@ -1202,23 +1208,14 @@ private fun ProgressBar(state: PlayerState) {
                 )
             }
     ) {
-        // Pastilla oscura de fondo
-        Canvas(Modifier.fillMaxSize()) {
-            drawRoundRect(
-                color = Color(0xCC1C1C1E),
-                cornerRadius = CornerRadius(size.height / 2f)
-            )
-        }
-        // Moco verde: no se recorta, así las gotas escurren por debajo de la pastilla
-        Canvas(Modifier.fillMaxSize()) {
-            drawSlime(shownFrac, clock)
-        }
+        // Relleno: la parte ya reproducida
+        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Color.White.copy(alpha = 0.16f)))
         Row(
             Modifier.fillMaxSize().padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                fmt(shownMs), color = Color.White, fontSize = 13.sp,
+                fmt((target * dur).toLong()), color = Color.White, fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
             )
             Icon(
@@ -1231,74 +1228,6 @@ private fun ProgressBar(state: PlayerState) {
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
             )
         }
-    }
-}
-
-// Moco de dibujo animado (estilo Rick and Morty): verde lima plano con sombra en dos tonos,
-// contorno oscuro grueso, gotas con bulbo que se balancean y brillos blancos de caricatura.
-private fun DrawScope.drawSlime(frac: Float, t: Float) {
-    val h = size.height
-    val fillW = size.width * frac
-    if (fillW < 3f) return
-    val r = h / 2f
-    val front = h * 0.55f
-    val wobble = h * 0.025f * sin(t * 3.1f)        // el borde respira como gelatina
-    val baseY = h * 0.66f + wobble
-    val lime = Color(0xFF7CFF2E)
-    val shade = Color(0xFF2FBF16)
-    val outline = Color(0xFF14420A)
-    val drips = listOf(
-        Triple(0.12f, 0.0f, 0.80f),
-        Triple(0.34f, 1.9f, 1.05f),
-        Triple(0.57f, 3.4f, 0.75f),
-        Triple(0.83f, 0.9f, 0.95f)
-    )
-
-    val body = androidx.compose.ui.graphics.Path().apply {
-        moveTo(r, 0f)
-        lineTo(fillW - front, 0f)
-        cubicTo(fillW + front * 0.10f, 0f, fillW + front * 0.10f, h * 0.55f, fillW - front * 0.15f, baseY)
-        drips.sortedByDescending { it.first }.forEach { (rel, phase, scale) ->
-            val x = rel * fillW
-            val bounce = 0.5f + 0.5f * sin(t * 2.4f + phase)
-            val len = h * (0.42f + 0.22f * bounce) * scale
-            val neck = h * (0.10f + 0.03f * bounce) * scale
-            val bulb = h * (0.21f + 0.04f * bounce) * scale
-            lineTo(x + neck * 1.5f, baseY)
-            cubicTo(x + neck, baseY + len * 0.4f, x + neck * 0.8f, baseY + len * 0.85f, x + neck * 0.6f, baseY + len)
-            cubicTo(x + bulb * 0.6f, baseY + len + bulb * 0.5f, x - bulb * 0.6f, baseY + len + bulb * 0.5f, x - neck * 0.6f, baseY + len)
-            cubicTo(x - neck * 0.8f, baseY + len * 0.85f, x - neck, baseY + len * 0.4f, x - neck * 1.5f, baseY)
-        }
-        lineTo(r, baseY)
-        cubicTo(r * 0.2f, baseY, 0f, h * 0.45f, 0f, r)
-        cubicTo(0f, r * 0.2f, r * 0.2f, 0f, r, 0f)
-        close()
-    }
-
-    // 1) Relleno lima plano
-    drawPath(body, lime)
-    // 2) Sombra en dos tonos: la mitad de abajo en verde más oscuro, como en el dibujo animado
-    clipRect(0f, h * 0.52f, size.width, size.height) { drawPath(body, shade) }
-    // 3) Contorno oscuro grueso
-    drawPath(body, outline, style = Stroke(width = 2.5.dp.toPx(), join = StrokeJoin.Round))
-    // 4) Brillos blancos de caricatura: uno grande arriba y uno en el frente
-    drawOval(
-        color = Color.White.copy(alpha = 0.9f),
-        topLeft = Offset(r * 0.7f, h * 0.14f),
-        size = androidx.compose.ui.geometry.Size(fillW * 0.28f, h * 0.20f)
-    )
-    drawCircle(color = Color.White, radius = h * 0.065f, center = Offset(fillW - front * 0.45f, h * 0.36f))
-    // Brillo chiquito en el bulbo de cada gota
-    drips.forEach { (rel, phase, scale) ->
-        val x = rel * fillW
-        val bounce = 0.5f + 0.5f * sin(t * 2.4f + phase)
-        val len = h * (0.42f + 0.22f * bounce) * scale
-        val bulb = h * (0.21f + 0.04f * bounce) * scale
-        drawCircle(
-            color = Color.White.copy(alpha = 0.85f),
-            radius = bulb * 0.28f,
-            center = Offset(x - bulb * 0.25f, baseY + len * 0.9f)
-        )
     }
 }
 
@@ -1514,7 +1443,7 @@ internal fun loadArt(ctx: Context, uri: Uri, px: Int): ImageBitmap? = runCatchin
 // Deslizar horizontal sobre el carrusel: si el movimiento es sobre todo horizontal, avisa el estilo
 // (dx negativo = de derecha a izquierda = plano). Escucha en la fase Initial sin consumir eventos,
 // así las portadas siguen recibiendo el arrastre vertical.
-private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (Boolean) -> Unit) {
+private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (Int) -> Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var dx = 0f
@@ -1528,6 +1457,188 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (B
             dy += d.y
             if (!change.pressed) done = true
         }
-        if (abs(dx) >= minDx && abs(dx) > abs(dy) * 1.6f) onSwipe(dx < 0f)
+        if (abs(dx) >= minDx && abs(dx) > abs(dy) * 1.6f) onSwipe(if (dx < 0f) 1 else -1)
     }
+}
+
+// ---- Carrusel 3: casetes 3D. Se desliza en vertical igual que el clásico ----
+@Composable
+private fun CassetteStack(
+    queue: List<MediaItem>,
+    carousel: CarouselState,
+    progress: () -> Float,
+    playing: Boolean,
+    onSettle: (Int) -> Unit,
+    scope: CoroutineScope,
+    badgeId: String,
+    modifier: Modifier
+) {
+    val n = queue.size
+    if (n == 0) return
+    val settleU = rememberUpdatedState(onSettle)
+    val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
+    val count = if (n >= 2) 9 else 1
+    val first = if (n >= 2) base - 4 else 0
+    val spin = rememberInfiniteTransition(label = "tape")
+    val spinT = spin.animateFloat(
+        0f, 360f,
+        infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
+        label = "spinT"
+    )
+    Layout(
+        modifier = modifier.pointerInput(n) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val tracker = VelocityTracker()
+                val pitch = size.width * 0.558f * 1.10f
+                val ok = verticalDrag(down.id) { change ->
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    val dy = change.positionChange().y
+                    if (n > 1) carousel.dragBy(-dy / pitch)
+                    change.consume()
+                }
+                if (n > 1) {
+                    val v = if (ok) -tracker.calculateVelocity().y / pitch else 0f
+                    val c0 = round(carousel.pos)
+                    val target = round(carousel.pos + v * 0.22f).coerceIn(c0 - 6f, c0 + 6f)
+                    settleU.value(target.toInt())
+                    carousel.settle(scope, target, v)
+                }
+            }
+        },
+        content = {
+            for (i in first until first + count) {
+                key(i) {
+                    val item = queue[Math.floorMod(i, n)]
+                    StackCassette(item, i, carousel, playing, progress, spinT, badgeId)
+                }
+            }
+        }
+    ) { measurables, constraints ->
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val cw = (w * 0.9f).roundToInt()
+        val ch = (cw * 0.62f).roundToInt()
+        val pitch = ch * 1.10f                       // separación: los casetes no se tocan
+        val placeables = measurables.map { it.measure(Constraints.fixed(cw, ch)) }
+        layout(w, h) {
+            val pos = carousel.pos
+            placeables.forEachIndexed { idx, pl ->
+                val p = (first + idx) - pos
+                val ap = abs(p)
+                if (ap < 3.6f) {
+                    val sc = 1f / (1f + 0.22f * ap)
+                    val alpha = ((3.6f - ap) / 1.2f).coerceIn(0f, 1f)
+                    pl.placeWithLayer((w - cw) / 2, (h / 2f - ch / 2f + p * pitch).roundToInt(), -ap) {
+                        scaleX = sc
+                        scaleY = sc
+                        this.alpha = alpha
+                        rotationX = -p * 12f         // inclinación 3D: cada casete se ladea al pasar
+                        cameraDistance = 40f
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackCassette(
+    item: MediaItem,
+    index: Int,
+    carousel: CarouselState,
+    playing: Boolean,
+    progress: () -> Float,
+    spinT: State<Float>,
+    badgeId: String
+) {
+    val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+    val bmp = rememberArt(uri, 512) { abs(index - round(carousel.pos).toInt()) }
+    val accent = remember(bmp) { cassetteAccent(bmp) }
+    val shell = Color(accent.red * 0.6f, accent.green * 0.6f, accent.blue * 0.6f)
+    val showBadge = item.mediaId == badgeId
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = maxWidth
+        val h = maxHeight
+        // Carcasa y etiqueta
+        Canvas(Modifier.fillMaxSize()) {
+            val cw = size.width
+            val ch = size.height
+            val rr = CornerRadius(cw * 0.035f)
+            drawRoundRect(accent, cornerRadius = rr)
+            drawRoundRect(shell, topLeft = Offset(0f, ch * 0.60f), size = androidx.compose.ui.geometry.Size(cw, ch * 0.40f), cornerRadius = rr)
+            drawRoundRect(
+                Color(0xFFF3EFE4),
+                topLeft = Offset(cw * 0.07f, ch * 0.66f),
+                size = androidx.compose.ui.geometry.Size(cw * 0.86f, ch * 0.28f),
+                cornerRadius = CornerRadius(cw * 0.015f)
+            )
+            listOf(Offset(cw * 0.05f, ch * 0.08f), Offset(cw * 0.95f, ch * 0.08f), Offset(cw * 0.05f, ch * 0.92f), Offset(cw * 0.95f, ch * 0.92f))
+                .forEach { drawCircle(Color(0x66000000), radius = cw * 0.012f, center = it) }
+        }
+        // Ventana con la carátula
+        bmp?.let {
+            Image(
+                bitmap = it,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.offset(x = w * 0.12f, y = h * 0.12f).size(w * 0.76f, h * 0.42f)
+            )
+        }
+        // Carretes, cinta y giro al sonar; la cinta se gasta según el avance
+        Canvas(Modifier.fillMaxSize()) {
+            val cw = size.width
+            val ch = size.height
+            val p = progress().coerceIn(0f, 1f)
+            val base = ch * 0.11f
+            val left = Offset(cw * 0.32f, ch * 0.34f)
+            val right = Offset(cw * 0.68f, ch * 0.34f)
+            val r1 = base * (1f - 0.42f * p)
+            val r2 = base * (0.58f + 0.42f * p)
+            drawRect(Color(0xFF2A1A0E), topLeft = Offset(cw * 0.32f, ch * 0.46f), size = androidx.compose.ui.geometry.Size(cw * 0.36f, ch * 0.02f))
+            drawCircle(Color(0xFF101010), radius = r1, center = left)
+            drawCircle(Color(0xFF101010), radius = r2, center = right)
+            val a0 = if (playing) spinT.value else 0f
+            listOf(left to r1, right to r2).forEach { (c, r) ->
+                for (k in 0 until 3) {
+                    val a = Math.toRadians((a0 + k * 120f).toDouble())
+                    val end = Offset(c.x + kotlin.math.cos(a).toFloat() * r * 0.9f, c.y + kotlin.math.sin(a).toFloat() * r * 0.9f)
+                    drawLine(Color(0xFFCFCFCF), c, end, strokeWidth = cw * 0.012f)
+                }
+                drawCircle(Color(0xFFBDBDBD), radius = r * 0.25f, center = c)
+            }
+        }
+        // Logo Hi-Res dentro de la etiqueta, a la derecha
+        if (showBadge) {
+            Image(
+                painter = painterResource(R.drawable.hires_audio_badge),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.offset(x = w * 0.64f, y = h * 0.69f).size(w * 0.26f, h * 0.20f)
+            )
+        }
+    }
+}
+
+// Color dominante de la carátula (el más vivo) para pintar la carcasa del casete
+private fun cassetteAccent(bmp: ImageBitmap?): Color {
+    if (bmp == null) return Color(0xFF2E9C86)
+    val a = bmp.asAndroidBitmap()
+    var rs = 0.0
+    var gs = 0.0
+    var bs = 0.0
+    var ws = 0.0
+    for (yi in 0 until 8) for (xi in 0 until 8) {
+        val c = a.getPixel((xi * a.width / 8).coerceIn(0, a.width - 1), (yi * a.height / 8).coerceIn(0, a.height - 1))
+        val r = android.graphics.Color.red(c) / 255.0
+        val g = android.graphics.Color.green(c) / 255.0
+        val b = android.graphics.Color.blue(c) / 255.0
+        val sat = max(r, max(g, b)) - min(r, min(g, b))
+        val wgt = 0.05 + sat * sat
+        rs += r * wgt
+        gs += g * wgt
+        bs += b * wgt
+        ws += wgt
+    }
+    return Color((rs / ws).toFloat(), (gs / ws).toFloat(), (bs / ws).toFloat())
 }

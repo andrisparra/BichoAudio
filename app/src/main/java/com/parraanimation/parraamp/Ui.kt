@@ -47,8 +47,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntOffset
 import kotlin.math.absoluteValue
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -78,8 +76,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -450,6 +446,17 @@ private fun PlayerScreen(
         }
     }
     val setFlatU = rememberUpdatedState(setFlat)
+    // Latido de la percusión (estilo plano): se lee del analizador de espectro que ya existe
+    val beat = remember { BeatPulse() }
+    LaunchedEffect(Unit) {
+        val bands = FloatArray(SpectrumTap.BANDS)
+        while (true) {
+            withFrameNanos { now ->
+                SpectrumTap.heartbeat()
+                beat.update(now, state.isPlaying && SpectrumTap.sample(bands, true), bands)
+            }
+        }
+    }
     // Respiración de la portada: suave y lenta, solo mientras suena
     val breathT = rememberInfiniteTransition(label = "breath")
     val breath = breathT.animateFloat(
@@ -688,14 +695,16 @@ private fun PlayerScreen(
                     )
                 )
             })
-            CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, breathScale, flatT, beat, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
             // Degradados suaves arriba y abajo: se funden con el fondo en vez de cortar la portada
             Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().height(carouselH * 0.12f)
+                    .graphicsLayer { alpha = 1f - flatT.value }
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent)))
             )
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
+                    .graphicsLayer { alpha = 1f - flatT.value }
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))))
             )
             // Destello de pausa o reproducción
@@ -762,12 +771,13 @@ private fun PlayerScreen(
             isPlaying = state.isPlaying,
             color = Color.White,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
-                .graphicsLayer { alpha = SPECTRUM_OPACITY }
+                .graphicsLayer { alpha = SPECTRUM_OPACITY * (1f - flatT.value) }
         )
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
         if (vizStyle != SpectrumStyle.OFF) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
+                    .graphicsLayer { alpha = 1f - flatT.value }
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
@@ -831,33 +841,9 @@ private fun PlayerScreen(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
         )
         // Datos, título y barra
-        // Altura de los controles, para poder subirlos justo debajo de la portada que suena (estilo plano)
-        var uiH by remember { mutableIntStateOf(0) }
-        Column(
+        // Controles clásicos: en el estilo plano no se muestran (solo queda la barra de progreso)
+        if (flatT.value < 0.5f) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .onSizeChanged { uiH = it.height }
-                .offset {
-                    // Clásico: abajo de la pantalla. Plano: justo debajo de la portada que suena
-                    val top = (screenW * 1.45f - 40.dp).toPx()
-                    val bottomTop = screenH.toPx() - uiH
-                    IntOffset(0, (flatT.value * (top - bottomTop)).roundToInt())
-                }
-                .drawBehind {
-                    // Sombra marcada detrás de los controles (solo en el estilo plano), para que se lean bien
-                    val a = flatT.value
-                    if (a > 0.01f) {
-                        val ext = 80.dp.toPx()
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0f),
-                                0.4f to Color.Black.copy(alpha = 0.85f * a),
-                                1f to Color.Black.copy(alpha = 0.9f * a)
-                            ),
-                            topLeft = Offset(0f, -ext),
-                            size = androidx.compose.ui.geometry.Size(size.width, size.height + ext)
-                        )
-                    }
-                }
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -931,6 +917,8 @@ private fun PlayerScreen(
             )
 
         }
+        // Estilo plano: barra de progreso justo sobre el borde de la portada que suena
+        if (flatT.value >= 0.5f) FlatProgressBar(state, Modifier.align(Alignment.TopCenter).offset(y = screenW * 1.45f - 14.dp))
     }
 }
 
@@ -949,6 +937,7 @@ private fun CoverStack(
     pauseScale: State<Float>,
     breath: State<Float>,
     flatT: State<Float>,
+    beat: BeatPulse,
     playing: Boolean,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
@@ -975,7 +964,7 @@ private fun CoverStack(
                 // Clásico: portadas al 79 % del ancho; plano: a todo el ancho, una encima de otra
                 val t0 = flatT.value
                 val s = size.width * (0.79f + 0.21f * t0)
-                val pitch = 0.392f * size.width * 0.79f * (1f - t0) + s * 0.82f * t0
+                val pitch = 0.392f * size.width * 0.79f * (1f - t0) + s * t0
                 var moved = 0f
                 val ok = verticalDrag(down.id) { change ->
                     tracker.addPosition(change.uptimeMillis, change.position)
@@ -1029,19 +1018,18 @@ private fun CoverStack(
                     val cSc = 1f / (1f + 0.38f * ap)
                     val cDy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
                     val cAlpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
-                    // Plano: pila vertical del mismo tamaño, sin perspectiva; la de adelante queda en el centro
+                    // Plano: pila vertical del mismo tamaño, sin perspectiva y pegadas (sin huecos)
                     val fSc = 1f
-                    // Cada portada se monta un poco sobre la siguiente (18 %) para que se fundan
-                    val fDy = p * s * 0.82f
-                    // Las portadas de arriba y abajo quedan al 100 % de opacidad; el fundido lo hace el solapamiento
-                    val fAlpha = 1f
+                    val fDy = p * s
                     // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
                     val sc = cSc + (fSc - cSc) * t
                     val dy = cDy + (fDy - cDy) * t
-                    val layerAlpha = cAlpha + (fAlpha - cAlpha) * t
+                    val layerAlpha = cAlpha + (1f - cAlpha) * t
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
-                    val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front * (1f - t))
+                    // Plano: la de adelante late con las percusiones; clásico: respiración suave
+                    val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front * (1f - t)) *
+                        (1f + 0.035f * beat.v * front * t)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         scaleX = k
                         scaleY = k
@@ -1087,7 +1075,6 @@ private fun StackCover(
                 val k = 1f + (own.value - 1f) * ownAmt * w * (1f - flatT.value)
                 scaleX = k
                 scaleY = k
-                compositingStrategy = CompositingStrategy.Offscreen
             }
             .clip(RoundedCornerShape(4.dp)).background(Panel)
             .drawWithContent {
@@ -1097,20 +1084,6 @@ private fun StackCover(
                 val paused = (1f - pauseScale.value) / 0.07f * 0.18f * max(0f, 1f - ap)
                 val dim = ((0.28f * min(ap, 3.2f) + paused) * (1f - flatT.value)).coerceIn(0f, 0.9f)
                 if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
-                // Estilo plano: los bordes de cada portada se vuelven transparentes para que se fundan con la siguiente
-                val ft = flatT.value
-                if (ft > 0.01f) {
-                    val edge = Color.Black.copy(alpha = 1f - ft)
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to edge,
-                            0.18f to Color.Black,
-                            0.82f to Color.Black,
-                            1f to edge
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
-                }
             }
     ) {
         if (bmp != null) {
@@ -1524,5 +1497,58 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (B
             if (!change.pressed) done = true
         }
         if (abs(dx) >= minDx && abs(dx) > abs(dy) * 1.6f) onSwipe(dx < 0f)
+    }
+}
+
+// Latido de percusión: sube con cada golpe de los graves y baja enseguida
+private class BeatPulse {
+    var v by mutableFloatStateOf(0f)
+    private var avg = 0f
+    private var lastNs = 0L
+    fun update(nowNs: Long, ok: Boolean, bands: FloatArray) {
+        if (ok) {
+            val bass = (bands[0] + bands[1] + bands[2] + bands[3]) / 4f
+            avg = avg * 0.92f + bass * 0.08f
+            if (bass > avg * 1.35f + 0.04f && nowNs - lastNs > 260_000_000L) {
+                lastNs = nowNs
+                v = 1f
+            }
+        }
+        v *= 0.86f
+        if (v < 0.001f) v = 0f
+    }
+}
+
+// Barra de progreso del estilo plano: fina, con la bolita blanca; se puede tocar o arrastrar para buscar
+@Composable
+private fun FlatProgressBar(state: PlayerState, modifier: Modifier) {
+    val dur = state.durationMs.coerceAtLeast(1L)
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val frac = drag ?: (state.positionMs.toFloat() / dur).coerceIn(0f, 1f)
+    Box(
+        modifier.fillMaxWidth().height(28.dp).padding(horizontal = 24.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { o -> state.seekToFraction(seekFrac(o.x, size.width.toFloat())) }
+            }
+            .pointerInput(Unit) {
+                var last = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> last = seekFrac(o.x, size.width.toFloat()); drag = last },
+                    onDragEnd = { state.seekToFraction(last); drag = null },
+                    onDragCancel = { drag = null },
+                    onHorizontalDrag = { change, _ ->
+                        last = seekFrac(change.position.x, size.width.toFloat())
+                        drag = last
+                    }
+                )
+            }
+    ) {
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp)
+            .background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(2.dp)))
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(4.dp)
+            .background(Color.White, RoundedCornerShape(2.dp)))
+        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).fillMaxHeight()) {
+            Box(Modifier.align(Alignment.CenterEnd).size(14.dp).clip(CircleShape).background(Color.White))
+        }
     }
 }

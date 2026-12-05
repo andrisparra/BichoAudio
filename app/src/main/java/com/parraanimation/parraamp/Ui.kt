@@ -831,12 +831,13 @@ private fun PlayerScreen(
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
         )
         // Datos, título y barra
-        // Controles clásicos: en el estilo plano no se muestran (solo queda la barra de progreso)
-        if (flatT.value < 0.5f) Column(
+        // Botones de abajo: siempre visibles en los dos estilos
+        Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (flatT.value < 0.5f) {
             // Calidad arriba de los títulos: oro para Hi-Res, plata para 16 bits
             QualityInfo(infoState) {
                 if (cassetteOpen) return@QualityInfo
@@ -894,6 +895,7 @@ private fun PlayerScreen(
             Spacer(Modifier.height(18.dp))
             ProgressBar(state)
             Spacer(Modifier.height(16.dp))
+            }
             // Lista, ecualizador, casete, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
             PlayerButtonsRow(
                 shuffle = state.shuffle,
@@ -907,8 +909,6 @@ private fun PlayerScreen(
             )
 
         }
-        // Estilo plano: barra de progreso justo sobre el borde de la portada que suena
-        if (flatT.value >= 0.5f && state.isPlaying) FlatProgressBar(state, carousel, screenW, breathScale, Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -1487,58 +1487,5 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (B
             if (!change.pressed) done = true
         }
         if (abs(dx) >= minDx && abs(dx) > abs(dy) * 1.6f) onSwipe(dx < 0f)
-    }
-}
-
-// Barra de progreso del estilo plano: va pegada al borde de la portada que suena, se desliza con ella
-// y se puede tocar o arrastrar para buscar
-@Composable
-private fun FlatProgressBar(state: PlayerState, carousel: CarouselState, screenW: Dp, breathScale: State<Float>, modifier: Modifier) {
-    val dur = state.durationMs.coerceAtLeast(1L)
-    var drag by remember { mutableStateOf<Float?>(null) }
-    val frac = drag ?: (state.positionMs.toFloat() / dur).coerceIn(0f, 1f)
-    val thumb by animateDpAsState(if (drag != null) 20.dp else 14.dp, label = "thumb")
-    // Distancia (en portadas) entre la portada que suena y la de en medio; 0 = está en el centro
-    fun playingOffset(): Float {
-        val n = state.queue.size.coerceAtLeast(1).toFloat()
-        var d = state.index - carousel.pos
-        d -= n * round(d / n)
-        return d
-    }
-    Box(
-        modifier.fillMaxWidth().height(28.dp)
-            .offset {
-                val w = screenW.toPx()
-                // Pegada al borde inferior de la portada que suena: sigue su respiración
-                val front = (1f - abs(playingOffset())).coerceIn(0f, 1f)
-                val y = 0.95f * w + (w / 2f) * (1f + (breathScale.value - 1f) * front) +
-                    playingOffset() * w - 14.dp.toPx()
-                IntOffset(0, y.roundToInt())
-            }
-            .graphicsLayer { alpha = (1.2f - abs(playingOffset())).coerceIn(0f, 1f) }
-            .padding(horizontal = 24.dp)
-            .pointerInput(Unit) {
-                detectTapGestures { o -> state.seekToFraction(seekFrac(o.x, size.width.toFloat())) }
-            }
-            .pointerInput(Unit) {
-                var last = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { o -> last = seekFrac(o.x, size.width.toFloat()); drag = last },
-                    onDragEnd = { state.seekToFraction(last); drag = null },
-                    onDragCancel = { drag = null },
-                    onHorizontalDrag = { change, _ ->
-                        last = seekFrac(change.position.x, size.width.toFloat())
-                        drag = last
-                    }
-                )
-            }
-    ) {
-        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(4.dp)
-            .background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(2.dp)))
-        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).height(4.dp)
-            .background(Color.White, RoundedCornerShape(2.dp)))
-        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(frac).fillMaxHeight()) {
-            Box(Modifier.align(Alignment.CenterEnd).size(thumb).clip(CircleShape).background(Color.White))
-        }
     }
 }

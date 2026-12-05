@@ -2,8 +2,6 @@ package com.parraanimation.parraamp
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.foundation.layout.matchParentSize
-import androidx.compose.ui.geometry.Size
 import kotlin.math.exp
 import androidx.compose.runtime.mutableFloatStateOf
 import android.content.ContentUris
@@ -1202,14 +1200,14 @@ private fun ProgressBar(state: PlayerState) {
             }
     ) {
         // Pastilla oscura de fondo
-        Canvas(Modifier.matchParentSize()) {
+        Canvas(Modifier.fillMaxSize()) {
             drawRoundRect(
                 color = Color(0xCC1C1C1E),
                 cornerRadius = CornerRadius(size.height / 2f)
             )
         }
         // Moco verde: no se recorta, así las gotas escurren por debajo de la pastilla
-        Canvas(Modifier.matchParentSize()) {
+        Canvas(Modifier.fillMaxSize()) {
             drawSlime(shownFrac, clock)
         }
         Row(
@@ -1244,7 +1242,7 @@ private fun DrawScope.drawSlime(frac: Float, t: Float) {
         brush = Brush.verticalGradient(
             listOf(Color(0xCC9CFF6E), Color(0x9933D63A), Color(0x7722A82A))
         ),
-        size = Size(fillW, h),
+        size = androidx.compose.ui.geometry.Size(fillW, h),
         cornerRadius = r
     )
     // Brillo espejo arriba
@@ -1253,7 +1251,7 @@ private fun DrawScope.drawSlime(frac: Float, t: Float) {
         drawRoundRect(
             color = Color.White.copy(alpha = 0.32f),
             topLeft = Offset(7.dp.toPx(), 4.dp.toPx()),
-            size = Size(shineW, h * 0.26f),
+            size = androidx.compose.ui.geometry.Size(shineW, h * 0.26f),
             cornerRadius = CornerRadius(h)
         )
     }
@@ -1271,7 +1269,7 @@ private fun DrawScope.drawSlime(frac: Float, t: Float) {
         drawRoundRect(
             color = dropColor,
             topLeft = Offset(x - wd / 2f, yBase),
-            size = Size(wd, len),
+            size = androidx.compose.ui.geometry.Size(wd, len),
             cornerRadius = CornerRadius(wd / 2f)
         )
         drawCircle(color = dropColor, radius = wd * 0.95f, center = Offset(x, yBase + len))

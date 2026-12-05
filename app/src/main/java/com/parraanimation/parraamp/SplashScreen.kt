@@ -3,71 +3,116 @@ package com.parraanimation.parraamp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-private val SplashBg = Color(0xFF222222)
-
 /**
- * Pantalla de inicio: aparece el logo BichoAudio; luego el bicho aparece y viene rápido hacia
- * la cámara. Al terminar llama a [onFinished] para pasar al reproductor.
+ * Pantalla de inicio sobre negro AMOLED: aparece el logo de BICHO con una carga animada;
+ * al terminar, el logo viene rápido hacia la cámara y al final llama a [onFinished]
+ * para pasar al reproductor.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
-    val wordIn = remember { Animatable(0f) }     // aparece BichoAudio
-    val wordOut = remember { Animatable(0f) }    // BichoAudio se va
-    val bichoIn = remember { Animatable(0f) }    // aparece el bicho
-    val bichoZoom = remember { Animatable(0f) }  // el bicho viene hacia la cámara
+    val logoIn = remember { Animatable(0f) }      // aparece el logo
+    val spinnerOut = remember { Animatable(0f) }  // la carga se va
+    val zoom = remember { Animatable(0f) }        // el logo viene hacia la cámara
     val finished = rememberUpdatedState(onFinished)
 
+    val spin = rememberInfiniteTransition(label = "spin")
+    val angle by spin.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Restart),
+        label = "angle"
+    )
+
     LaunchedEffect(Unit) {
-        wordIn.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
-        delay(1400)
-        wordOut.animateTo(1f, tween(250, easing = FastOutSlowInEasing))
-        bichoIn.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
-        bichoZoom.animateTo(1f, tween(450, easing = FastOutLinearInEasing))
+        logoIn.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+        delay(1800) // cargando
+        spinnerOut.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+        zoom.animateTo(1f, tween(480, easing = FastOutLinearInEasing))
         finished.value()
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(SplashBg)) {
-        Image(
-            painter = painterResource(R.drawable.bichoaudio_logo),
-            contentDescription = "BichoAudio",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth(0.5f)
-                .graphicsLayer { alpha = wordIn.value * (1f - wordOut.value) }
-        )
-        Image(
-            painter = painterResource(R.drawable.bichoaudio_hq),
-            contentDescription = "Bicho",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth(0.36f)
-                .graphicsLayer {
-                    val z = bichoZoom.value
-                    val sc = (0.8f + 0.2f * bichoIn.value) * (1f + 14f * z * z * z)
-                    scaleX = sc
-                    scaleY = sc
-                    alpha = bichoIn.value * (1f - z * z)
-                }
-        )
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(
+                painter = painterResource(R.drawable.bichoaudio_hq),
+                contentDescription = "BichoAudio",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth(0.42f)
+                    .graphicsLayer {
+                        val z = zoom.value
+                        val sc = (0.92f + 0.08f * logoIn.value) * (1f + 14f * z * z * z)
+                        scaleX = sc
+                        scaleY = sc
+                        alpha = logoIn.value * (1f - z * z)
+                    }
+            )
+            Spacer(Modifier.height(28.dp))
+            // Carga: anillo con un arco blanco que gira
+            Canvas(
+                Modifier
+                    .size(44.dp)
+                    .graphicsLayer {
+                        alpha = logoIn.value * (1f - spinnerOut.value)
+                        rotationZ = angle
+                    }
+            ) {
+                val stroke = 4.dp.toPx()
+                val inset = stroke / 2f
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(
+                    color = Color.White.copy(alpha = 0.18f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke)
+                )
+                drawArc(
+                    color = Color.White,
+                    startAngle = -90f,
+                    sweepAngle = 110f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            }
+        }
     }
 }

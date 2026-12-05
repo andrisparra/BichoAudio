@@ -991,7 +991,7 @@ private fun CoverStack(
                     val layerAlpha = cAlpha + (fAlpha - cAlpha) * t
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
-                    val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front)
+                    val k = sc * (1f - (1f - ps) * front) * (1f + (bv - 1f) * front * (1f - t))
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), -ap) {
                         scaleX = k
                         scaleY = k
@@ -1027,14 +1027,17 @@ private fun StackCover(
         label = "own"
     )
     val ownAmt by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "ownAmt")
+    // En el estilo plano las portadas de arriba y abajo se desenfocan
+    val blurNeighbor by remember { derivedStateOf { flatT.value > 0.5f && abs(index - carousel.pos) > 0.5f } }
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
     Box(
         Modifier.fillMaxSize()
+            .blur(if (blurNeighbor) 14.dp else 0.dp)
             .graphicsLayer {
-                // La de adelante ya respira con el carrusel; aquí respiran las de atrás
+                // La de adelante ya respira con el carrusel; aquí respiran las de atrás (solo en el estilo clásico)
                 val w = min(abs(index - carousel.pos), 1f)
-                val k = 1f + (own.value - 1f) * ownAmt * w
+                val k = 1f + (own.value - 1f) * ownAmt * w * (1f - flatT.value)
                 scaleX = k
                 scaleY = k
             }

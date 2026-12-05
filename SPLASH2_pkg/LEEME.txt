@@ -1,0 +1,6 @@
+BichoAudio - entrada de la cámara por el orificio de la D (splash v2)
+
+Solo cambia SplashScreen.kt: el logo ahora entra por el hueco de la letra D de "AUDIO".
+
+COMANDO PARA TERMUX (pegar tal cual):
+cd ~ && cp ~/storage/downloads/BichoAudio_SPLASH2.zip ~/ && unzip -o BichoAudio_SPLASH2.zip && cp ~/SPLASH2_pkg/app/src/main/java/com/parraanimation/parraamp/SplashScreen.kt ~/BichoAudio/app/src/main/java/com/parraanimation/parraamp/ && cd ~/BichoAudio && git add . && git commit -m "Splash: entrada por la D" && git push

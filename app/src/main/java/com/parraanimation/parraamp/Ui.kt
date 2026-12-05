@@ -2,6 +2,9 @@ package com.parraanimation.parraamp
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.StrokeJoin
 import kotlin.math.exp
 import androidx.compose.runtime.mutableFloatStateOf
 import android.content.ContentUris
@@ -1231,48 +1234,71 @@ private fun ProgressBar(state: PlayerState) {
     }
 }
 
-// Dibuja el moco: relleno verde translúcido, brillo espejo y gotas que escurren del borde inferior
+// Moco de dibujo animado (estilo Rick and Morty): verde lima plano con sombra en dos tonos,
+// contorno oscuro grueso, gotas con bulbo que se balancean y brillos blancos de caricatura.
 private fun DrawScope.drawSlime(frac: Float, t: Float) {
     val h = size.height
     val fillW = size.width * frac
-    if (fillW < 2f) return
-    val r = CornerRadius(h / 2f)
-    // Cuerpo verde translúcido
-    drawRoundRect(
-        brush = Brush.verticalGradient(
-            listOf(Color(0xCC9CFF6E), Color(0x9933D63A), Color(0x7722A82A))
-        ),
-        size = androidx.compose.ui.geometry.Size(fillW, h),
-        cornerRadius = r
+    if (fillW < 3f) return
+    val r = h / 2f
+    val front = h * 0.55f
+    val wobble = h * 0.025f * sin(t * 3.1f)        // el borde respira como gelatina
+    val baseY = h * 0.66f + wobble
+    val lime = Color(0xFF7CFF2E)
+    val shade = Color(0xFF2FBF16)
+    val outline = Color(0xFF14420A)
+    val drips = listOf(
+        Triple(0.12f, 0.0f, 0.80f),
+        Triple(0.34f, 1.9f, 1.05f),
+        Triple(0.57f, 3.4f, 0.75f),
+        Triple(0.83f, 0.9f, 0.95f)
     )
-    // Brillo espejo arriba
-    val shineW = (fillW - 14.dp.toPx()).coerceAtLeast(0f)
-    if (shineW > 0f) {
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.32f),
-            topLeft = Offset(7.dp.toPx(), 4.dp.toPx()),
-            size = androidx.compose.ui.geometry.Size(shineW, h * 0.26f),
-            cornerRadius = CornerRadius(h)
-        )
+
+    val body = androidx.compose.ui.graphics.Path().apply {
+        moveTo(r, 0f)
+        lineTo(fillW - front, 0f)
+        cubicTo(fillW + front * 0.10f, 0f, fillW + front * 0.10f, h * 0.55f, fillW - front * 0.15f, baseY)
+        drips.sortedByDescending { it.first }.forEach { (rel, phase, scale) ->
+            val x = rel * fillW
+            val bounce = 0.5f + 0.5f * sin(t * 2.4f + phase)
+            val len = h * (0.42f + 0.22f * bounce) * scale
+            val neck = h * (0.10f + 0.03f * bounce) * scale
+            val bulb = h * (0.21f + 0.04f * bounce) * scale
+            lineTo(x + neck * 1.5f, baseY)
+            cubicTo(x + neck, baseY + len * 0.4f, x + neck * 0.8f, baseY + len * 0.85f, x + neck * 0.6f, baseY + len)
+            cubicTo(x + bulb * 0.6f, baseY + len + bulb * 0.5f, x - bulb * 0.6f, baseY + len + bulb * 0.5f, x - neck * 0.6f, baseY + len)
+            cubicTo(x - neck * 0.8f, baseY + len * 0.85f, x - neck, baseY + len * 0.4f, x - neck * 1.5f, baseY)
+        }
+        lineTo(r, baseY)
+        cubicTo(r * 0.2f, baseY, 0f, h * 0.45f, 0f, r)
+        cubicTo(0f, r * 0.2f, r * 0.2f, 0f, r, 0f)
+        close()
     }
-    // Gotas: se alargan y se encogen con el tiempo; la última sale del frente del moco
-    val yBase = h * 0.78f
-    val drops = listOf(0.16f, 0.40f, 0.63f, -1f)
-    drops.forEachIndexed { i, f ->
-        val x = if (f < 0f) fillW - 6.dp.toPx() else fillW * f
-        if (x < 0f || x > fillW) return@forEachIndexed
-        val phase = i * 1.7f
-        val wave = 0.5f + 0.5f * sin(t * 1.6f + phase)
-        val len = 7.dp.toPx() + 12.dp.toPx() * wave
-        val wd = 5.dp.toPx() + 1.5.dp.toPx() * wave
-        val dropColor = Color(0xBB7CFF52)
-        drawRoundRect(
-            color = dropColor,
-            topLeft = Offset(x - wd / 2f, yBase),
-            size = androidx.compose.ui.geometry.Size(wd, len),
-            cornerRadius = CornerRadius(wd / 2f)
+
+    // 1) Relleno lima plano
+    drawPath(body, lime)
+    // 2) Sombra en dos tonos: la mitad de abajo en verde más oscuro, como en el dibujo animado
+    clipRect(0f, h * 0.52f, size.width, size.height) { drawPath(body, shade) }
+    // 3) Contorno oscuro grueso
+    drawPath(body, outline, style = Stroke(width = 2.5.dp.toPx(), join = StrokeJoin.Round))
+    // 4) Brillos blancos de caricatura: uno grande arriba y uno en el frente
+    drawOval(
+        color = Color.White.copy(alpha = 0.9f),
+        topLeft = Offset(r * 0.7f, h * 0.14f),
+        size = androidx.compose.ui.geometry.Size(fillW * 0.28f, h * 0.20f)
+    )
+    drawCircle(color = Color.White, radius = h * 0.065f, center = Offset(fillW - front * 0.45f, h * 0.36f))
+    // Brillo chiquito en el bulbo de cada gota
+    drips.forEach { (rel, phase, scale) ->
+        val x = rel * fillW
+        val bounce = 0.5f + 0.5f * sin(t * 2.4f + phase)
+        val len = h * (0.42f + 0.22f * bounce) * scale
+        val bulb = h * (0.21f + 0.04f * bounce) * scale
+        drawCircle(
+            color = Color.White.copy(alpha = 0.85f),
+            radius = bulb * 0.28f,
+            center = Offset(x - bulb * 0.25f, baseY + len * 0.9f)
         )
-        drawCircle(color = dropColor, radius = wd * 0.95f, center = Offset(x, yBase + len))
     }
 }
 

@@ -827,11 +827,37 @@ private fun PlayerScreen(
         // Degradado oscuro bajo los textos para que se lean sobre cualquier color de portada
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.42f)
+                .graphicsLayer { alpha = 1f - flatT.value } // en el estilo plano la sombra va detrás de los controles
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
         )
         // Datos, título y barra
+        // Altura de los controles, para poder subirlos justo debajo de la portada que suena (estilo plano)
+        var uiH by remember { mutableIntStateOf(0) }
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .onSizeChanged { uiH = it.height }
+                .offset {
+                    // Clásico: abajo de la pantalla. Plano: justo debajo de la portada que suena
+                    val top = (screenW * 1.45f - 40.dp).toPx()
+                    val bottomTop = screenH.toPx() - uiH
+                    IntOffset(0, (flatT.value * (top - bottomTop)).roundToInt())
+                }
+                .drawBehind {
+                    // Sombra marcada detrás de los controles (solo en el estilo plano), para que se lean bien
+                    val a = flatT.value
+                    if (a > 0.01f) {
+                        val ext = 80.dp.toPx()
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0f),
+                                0.4f to Color.Black.copy(alpha = 0.85f * a),
+                                1f to Color.Black.copy(alpha = 0.9f * a)
+                            ),
+                            topLeft = Offset(0f, -ext),
+                            size = androidx.compose.ui.geometry.Size(size.width, size.height + ext)
+                        )
+                    }
+                }
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {

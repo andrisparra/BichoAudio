@@ -1,15 +1,10 @@
 package com.parraanimation.parraamp
 
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.runtime.mutableIntStateOf
 import kotlin.math.cos
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.StrokeJoin
-import kotlin.math.exp
 import androidx.compose.runtime.mutableFloatStateOf
 import android.content.ContentUris
 import android.content.Context
@@ -52,7 +47,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.ui.draw.drawBehind
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedVisibility
@@ -113,7 +107,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
@@ -443,7 +436,8 @@ private fun PlayerScreen(
         }
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
-    val swipeTo: (Int) -> Unit = { d -> setLevel((level + d).coerceIn(0, 2)) }
+    // Deslizamiento infinito entre los tres carruseles: del casete se vuelve al clásico sin pasar por el plano
+    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 3 + 3) % 3) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Respiración de la portada: suave y lenta, solo mientras suena
     val breathT = rememberInfiniteTransition(label = "breath")
@@ -674,29 +668,8 @@ private fun PlayerScreen(
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
-            // Sombra suave bajo la portada de adelante: la integra con el fondo
-            Box(Modifier.fillMaxSize().drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent),
-                        center = Offset(size.width / 2f, cy.toPx()),
-                        radius = coverS.toPx() * 0.85f
-                    )
-                )
-            })
             if (cassetteT.value < 0.99f) CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
             if (cassetteT.value > 0.01f) CassetteStack(covers, carousel, { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) }, state.isPlaying, onSettle, scope, badgeId, reelAngle, Modifier.fillMaxSize().graphicsLayer { alpha = cassetteT.value })
-            // Degradados suaves arriba y abajo: se funden con el fondo en vez de cortar la portada
-            Box(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(carouselH * 0.12f)
-                    .graphicsLayer { alpha = 1f - flatT.value }
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent)))
-            )
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(carouselH * 0.25f)
-                    .graphicsLayer { alpha = 1f - flatT.value }
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))))
-            )
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -1083,19 +1056,6 @@ private fun StackCover(
                 val paused = (1f - pauseScale.value) / 0.07f * 0.18f * max(0f, 1f - ap)
                 val dim = ((0.28f * min(ap, 3.2f) + paused) * (1f - flatT.value)).coerceIn(0f, 0.9f)
                 if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
-                val cl = 1f - flatT.value
-                if (cl > 0.01f) {
-                    // Brillo de plástico arriba y sombra realista que cae sobre la portada de abajo
-                    drawRect(
-                        brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f * cl), Color.Transparent), startY = 0f, endY = size.height * 0.2f),
-                        size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.2f)
-                    )
-                    drawRect(
-                        brush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f * cl), Color.Transparent), startY = size.height, endY = size.height * 1.14f),
-                        topLeft = Offset(0f, size.height),
-                        size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.14f)
-                    )
-                }
             }
     ) {
         if (bmp != null) {
@@ -1633,13 +1593,6 @@ private fun StackCassette(
                 cornerRadius = CornerRadius(cw * 0.025f),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = cw * 0.004f)
             )
-            // Brillo de plástico en la franja superior
-            drawRoundRect(
-                brush = Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color.Transparent), startY = 0f, endY = ch * 0.12f),
-                topLeft = Offset(cw * 0.02f, ch * 0.02f),
-                size = androidx.compose.ui.geometry.Size(cw * 0.96f, ch * 0.12f),
-                cornerRadius = CornerRadius(cw * 0.02f)
-            )
             // Parte inferior en trapecio, un poco más oscura
             val bottom = androidx.compose.ui.graphics.Path().apply {
                 moveTo(cw * 0.20f, ch * 0.74f)
@@ -1688,12 +1641,6 @@ private fun StackCassette(
             listOf(Offset(cw * 0.02f, ch * 0.5f), Offset(cw * 0.98f, ch * 0.3f)).forEach { c ->
                 drawCircle(Color(0x33FFFFFF), radius = cw * 0.008f, center = c)
             }
-            // Sombra realista que el casete de adelante proyecta sobre los de atrás
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0x77000000), Color.Transparent), startY = ch, endY = ch * 1.14f),
-                topLeft = Offset(0f, ch),
-                size = androidx.compose.ui.geometry.Size(cw, ch * 0.14f)
-            )
         }
         // 2) Carátula: se muestra desde la parte superior de la portada
         Box(

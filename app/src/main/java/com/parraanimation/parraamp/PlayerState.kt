@@ -121,10 +121,16 @@ class PlayerState {
         val c = controller ?: return
         if (c.duration != C.TIME_UNSET) seekTo((c.duration * f).toLong())
     }
+    // Aleatorio: al activarlo suena una canción al azar de la cola (la pila se barajea)
     fun toggleShuffle() {
-        controller?.let {
-            it.shuffleModeEnabled = !it.shuffleModeEnabled
-            shuffle = it.shuffleModeEnabled // el botón se pinta al instante, sin esperar al evento del reproductor
+        val c = controller ?: return
+        c.shuffleModeEnabled = !c.shuffleModeEnabled
+        shuffle = c.shuffleModeEnabled // el botón se pinta al instante
+        if (c.shuffleModeEnabled && c.mediaItemCount > 1) {
+            var i = kotlin.random.Random.nextInt(c.mediaItemCount)
+            if (i == c.currentMediaItemIndex) i = (i + 1) % c.mediaItemCount
+            c.seekToDefaultPosition(i)
+            c.play()
         }
     }
     fun cycleRepeat() {

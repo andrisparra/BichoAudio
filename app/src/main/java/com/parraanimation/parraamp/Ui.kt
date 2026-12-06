@@ -416,6 +416,8 @@ private fun PlayerScreen(
     val flat = level == 1
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     val cassetteT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "cassetteT")
+    // Carrusel 4 (limpio): funciona como el clásico, con fondo translúcido desenfocado de la portada que suena
+    val limpioT = animateFloatAsState(if (level == 3) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "limpioT")
     // Casetera: ángulo de los carretes compartido por todos (solo el de adelante lo muestra) y dirección de búsqueda
     val reelAngle = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
@@ -437,7 +439,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los tres carruseles: del casete se vuelve al clásico sin pasar por el plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 3 + 3) % 3) }
+    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 4 + 4) % 4) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Respiración de la portada: suave y lenta, solo mientras suena
     val breathT = rememberInfiniteTransition(label = "breath")
@@ -668,6 +670,24 @@ private fun PlayerScreen(
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
+            // Fondo translúcido desenfocado con la portada que suena (solo en el carrusel 4)
+            val curItem = covers.getOrNull(state.index)
+            val bgUri = curItem?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+            val bgBmp = rememberArt(bgUri, 256)
+            if (limpioT.value > 0.01f) {
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = limpioT.value }) {
+                    bgBmp?.let {
+                        Image(
+                            bitmap = it,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alpha = 0.6f,
+                            modifier = Modifier.fillMaxSize().blur(50.dp)
+                        )
+                    }
+                    Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
+                }
+            }
             if (cassetteT.value < 0.99f) CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
             if (cassetteT.value > 0.01f) CassetteStack(covers, carousel, { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) }, state.isPlaying, onSettle, scope, badgeId, reelAngle, Modifier.fillMaxSize().graphicsLayer { alpha = cassetteT.value })
             // Destello de pausa o reproducción

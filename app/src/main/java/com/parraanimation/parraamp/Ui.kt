@@ -1490,7 +1490,8 @@ private fun CassetteStack(
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val tracker = VelocityTracker()
-                val pitch = size.width * 0.558f * 1.10f
+                // Mismo paso que en la pantalla: 37 % del alto del casete (se montan como en la referencia)
+                val pitch = size.width * 0.9f * 0.66f * 0.37f
                 val ok = verticalDrag(down.id) { change ->
                     tracker.addPosition(change.uptimeMillis, change.position)
                     val dy = change.positionChange().y
@@ -1519,7 +1520,7 @@ private fun CassetteStack(
         val h = constraints.maxHeight
         val cw = (w * 0.9f).roundToInt()
         val ch = (cw * 0.66f).roundToInt()
-        val pitch = ch * 1.10f                       // separación: los casetes no se tocan
+        val pitch = ch * 0.37f                       // se montan unos sobre otros, como en la referencia
         val placeables = measurables.map { it.measure(Constraints.fixed(cw, ch)) }
         layout(w, h) {
             val pos = carousel.pos
@@ -1527,14 +1528,12 @@ private fun CassetteStack(
                 val p = (first + idx) - pos
                 val ap = abs(p)
                 if (ap < 3.6f) {
-                    val sc = 1f / (1f + 0.22f * ap)
+                    val sc = 1f - 0.06f * ap      // los de atrás se ven un poco más chicos
                     val alpha = ((3.6f - ap) / 1.2f).coerceIn(0f, 1f)
                     pl.placeWithLayer((w - cw) / 2, (h / 2f - ch / 2f + p * pitch).roundToInt(), -ap) {
                         scaleX = sc
                         scaleY = sc
                         this.alpha = alpha
-                        rotationX = -p * 12f         // inclinación 3D: cada casete se ladea al pasar
-                        cameraDistance = 40f
                     }
                 }
             }

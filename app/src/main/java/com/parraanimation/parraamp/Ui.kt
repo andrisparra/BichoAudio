@@ -1,6 +1,5 @@
 package com.parraanimation.parraamp
 
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.runtime.mutableIntStateOf
@@ -426,25 +425,13 @@ private fun PlayerScreen(
     val cassetteT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "cassetteT")
     // Casetera: ángulo de los carretes compartido por todos (solo el de adelante lo muestra) y dirección de búsqueda
     val reelAngle = remember { mutableFloatStateOf(0f) }
-    var seekDir by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         var last = 0L
-        var pending = 0f
         while (true) {
             withFrameNanos { now ->
                 val dt = if (last == 0L) 0f else (now - last) / 1_000_000_000f
                 last = now
-                if (seekDir == 0) {
-                    if (state.isPlaying) reelAngle.floatValue = (reelAngle.floatValue + dt * 200f) % 360f
-                } else {
-                    // Buscando: los carretes giran rápido y la canción avanza o retrocede en tiempo real
-                    reelAngle.floatValue = (reelAngle.floatValue + dt * 1200f * seekDir) % 360f
-                    pending += dt * 8000f * seekDir
-                    if (abs(pending) >= 100f) {
-                        state.seekBy(pending.toLong())
-                        pending = 0f
-                    }
-                }
+                if (state.isPlaying) reelAngle.floatValue = (reelAngle.floatValue + dt * 200f) % 360f
             }
         }
     }
@@ -906,10 +893,10 @@ private fun PlayerScreen(
             }
             }
             Spacer(Modifier.height(18.dp))
-            if (level == 2) CassetteDeck(state) { seekDir = it } else ProgressBar(state)
+            ProgressBar(state)
             Spacer(Modifier.height(16.dp))
             // Lista, ecualizador, casete, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
-            if (level != 2) PlayerButtonsRow(
+            PlayerButtonsRow(
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
                 cassetteOpen = cassetteOpen,
@@ -1584,6 +1571,12 @@ private fun StackCassette(
         infiniteRepeatable(tween(2600 + seed % 2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "cassetteBreathT"
     )
+    // Levitación: el casete sube y baja y se ladea un poco, en un ritmo distinto al de la respiración
+    val float = rememberInfiniteTransition(label = "cassetteFloat").animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(3400 + (seed / 7) % 2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "cassetteFloatT"
+    )
     // Valores del desgaste generados una sola vez por canción (no cambian en cada cuadro)
     val wearVals = remember(item.mediaId) {
         val r = java.util.Random(item.mediaId.hashCode().toLong())
@@ -1593,6 +1586,8 @@ private fun StackCassette(
         val k = 1f + 0.025f * breath.value
         scaleX = k
         scaleY = k
+        translationY = (float.value - 0.5f) * 16.dp.toPx()
+        rotationZ = (breath.value - 0.5f) * 0.6f
     }) {
         val w = maxWidth
         val h = maxHeight
@@ -1741,49 +1736,5 @@ private fun StackCassette(
                 modifier = Modifier.offset(x = w * 0.79f, y = h * 0.44f).size(w * 0.11f, h * 0.12f)
             )
         }
-    }
-}
-
-
-// Casetera: Play al centro, pausa a su lado, atrasar y adelantar en los extremos.
-// Atrasar/adelantar mantienen la búsqueda mientras se presionan (los carretes giran rápido).
-@Composable
-private fun CassetteDeck(state: PlayerState, onSeekDir: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        DeckButton(Icons.Rounded.FastRewind, big = false, onTap = { state.seekBy(-5000) }, onHold = { on -> onSeekDir(if (on) -1 else 0) })
-        DeckButton(Icons.Rounded.Pause, big = false, onTap = { if (state.isPlaying) state.togglePlay() })
-        DeckButton(Icons.Rounded.PlayArrow, big = true, onTap = { if (!state.isPlaying) state.togglePlay() })
-        DeckButton(Icons.Rounded.FastForward, big = false, onTap = { state.seekBy(5000) }, onHold = { on -> onSeekDir(if (on) 1 else 0) })
-    }
-}
-
-@Composable
-private fun DeckButton(icon: ImageVector, big: Boolean, onTap: () -> Unit, onHold: ((Boolean) -> Unit)? = null) {
-    val size = if (big) 76.dp else 62.dp
-    val holdU = rememberUpdatedState(onHold)
-    val tapU = rememberUpdatedState(onTap)
-    Box(
-        Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(Color.White)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = {
-                        val hold = holdU.value
-                        if (hold != null) hold(true)
-                        tryAwaitRelease()
-                        if (hold != null) hold(false)
-                    },
-                    onTap = { tapU.value() }
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, null, tint = Color(0xFF111111), modifier = Modifier.size(size * 0.52f))
     }
 }

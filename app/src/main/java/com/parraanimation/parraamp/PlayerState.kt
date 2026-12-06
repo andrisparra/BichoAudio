@@ -117,12 +117,6 @@ class PlayerState {
     fun togglePlay() { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
     fun next() { controller?.seekToNext() }
     fun seekTo(ms: Long) { controller?.seekTo(ms); positionMs = ms }
-    // Atrasar / adelantar: mueve la posición en milisegundos (con límites de la canción)
-    fun seekBy(deltaMs: Long) {
-        val c = controller ?: return
-        val d = if (c.duration != C.TIME_UNSET) c.duration else Long.MAX_VALUE
-        seekTo((c.currentPosition + deltaMs).coerceIn(0L, d))
-    }
     fun seekToFraction(f: Float) {
         val c = controller ?: return
         if (c.duration != C.TIME_UNSET) seekTo((c.duration * f).toLong())

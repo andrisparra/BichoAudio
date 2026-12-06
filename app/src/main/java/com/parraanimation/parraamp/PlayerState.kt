@@ -116,6 +116,7 @@ class PlayerState {
     fun removeAt(i: Int) { controller?.removeMediaItem(i) }
     fun togglePlay() { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
     fun next() { controller?.seekToNext() }
+    fun prev() { controller?.seekToPrevious() }
     fun seekTo(ms: Long) { controller?.seekTo(ms); positionMs = ms }
     fun seekToFraction(f: Float) {
         val c = controller ?: return

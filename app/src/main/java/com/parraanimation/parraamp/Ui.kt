@@ -1,5 +1,8 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
 import kotlin.math.cos
@@ -454,7 +457,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los tres carruseles: del casete se vuelve al clásico sin pasar por el plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 4 + 4) % 4) }
+    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 5 + 5) % 5) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Respiración de la portada: suave y lenta, solo mientras suena
     val breathT = rememberInfiniteTransition(label = "breath")
@@ -700,15 +703,17 @@ private fun PlayerScreen(
                 Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
             }
         }
+        if (level == 4) FiveBackground(covers.getOrNull(state.index))
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
-            Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
+            Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * maxOf(flatT.value, if (level == 4) 1f else 0f))
                 .blur(if (level == 2) 0.dp else blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
-                .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
+                .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx()) { d -> if (level != 4) swipeToU.value(d) } }
         ) {
-            if (cassetteT.value < 0.99f) CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
+            if (level == 4) CarouselFive(covers, state, onStyle = { swipeTo(1) })
+            if (cassetteT.value < 0.99f && level != 4) CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
             if (cassetteT.value > 0.01f) CassetteStack(covers, carousel, { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) }, state.isPlaying, onSettle, scope, badgeId, reelAngle, Modifier.fillMaxSize().graphicsLayer { alpha = cassetteT.value })
             // Destello de pausa o reproducción
             Box(
@@ -1748,6 +1753,136 @@ private fun StackCassette(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.offset(x = w * 0.79f, y = h * 0.44f).size(w * 0.11f, h * 0.12f)
             )
+        }
+    }
+}
+
+// ---- Carrusel 5: pantalla completa. La portada que suena va nítida al centro; las de atrás
+// levitan, respiran y se desenfocan según la distancia. Deslizar a los lados cambia de canción.
+@Composable
+private fun CarouselFive(covers: List<MediaItem>, state: PlayerState, onStyle: () -> Unit) {
+    val n = covers.size
+    if (n == 0) return
+    val idx = state.index.coerceIn(0, n - 1)
+    val sway = remember { Animatable(0f) }      // desplazamiento horizontal en fracciones del ancho
+    val scope = rememberCoroutineScope()
+    val clock = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var t0 = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (t0 == 0L) t0 = now
+                clock.floatValue = (now - t0) / 1_000_000_000f
+            }
+        }
+    }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().pointerInput(n) {
+            detectHorizontalDragGestures(
+                onDragEnd = {
+                    scope.launch {
+                        if (sway.value < -0.16f) {
+                            state.next()
+                            sway.snapTo(sway.value + 1f)
+                        } else if (sway.value > 0.16f) {
+                            state.prev()
+                            sway.snapTo(sway.value - 1f)
+                        }
+                        sway.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 180f))
+                    }
+                },
+                onDragCancel = { scope.launch { sway.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 180f)) } },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    scope.launch { sway.snapTo(sway.value + dragAmount / size.width) }
+                }
+            )
+        }
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+        // Portadas alrededor de la que suena (la lista gira en círculo)
+        val shown = (-4..4).map { k -> k to (((idx + k) % n) + n) % n }.distinctBy { it.second }
+        shown.forEach { (k, i) ->
+            val p = k + sway.value
+            if (abs(p) < 3.6f) FiveCover(covers[i], p, w, h, clock)
+        }
+        // Cambiar de estilo (aquí los deslizamientos son de canción)
+        Text(
+            "Estilo",
+            color = Color.White.copy(alpha = 0.8f),
+            fontSize = 13.sp,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 12.dp, end = 16.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0x55000000))
+                .clickable { onStyle() }
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun FiveCover(item: MediaItem, p: Float, w: Dp, h: Dp, clock: State<Float>) {
+    val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+    val bmp = rememberArt(uri, 512)
+    val seed = abs(item.mediaId.hashCode())
+    val ph = (seed % 628) / 100f
+    val side = if (seed % 2 == 0) 1f else -1f
+    // Algunas portadas cruzan por delante de la que suena, desenfocadas
+    val passing = seed % 5 == 0 && abs(p) > 1.2f
+    val d = abs(p)
+    val radius = when {
+        passing -> 14f
+        d < 0.5f -> 0f
+        else -> (4f + 3f * d).coerceAtMost(18f)
+    }
+    Box(
+        Modifier
+            .size(w * 0.78f)
+            .align(Alignment.Center)
+            .zIndex(if (passing) 5f else -d)
+            .blur(radius.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .graphicsLayer {
+                val t = clock.value
+                val front = 1f - d.coerceIn(0f, 1f)
+                val breath = 1f + 0.02f * kotlin.math.sin(t * 1.2f + ph) * (1f + front)
+                val sc = if (passing) 0.72f
+                         else (1f - 0.22f * d.coerceAtMost(1f) - 0.05f * (d - 1f).coerceAtLeast(0f)) * breath
+                scaleX = sc
+                scaleY = sc
+                translationX = if (passing) kotlin.math.sin(t * 0.12f + ph) * 0.6f * w.toPx()
+                               else side * d * 0.22f * w.toPx() + kotlin.math.sin(t * 0.35f + ph) * 0.025f * w.toPx()
+                translationY = if (passing) p * 0.2f * h.toPx()
+                               else p * 0.46f * h.toPx() + kotlin.math.sin(t * 0.5f + ph * 1.3f) * 0.02f * h.toPx()
+                alpha = if (passing) 0.85f else 1f - 0.12f * d.coerceAtMost(3f)
+            }
+    ) {
+        bmp?.let {
+            Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+// Fondo del carrusel 5: la portada que suena, desenfocada y translúcida; cambia suave al cambiar de canción
+@Composable
+private fun FiveBackground(item: MediaItem?) {
+    val uri = item?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+    Crossfade(targetState = uri, animationSpec = tween(1600, easing = FastOutSlowInEasing), label = "fiveBg") { u ->
+        val bmp = rememberArt(u, 256)
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            bmp?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.6f,
+                    modifier = Modifier.fillMaxSize().blur(60.dp)
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Color(0x99000000)))
         }
     }
 }

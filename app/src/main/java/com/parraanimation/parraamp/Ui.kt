@@ -1,6 +1,5 @@
 package com.parraanimation.parraamp
 
-import kotlin.math.ln
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +45,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Deferred
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import kotlin.math.abs
@@ -441,15 +439,21 @@ private fun PlayerScreen(
     // Deslizamiento infinito entre los tres carruseles: del casete se vuelve al clásico sin pasar por el plano
     val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 3 + 3) % 3) }
     val swipeToU = rememberUpdatedState(swipeTo)
-    // Respiración de la portada: suave y lenta, solo mientras suena
-    val breathT = rememberInfiniteTransition(label = "breath")
-    val breath = breathT.animateFloat(
-        1f, 1.05f,
-        infiniteRepeatable(tween(3600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "breath"
-    )
-    val breathAmt by animateFloatAsState(if (state.isPlaying) 1f else 0f, tween(900), label = "breathAmt")
-    val breathScale = remember { derivedStateOf { 1f + (breath.value - 1f) * breathAmt } }
+    // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
+    val preCtx = LocalContext.current
+    LaunchedEffect(state.queue) {
+        val gate = Semaphore(3)
+        state.queue.forEach { item ->
+            launch(Dispatchers.IO) {
+                gate.withPermit {
+                    val u = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+                    if (u != null && artCache.get("$u@800") == null) {
+                        loadArt(preCtx, u, 800)?.let { artCache.put("$u@800", it) }
+                    }
+                }
+            }
+        }
+    }
     val covers = remember(browse, query, state.queue) {
         if (!browse || query.isBlank()) state.queue else state.queue.filter { matchesQuery(it, query) }
     }
@@ -670,7 +674,7 @@ private fun PlayerScreen(
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
-            if (cassetteT.value < 0.99f) CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
+            if (cassetteT.value < 0.99f) CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
             if (cassetteT.value > 0.01f) CassetteStack(covers, carousel, { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) }, state.isPlaying, onSettle, scope, badgeId, reelAngle, Modifier.fillMaxSize().graphicsLayer { alpha = cassetteT.value })
             // Destello de pausa o reproducción
             Box(
@@ -899,7 +903,6 @@ private fun CoverStack(
     queue: List<MediaItem>,
     carousel: CarouselState,
     pauseScale: State<Float>,
-    breath: State<Float>,
     flatT: State<Float>,
     playing: Boolean,
     onSettle: (Int) -> Unit,
@@ -927,7 +930,7 @@ private fun CoverStack(
                 // Clásico: portadas al 79 % del ancho; plano: a todo el ancho, una encima de otra
                 val t0 = flatT.value
                 val s = size.width * (0.79f + 0.21f * t0)
-                val pitch = 0.87f * size.width * 0.79f * (1f - t0) + s * t0
+                val pitch = 0.392f * size.width * 0.79f * (1f - t0) + s * t0
                 var moved = 0f
                 val ok = verticalDrag(down.id) { change ->
                     tracker.addPosition(change.uptimeMillis, change.position)
@@ -971,7 +974,6 @@ private fun CoverStack(
         layout(w, h) {
             val pos = carousel.pos
             val ps = pauseScale.value
-            val bv = breath.value
             val t = flatT.value
             placeables.forEachIndexed { idx, pl ->
                 val p = (first + idx) - pos
@@ -980,7 +982,7 @@ private fun CoverStack(
                     // Clásico: pila vertical con perspectiva
                     val cSc = 1f / (1f + 0.38f * ap)
                     // Sin solapes: cada portada queda justo después de la anterior, al tamaño que tiene en ese punto
-                    val cDy = sign(p) * s * 1.03f * ln(1f + 0.38f * ap) / 0.38f
+                    val cDy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
                     val cAlpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
                     // Plano: pila vertical del mismo tamaño, sin perspectiva y pegadas (sin huecos)
                     val fSc = 1f
@@ -992,7 +994,7 @@ private fun CoverStack(
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f - (1f - ps) * front * (1f - t)) * (1f + (bv - 1f) * front * (1f - t))
+                    val k = sc * (1f - (1f - ps) * front * (1f - t))
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         scaleX = k
                         scaleY = k
@@ -1014,34 +1016,12 @@ private fun StackCover(
     playing: Boolean,
     badgeId: String
 ) {
-    // Ritmo y fase propios de cada canción: ninguna respira igual que otra
-    val seed = abs(item.mediaId.hashCode())
-    val period = 3200 + seed % 2000
-    val ownT = rememberInfiniteTransition(label = "ownBreath")
-    val own = ownT.animateFloat(
-        1f, 1.05f,
-        infiniteRepeatable(
-            tween(period, easing = FastOutSlowInEasing),
-            RepeatMode.Reverse,
-            initialStartOffset = StartOffset(seed % period)
-        ),
-        label = "own"
-    )
-    val ownAmt by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "ownAmt")
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
     // Esquinas: redondeadas en el estilo plano; el clásico se queda como estaba
     val cornerShape = RoundedCornerShape(16.dp)
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer {
-                // Clásico en 3D: respira, levita y se acerca a la cámara (en el estilo plano no aplica)
-                val cl = 1f - flatT.value
-                val w = min(abs(index - carousel.pos), 1f)
-                val k = 1f + (own.value - 1f) * ownAmt * w * cl
-                scaleX = k
-                scaleY = k
-            }
             .clip(cornerShape).background(Panel)
             .drawWithContent {
                 drawContent()

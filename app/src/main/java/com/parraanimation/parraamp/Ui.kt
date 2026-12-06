@@ -1548,8 +1548,13 @@ private fun StackCassette(
         infiniteRepeatable(tween(2600 + seed % 2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "cassetteBreathT"
     )
+    // Valores del desgaste generados una sola vez por canción (no cambian en cada cuadro)
+    val wearVals = remember(item.mediaId) {
+        val r = java.util.Random(item.mediaId.hashCode().toLong())
+        FloatArray(40) { r.nextFloat() }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
-        // Se acerca a la cámara al respirar y al levitar: crece, sube y se inclina hacia el espectador
+        // Respiración suave de cada casete
         val k = 1f + 0.025f * breath.value
         scaleX = k
         scaleY = k

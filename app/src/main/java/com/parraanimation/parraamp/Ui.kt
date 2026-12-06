@@ -723,14 +723,30 @@ private fun PlayerScreen(
         }
 
         // Disco CD 16 bits: aparece en el centro, gira, se acerca a la pantalla y se desvanece
-        if (cdOverlay && flatT.value < 0.5f) {
-            val big = coverS * 0.62f
-            CdDiscOverlay(
-                appear = cdAppear.asState(),
-                zoom = cdZoom.asState(),
-                size = big,
-                modifier = Modifier.align(Alignment.TopStart).offset(x = screenW / 2 - big / 2, y = cy - big / 2)
-            )
+        if (cdOverlay) {
+            if (flatT.value < 0.5f) {
+                val big = coverS * 0.62f
+                CdDiscOverlay(
+                    appear = cdAppear.asState(),
+                    zoom = cdZoom.asState(),
+                    size = big,
+                    modifier = Modifier.align(Alignment.TopStart).offset(x = screenW / 2 - big / 2, y = cy - big / 2)
+                )
+            } else {
+                // Estilo 2: el disco ocupa toda la pantalla; el fondo se oscurece suave mientras gira y se acerca
+                Box(
+                    Modifier.fillMaxSize()
+                        .graphicsLayer { alpha = cdAppear.value * (1f - cdZoom.value) }
+                        .background(Color.Black.copy(alpha = 0.5f))
+                )
+                val bigFull = screenW * 0.92f
+                CdDiscOverlay(
+                    appear = cdAppear.asState(),
+                    zoom = cdZoom.asState(),
+                    size = bigFull,
+                    modifier = Modifier.align(Alignment.TopStart).offset(x = screenW / 2 - bigFull / 2, y = screenH / 2 - bigFull / 2)
+                )
+            }
         }
 
         BackHandler(enabled = browse) { exitBrowse() }
@@ -1018,24 +1034,37 @@ private fun StackCover(
     val lev = rememberInfiniteTransition(label = "lev$index")
     val levY by lev.animateFloat(
         -1f, 1f,
-        infiniteRepeatable(tween(2900 + index.mod(7) * 310, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        infiniteRepeatable(
+            tween(2900 + index.mod(7) * 310, easing = FastOutSlowInEasing), RepeatMode.Reverse,
+            initialStartOffset = androidx.compose.animation.core.StartOffset(
+                index.mod(9) * 370, androidx.compose.animation.core.StartOffsetType.FastForward
+            )
+        ),
         label = "levY"
     )
     val breath by lev.animateFloat(
         0f, 1f,
-        infiniteRepeatable(tween(3300 + index.mod(5) * 430, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        infiniteRepeatable(
+            tween(3300 + index.mod(5) * 430, easing = FastOutSlowInEasing), RepeatMode.Reverse,
+            initialStartOffset = androidx.compose.animation.core.StartOffset(
+                index.mod(6) * 530, androidx.compose.animation.core.StartOffsetType.FastForward
+            )
+        ),
         label = "breath"
     )
     Box(
         Modifier.fillMaxSize()
-            .clip(cornerShape).background(Panel)
             .graphicsLayer {
+                // Solo en el estilo 2; en el clásico no se leen los valores y no gasta nada
                 val f = flatT.value
-                translationY = levY * 7.dp.toPx() * f
-                val br = 1f + 0.012f * breath * f
-                scaleX = br
-                scaleY = br
+                if (f > 0.001f) {
+                    translationY = levY * 7.dp.toPx() * f
+                    val br = 1f + 0.012f * breath * f
+                    scaleX = br
+                    scaleY = br
+                }
             }
+            .clip(cornerShape).background(Panel)
             .drawWithContent {
                 drawContent()
                 val ap = abs(index - carousel.pos)
@@ -1624,7 +1653,7 @@ private fun StyleTwoInfo(
                 painter = painterResource(R.drawable.cd_quality_logo),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(56.dp)
+                modifier = Modifier.height(56.dp)
             )
         }
     }

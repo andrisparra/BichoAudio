@@ -1052,6 +1052,12 @@ private fun StackCover(
         label = "own"
     )
     val ownAmt by animateFloatAsState(if (playing) 1f else 0f, tween(900), label = "ownAmt")
+    // Levitación propia de cada portada, en un ritmo distinto al de la respiración
+    val floatT = rememberInfiniteTransition(label = "coverFloat").animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(3400 + (seed / 7) % 2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "coverFloatT"
+    )
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
     // Esquinas: redondeadas en el estilo plano; el clásico se queda como estaba
@@ -1059,11 +1065,15 @@ private fun StackCover(
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer {
-                // La de adelante ya respira con el carrusel; aquí respiran las de atrás (solo en el estilo clásico)
+                // Clásico en 3D: respira, levita y se acerca a la cámara (en el estilo plano no aplica)
+                val cl = 1f - flatT.value
                 val w = min(abs(index - carousel.pos), 1f)
-                val k = 1f + (own.value - 1f) * ownAmt * w * (1f - flatT.value)
+                val k = 1f + (own.value - 1f) * ownAmt * w * cl + 0.05f * floatT.value * cl
                 scaleX = k
                 scaleY = k
+                translationY = (floatT.value - 0.5f) * 14.dp.toPx() * cl
+                rotationX = (floatT.value - 0.5f) * 5f * cl
+                cameraDistance = 14f * density
             }
             .clip(cornerShape).background(Panel)
             .drawWithContent {
@@ -1073,6 +1083,19 @@ private fun StackCover(
                 val paused = (1f - pauseScale.value) / 0.07f * 0.18f * max(0f, 1f - ap)
                 val dim = ((0.28f * min(ap, 3.2f) + paused) * (1f - flatT.value)).coerceIn(0f, 0.9f)
                 if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
+                val cl = 1f - flatT.value
+                if (cl > 0.01f) {
+                    // Brillo de plástico arriba y sombra realista que cae sobre la portada de abajo
+                    drawRect(
+                        brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f * cl), Color.Transparent), startY = 0f, endY = size.height * 0.2f),
+                        size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.2f)
+                    )
+                    drawRect(
+                        brush = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f * cl), Color.Transparent), startY = size.height, endY = size.height * 1.14f),
+                        topLeft = Offset(0f, size.height),
+                        size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.14f)
+                    )
+                }
             }
     ) {
         if (bmp != null) {

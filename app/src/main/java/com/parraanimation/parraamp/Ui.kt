@@ -99,6 +99,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -601,7 +603,7 @@ private fun PlayerScreen(
 
     val coverS = screenW * 0.79f
     // Centro de la portada que suena: en el clásico (79 % del ancho) y en el plano (ancho completo)
-    val cy = (coverS + (screenW - coverS) * flatT.value) * 0.95f
+    val cy = screenW * coverFrac(flatT.value) * 0.95f
 
     // Canción Hi-Res: el logo aparece sobre la portada desenfocada, baja a su esquina y los títulos quedan en oro
     var blurOn by remember { mutableStateOf(false) }
@@ -667,8 +669,10 @@ private fun PlayerScreen(
 
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // Visualizador a pantalla completa: va detrás de las portadas
-        if (viz.style.full) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f })
+        // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
+        if (flatT.value > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value })
+        // Visualizador a pantalla completa: va detrás de las portadas (no se usa en el estilo 2)
+        if (viz.style.full && flatT.value < 0.99f) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f * (1f - flatT.value) })
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
@@ -677,7 +681,7 @@ private fun PlayerScreen(
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, if (flat) "" else badgeId, Modifier.fillMaxSize())
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -851,9 +855,19 @@ private fun PlayerScreen(
                 }
             }
             }
+            } else {
+                // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
+                StyleTwoInfo(
+                    text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: ""),
+                    forward = forward,
+                    info = infoState,
+                    hiRes = hiRes,
+                    isFav = isFav,
+                    onFav = { favs.toggle(mediaId) }
+                )
             }
             Spacer(Modifier.height(18.dp))
-            ProgressBar(state)
+            if (flatT.value < 0.5f) ProgressBar(state) else SlimProgressBar(state)
             Spacer(Modifier.height(16.dp))
             // Lista, ecualizador, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
             PlayerButtonsRow(
@@ -908,8 +922,8 @@ private fun CoverStack(
                 tracker.addPosition(down.uptimeMillis, down.position)
                 // Clásico: portadas al 79 % del ancho; plano: a todo el ancho, una encima de otra
                 val t0 = flatT.value
-                val s = size.width * (0.79f + 0.21f * t0)
-                val pitch = 0.392f * size.width * 0.79f * (1f - t0) + s * t0
+                val s = size.width * coverFrac(t0)
+                val pitch = 0.392f * size.width * 0.79f * (1f - t0) + 0.31f * s * t0
                 var moved = 0f
                 val ok = verticalDrag(down.id) { change ->
                     tracker.addPosition(change.uptimeMillis, change.position)
@@ -947,7 +961,7 @@ private fun CoverStack(
     ) { measurables, constraints ->
         val w = constraints.maxWidth
         val h = constraints.maxHeight
-        val s = (w * (0.79f + 0.21f * flatT.value)).roundToInt()
+        val s = (w * coverFrac(flatT.value)).roundToInt()
         val cyPx = s * 0.95f
         val placeables = measurables.map { it.measure(Constraints.fixed(s, s)) }
         layout(w, h) {
@@ -963,13 +977,13 @@ private fun CoverStack(
                     // Sin solapes: cada portada queda justo después de la anterior, al tamaño que tiene en ese punto
                     val cDy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
                     val cAlpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
-                    // Plano: pila vertical del mismo tamaño, sin perspectiva y pegadas (sin huecos)
-                    val fSc = 1f
-                    val fDy = p * s
+                    // Estilo 2: pila con perspectiva; cada portada asoma como una franja que se achica con la distancia
+                    val fSc = 1f / (1f + 0.22f * ap)
+                    val fDy = sign(p) * s * (0.39f * ap / (1f + 0.266f * ap))
                     // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
                     val sc = cSc + (fSc - cSc) * t
                     val dy = cDy + (fDy - cDy) * t
-                    val layerAlpha = cAlpha + (1f - cAlpha) * t
+                    val layerAlpha = cAlpha
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
@@ -1407,5 +1421,262 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (I
             if (!change.pressed) done = true
         }
         if (abs(dx) >= minDx && abs(dx) > abs(dy) * 1.6f) onSwipe(if (dx < 0f) 1 else -1)
+    }
+}
+
+
+// ============================ Estilo 2 (carrusel 2) ============================
+
+// Ancho de las portadas respecto a la pantalla: clásico 79 %, estilo 2 72 %
+private fun coverFrac(t: Float): Float = 0.79f - 0.07f * t
+
+// Fondo: la portada que suena, reducida y muy suavizada, ocupando toda la pantalla.
+// Al cambiar de canción, el fondo nuevo entra con un fundido lento y un leve acercamiento.
+@Composable
+private fun CoverBackdrop(art: ImageBitmap?, modifier: Modifier = Modifier) {
+    var shown by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(art) {
+        if (art != null) {
+            // Solo cambia cuando el fondo de la portada nueva ya está listo (nunca parpadea a negro)
+            shown = withContext(Dispatchers.Default) { blurredBackdrop(art) }
+        } else {
+            delay(700)
+            shown = null
+        }
+    }
+    Box(modifier) {
+        AnimatedContent(
+            targetState = shown,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                (fadeIn(tween(1000, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 1.08f, animationSpec = tween(1400, easing = FastOutSlowInEasing))) togetherWith
+                    fadeOut(tween(1000, easing = FastOutSlowInEasing))
+            },
+            label = "coverBackdrop"
+        ) { bmp ->
+            if (bmp != null) {
+                Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium)
+            } else {
+                Box(Modifier.fillMaxSize().background(Color(0xFF101012)))
+            }
+        }
+        // Oscurece un poco todo el fondo y más hacia abajo, para que los controles siempre se lean
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.14f),
+                    0.55f to Color.Black.copy(alpha = 0.20f),
+                    1f to Color.Black.copy(alpha = 0.45f)
+                )
+            )
+        )
+    }
+}
+
+// Reduce la portada a unos 48 px y la suaviza con tres pasadas de desenfoque: queda un fondo muy desenfocado
+// y casi gratis de dibujar (funciona igual en cualquier versión de Android).
+private fun blurredBackdrop(src: ImageBitmap): ImageBitmap {
+    return runCatching {
+        var bmp: Bitmap = src.asAndroidBitmap()
+        if (bmp.config == Bitmap.Config.HARDWARE) bmp = bmp.copy(Bitmap.Config.ARGB_8888, false)
+        var w = bmp.width
+        var h = bmp.height
+        while (w > 96 && h > 96) {
+            w /= 2
+            h /= 2
+            bmp = Bitmap.createScaledBitmap(bmp, w, h, true)
+        }
+        val tiny = Bitmap.createScaledBitmap(bmp, 48, 48, true)
+        val px = IntArray(48 * 48)
+        tiny.getPixels(px, 0, 48, 0, 0, 48, 48)
+        repeat(3) { boxBlur(px, 48, 48, 3) }
+        val out = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+        out.setPixels(px, 0, 48, 0, 0, 48, 48)
+        out.asImageBitmap()
+    }.getOrDefault(src)
+}
+
+private fun boxBlur(px: IntArray, w: Int, h: Int, r: Int) {
+    val tmp = IntArray(px.size)
+    // Horizontal
+    for (y in 0 until h) {
+        for (x in 0 until w) {
+            var a = 0; var rr = 0; var g = 0; var b = 0; var c = 0
+            for (k in -r..r) {
+                val xx = (x + k).coerceIn(0, w - 1)
+                val v = px[y * w + xx]
+                a += v ushr 24; rr += (v shr 16) and 255; g += (v shr 8) and 255; b += v and 255; c++
+            }
+            tmp[y * w + x] = ((a / c) shl 24) or ((rr / c) shl 16) or ((g / c) shl 8) or (b / c)
+        }
+    }
+    // Vertical
+    for (y in 0 until h) {
+        for (x in 0 until w) {
+            var a = 0; var rr = 0; var g = 0; var b = 0; var c = 0
+            for (k in -r..r) {
+                val yy = (y + k).coerceIn(0, h - 1)
+                val v = tmp[yy * w + x]
+                a += v ushr 24; rr += (v shr 16) and 255; g += (v shr 8) and 255; b += v and 255; c++
+            }
+            px[y * w + x] = ((a / c) shl 24) or ((rr / c) shl 16) or ((g / c) shl 8) or (b / c)
+        }
+    }
+}
+
+// Calidad arriba, títulos a la izquierda y logo Hi-Res a la derecha de los títulos
+@Composable
+private fun StyleTwoInfo(
+    text: TrackText,
+    forward: Boolean,
+    info: InfoState,
+    hiRes: Boolean,
+    isFav: Boolean,
+    onFav: () -> Unit
+) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
+        Column(Modifier.fillMaxWidth().padding(end = 56.dp)) {
+            QualityInfo(info)
+            AnimatedContent(
+                targetState = text,
+                modifier = Modifier.fillMaxWidth(),
+                transitionSpec = {
+                    val dir = if (forward) 1 else -1
+                    (fadeIn(tween(520, delayMillis = 120)) +
+                        slideInVertically(tween(520, easing = FastOutSlowInEasing)) { h -> dir * h / 3 }) togetherWith
+                        (fadeOut(tween(260)) + slideOutVertically(tween(260)) { h -> -dir * h / 3 })
+                },
+                label = "textTwo"
+            ) { t ->
+                val titleSize = when {
+                    t.title.length <= 16 -> 27.sp
+                    t.title.length <= 24 -> 23.sp
+                    else -> 20.sp
+                }
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                    Text(
+                        t.title, color = Color.White, fontSize = titleSize, fontWeight = FontWeight.Bold,
+                        lineHeight = 31.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
+                    )
+                    Text(
+                        t.artist, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                        lineHeight = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
+                    )
+                    Text(
+                        t.album, color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp,
+                        lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
+                    )
+                }
+            }
+        }
+        // Favorito: arriba a la derecha, junto a la línea de calidad
+        IconButton(onClick = onFav, modifier = Modifier.align(Alignment.TopEnd).size(40.dp)) {
+            Icon(
+                if (isFav) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, null,
+                tint = if (isFav) Color(0xFFF3D468) else Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        // Logo Hi-Res: a la derecha de los títulos, solo en canciones Hi-Res
+        AnimatedVisibility(
+            visible = hiRes,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            enter = fadeIn(tween(500, delayMillis = 200)) + scaleIn(initialScale = 0.8f, animationSpec = tween(500, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(250))
+        ) {
+            Image(
+                painter = painterResource(R.drawable.hires_logo_gold),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(44.dp)
+            )
+        }
+    }
+}
+
+// Barra de progreso del estilo 2: pista redondeada con relleno blanco y perilla; tiempos debajo (izquierda y derecha).
+// Se toca o se arrastra para adelantar o retroceder.
+@Composable
+private fun SlimProgressBar(state: PlayerState) {
+    var livePos by remember { mutableLongStateOf(state.positionMs) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos { }
+            livePos = state.positionMs
+        }
+    }
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val dur = state.durationMs.coerceAtLeast(1L)
+    val elapsed by remember(dur) {
+        derivedStateOf {
+            val f = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
+            fmt((f * dur).toLong())
+        }
+    }
+    val thumb by animateDpAsState(if (drag != null) 22.dp else 14.dp, tween(160), label = "thumb")
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(36.dp)
+                .pointerInput(Unit) {
+                    val inset = 8.dp.toPx()
+                    detectTapGestures { o ->
+                        state.seekToFraction(((o.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f))
+                    }
+                }
+                .pointerInput(Unit) {
+                    val inset = 8.dp.toPx()
+                    var last = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { o ->
+                            last = ((o.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
+                            drag = last
+                        },
+                        onDragEnd = { state.seekToFraction(last); drag = null },
+                        onDragCancel = { drag = null },
+                        onHorizontalDrag = { change, _ ->
+                            last = ((change.position.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
+                            drag = last
+                        }
+                    )
+                }
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val f = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
+                val inset = 8.dp.toPx()
+                val trackH = 8.dp.toPx()
+                val r = trackH / 2f
+                val left = inset
+                val width = size.width - 2 * inset
+                val y = size.height / 2f
+                // Pista
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.30f),
+                    topLeft = Offset(left, y - r),
+                    size = androidx.compose.ui.geometry.Size(width, trackH),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                // Parte ya reproducida
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(left, y - r),
+                    size = androidx.compose.ui.geometry.Size(max(f * width, trackH), trackH),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                // Perilla
+                drawCircle(color = Color.White, radius = thumb.toPx() / 2f, center = Offset(left + f * width, y))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            Text(
+                elapsed, color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
+                fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
+            )
+            Text(
+                fmt(state.durationMs), color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
+                fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
+            )
+        }
     }
 }

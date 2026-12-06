@@ -1553,46 +1553,59 @@ private fun StackCassette(
 ) {
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 512) { abs(index - round(carousel.pos).toInt()) }
-    val accent = remember(bmp) { cassetteAccent(bmp) }
-    val dark = Color(accent.red * 0.78f, accent.green * 0.78f, accent.blue * 0.78f)
-    val cream = Color(0xFFF2E9CC)
-    val holeDark = Color(0xFF17130D)
+    val cream = Color(0xFFE9E4D2)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth
         val h = maxHeight
-        // 1) Carcasa, tornillos, parte inferior en trapecio con orificios y botón
+        // 1) Carcasa de plástico ahumado translúcido, con brillo en los bordes y sombra en la parte baja
         Canvas(Modifier.fillMaxSize()) {
             val cw = size.width
             val ch = size.height
-            drawRoundRect(accent, cornerRadius = CornerRadius(cw * 0.03f))
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color(0xB35A5F67), Color(0xD92E3238), Color(0xF21A1C20)),
+                    startY = 0f, endY = ch
+                ),
+                cornerRadius = CornerRadius(cw * 0.025f)
+            )
+            drawRoundRect(
+                color = Color(0x40FFFFFF),
+                cornerRadius = CornerRadius(cw * 0.025f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = cw * 0.004f)
+            )
+            // Parte inferior en trapecio, un poco más oscura
             val bottom = androidx.compose.ui.graphics.Path().apply {
-                moveTo(cw * 0.18f, ch * 0.74f)
-                lineTo(cw * 0.82f, ch * 0.74f)
-                lineTo(cw * 0.86f, ch * 0.99f)
-                lineTo(cw * 0.14f, ch * 0.99f)
+                moveTo(cw * 0.20f, ch * 0.74f)
+                lineTo(cw * 0.80f, ch * 0.74f)
+                lineTo(cw * 0.84f, ch * 0.97f)
+                lineTo(cw * 0.16f, ch * 0.97f)
                 close()
             }
-            drawPath(bottom, accent)
-            drawPath(bottom, dark, style = androidx.compose.ui.graphics.drawscope.Stroke(width = cw * 0.004f))
-            listOf(0.264f to 0.95f, 0.364f to 0.926f, 0.643f to 0.926f, 0.743f to 0.95f).forEach { (x, y) ->
-                drawCircle(holeDark, radius = cw * 0.028f, center = Offset(cw * x, ch * y))
+            drawPath(bottom, Color(0x9914161A))
+            // Orificios de la parte inferior
+            listOf(0.27f to 0.90f, 0.37f to 0.88f, 0.64f to 0.88f, 0.74f to 0.90f).forEach { (x, y) ->
+                drawRoundRect(
+                    Color(0xFF0A0B0D),
+                    topLeft = Offset(cw * x - cw * 0.022f, ch * y - ch * 0.04f),
+                    size = androidx.compose.ui.geometry.Size(cw * 0.044f, ch * 0.08f),
+                    cornerRadius = CornerRadius(cw * 0.01f)
+                )
             }
-            drawCircle(dark, radius = cw * 0.03f, center = Offset(cw * 0.5f, ch * 0.84f))
-            drawCircle(accent, radius = cw * 0.018f, center = Offset(cw * 0.5f, ch * 0.84f))
+            // Tornillos de las esquinas
             listOf(
-                Offset(cw * 0.035f, ch * 0.07f), Offset(cw * 0.965f, ch * 0.07f),
-                Offset(cw * 0.035f, ch * 0.93f), Offset(cw * 0.965f, ch * 0.93f)
+                Offset(cw * 0.05f, ch * 0.08f), Offset(cw * 0.95f, ch * 0.08f),
+                Offset(cw * 0.05f, ch * 0.92f), Offset(cw * 0.95f, ch * 0.92f)
             ).forEach { c ->
-                drawCircle(dark, radius = cw * 0.024f, center = c)
-                drawCircle(cream.copy(alpha = 0.35f), radius = cw * 0.012f, center = c)
+                drawCircle(Color(0xFF3A3E45), radius = cw * 0.024f, center = c)
+                drawCircle(Color(0xFF8A9099), radius = cw * 0.012f, center = c)
             }
         }
-        // 2) Carátula dentro de la ventana grande
+        // 2) Carátula dentro de la ventana, con bordes redondeados
         Box(
             Modifier
-                .offset(x = w * 0.06f, y = h * 0.10f)
-                .size(w * 0.89f, h * 0.64f)
-                .clip(RoundedCornerShape(w * 0.02f))
+                .offset(x = w * 0.06f, y = h * 0.12f)
+                .size(w * 0.88f, h * 0.60f)
+                .clip(RoundedCornerShape(w * 0.012f))
         ) {
             bmp?.let {
                 Image(
@@ -1609,7 +1622,7 @@ private fun StackCassette(
             val ch = size.height
             val p = progress().coerceIn(0f, 1f)
             drawRoundRect(
-                accent,
+                Color(0xE61E2126),
                 topLeft = Offset(cw * 0.21f, ch * 0.35f),
                 size = androidx.compose.ui.geometry.Size(cw * 0.59f, ch * 0.24f),
                 cornerRadius = CornerRadius(ch * 0.12f)
@@ -1618,52 +1631,32 @@ private fun StackCassette(
             val wy = ch * 0.385f
             val ww = cw * 0.23f
             val wh = ch * 0.17f
-            drawRect(Color(0xFF15131A), topLeft = Offset(wx, wy), size = androidx.compose.ui.geometry.Size(ww, wh))
+            drawRect(Color(0xFF0E0D10), topLeft = Offset(wx, wy), size = androidx.compose.ui.geometry.Size(ww, wh))
             // La cinta se gasta: el rollo de la izquierda se vacía y el de la derecha se llena
             val leftW = ww * (0.25f + 0.45f * (1f - p))
             val rightW = ww * (0.25f + 0.45f * p)
-            drawRect(Color(0xFF4A4550), topLeft = Offset(wx, wy), size = androidx.compose.ui.geometry.Size(leftW, wh))
-            drawRect(Color(0xFF4A4550), topLeft = Offset(wx + ww - rightW, wy), size = androidx.compose.ui.geometry.Size(rightW, wh))
+            val tape = Color(0xFF4A3A2E)
+            drawRect(tape, topLeft = Offset(wx, wy), size = androidx.compose.ui.geometry.Size(leftW, wh))
+            drawRect(tape, topLeft = Offset(wx + ww - rightW, wy), size = androidx.compose.ui.geometry.Size(rightW, wh))
             for (k in 1..7) {
                 val x = wx + ww * k / 8f
-                drawRect(Color(0x66D8D8E0), topLeft = Offset(x, wy + wh * 0.3f), size = androidx.compose.ui.geometry.Size(cw * 0.004f, wh * 0.4f))
+                drawRect(Color(0x33D8D8E0), topLeft = Offset(x, wy + wh * 0.3f), size = androidx.compose.ui.geometry.Size(cw * 0.004f, wh * 0.4f))
             }
             val radius = cw * 0.052f
             val spin = if (playing) spinT.value else 0f
             listOf(cw * 0.292f, cw * 0.715f).forEach { cx ->
                 val c = Offset(cx, ch * 0.47f)
-                drawCircle(holeDark, radius = radius, center = c)
-                drawCircle(Color(0xFF0B0A07), radius = radius * 0.8f, center = c)
+                // Aro gris del buje y centro oscuro con dientes que giran
+                drawCircle(Color(0xFFB9BDC2), radius = radius * 1.06f, center = c)
+                drawCircle(Color(0xFF0B0C0E), radius = radius * 0.9f, center = c)
                 for (k in 0 until 6) {
                     val ang = Math.toRadians((spin + k * 60f).toDouble())
-                    val tx = c.x + kotlin.math.cos(ang).toFloat() * radius * 0.72f
-                    val ty = c.y + kotlin.math.sin(ang).toFloat() * radius * 0.72f
-                    drawCircle(cream, radius = radius * 0.13f, center = Offset(tx, ty))
+                    val tx = c.x + kotlin.math.cos(ang).toFloat() * radius * 0.78f
+                    val ty = c.y + kotlin.math.sin(ang).toFloat() * radius * 0.78f
+                    drawCircle(cream, radius = radius * 0.15f, center = Offset(tx, ty))
                 }
             }
         }
     }
 }
 
-// Color dominante de la carátula (el más vivo) para pintar la carcasa del casete
-private fun cassetteAccent(bmp: ImageBitmap?): Color {
-    if (bmp == null) return Color(0xFF2E9C86)
-    val a = bmp.asAndroidBitmap()
-    var rs = 0.0
-    var gs = 0.0
-    var bs = 0.0
-    var ws = 0.0
-    for (yi in 0 until 8) for (xi in 0 until 8) {
-        val c = a.getPixel((xi * a.width / 8).coerceIn(0, a.width - 1), (yi * a.height / 8).coerceIn(0, a.height - 1))
-        val r = android.graphics.Color.red(c) / 255.0
-        val g = android.graphics.Color.green(c) / 255.0
-        val b = android.graphics.Color.blue(c) / 255.0
-        val sat = max(r, max(g, b)) - min(r, min(g, b))
-        val wgt = 0.05 + sat * sat
-        rs += r * wgt
-        gs += g * wgt
-        bs += b * wgt
-        ws += wgt
-    }
-    return Color((rs / ws).toFloat(), (gs / ws).toFloat(), (bs / ws).toFloat())
-}

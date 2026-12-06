@@ -1841,7 +1841,6 @@ private fun FiveCover(item: MediaItem, p: Float, w: Dp, h: Dp, clock: State<Floa
     Box(
         Modifier
             .size(w * 0.78f)
-            .align(Alignment.Center)
             .zIndex(if (passing) 5f else -d)
             .blur(radius.dp)
             .clip(RoundedCornerShape(18.dp))
@@ -1853,9 +1852,12 @@ private fun FiveCover(item: MediaItem, p: Float, w: Dp, h: Dp, clock: State<Floa
                          else (1f - 0.22f * d.coerceAtMost(1f) - 0.05f * (d - 1f).coerceAtLeast(0f)) * breath
                 scaleX = sc
                 scaleY = sc
-                translationX = if (passing) kotlin.math.sin(t * 0.12f + ph) * 0.6f * w.toPx()
+                // Centrada en la pantalla: el desplazamiento se suma al centro
+                val cx = w.toPx() * 0.11f
+                val cy = (h.toPx() - w.toPx() * 0.78f) / 2f
+                translationX = cx + if (passing) kotlin.math.sin(t * 0.12f + ph) * 0.6f * w.toPx()
                                else side * d * 0.22f * w.toPx() + kotlin.math.sin(t * 0.35f + ph) * 0.025f * w.toPx()
-                translationY = if (passing) p * 0.2f * h.toPx()
+                translationY = cy + if (passing) p * 0.2f * h.toPx()
                                else p * 0.46f * h.toPx() + kotlin.math.sin(t * 0.5f + ph * 1.3f) * 0.02f * h.toPx()
                 alpha = if (passing) 0.85f else 1f - 0.12f * d.coerceAtMost(3f)
             }

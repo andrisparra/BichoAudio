@@ -1,5 +1,7 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.runtime.mutableIntStateOf
 import kotlin.math.cos
@@ -422,6 +424,30 @@ private fun PlayerScreen(
     val flat = level == 1
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     val cassetteT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "cassetteT")
+    // Casetera: ángulo de los carretes compartido por todos (solo el de adelante lo muestra) y dirección de búsqueda
+    val reelAngle = remember { mutableFloatStateOf(0f) }
+    var seekDir by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        var pending = 0f
+        while (true) {
+            withFrameNanos { now ->
+                val dt = if (last == 0L) 0f else (now - last) / 1_000_000_000f
+                last = now
+                if (seekDir == 0) {
+                    if (state.isPlaying) reelAngle.floatValue = (reelAngle.floatValue + dt * 200f) % 360f
+                } else {
+                    // Buscando: los carretes giran rápido y la canción avanza o retrocede en tiempo real
+                    reelAngle.floatValue = (reelAngle.floatValue + dt * 1200f * seekDir) % 360f
+                    pending += dt * 8000f * seekDir
+                    if (abs(pending) >= 100f) {
+                        state.seekBy(pending.toLong())
+                        pending = 0f
+                    }
+                }
+            }
+        }
+    }
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -672,7 +698,7 @@ private fun PlayerScreen(
                 )
             })
             if (cassetteT.value < 0.99f) CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
-            if (cassetteT.value > 0.01f) CassetteStack(covers, carousel, { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) }, state.isPlaying, onSettle, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = cassetteT.value })
+            if (cassetteT.value > 0.01f) CassetteStack(covers, carousel, { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) }, state.isPlaying, onSettle, scope, badgeId, reelAngle, Modifier.fillMaxSize().graphicsLayer { alpha = cassetteT.value })
             // Degradados suaves arriba y abajo: se funden con el fondo en vez de cortar la portada
             Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().height(carouselH * 0.12f)
@@ -880,10 +906,10 @@ private fun PlayerScreen(
             }
             }
             Spacer(Modifier.height(18.dp))
-            ProgressBar(state)
+            if (level == 2) CassetteDeck(state) { seekDir = it } else ProgressBar(state)
             Spacer(Modifier.height(16.dp))
             // Lista, ecualizador, casete, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
-            PlayerButtonsRow(
+            if (level != 2) PlayerButtonsRow(
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
                 cassetteOpen = cassetteOpen,
@@ -1471,6 +1497,7 @@ private fun CassetteStack(
     onSettle: (Int) -> Unit,
     scope: CoroutineScope,
     badgeId: String,
+    reel: State<Float>,
     modifier: Modifier
 ) {
     val n = queue.size
@@ -1479,12 +1506,6 @@ private fun CassetteStack(
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
     val count = if (n >= 2) 9 else 1
     val first = if (n >= 2) base - 4 else 0
-    val spin = rememberInfiniteTransition(label = "tape")
-    val spinT = spin.animateFloat(
-        0f, 360f,
-        infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
-        label = "spinT"
-    )
     Layout(
         modifier = modifier.pointerInput(n) {
             awaitEachGesture {
@@ -1511,7 +1532,7 @@ private fun CassetteStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCassette(item, i, carousel, playing, progress, spinT, badgeId)
+                    StackCassette(item, i, carousel, playing, progress, reel, badgeId)
                 }
             }
         }
@@ -1548,7 +1569,7 @@ private fun StackCassette(
     carousel: CarouselState,
     playing: Boolean,
     progress: () -> Float,
-    spinT: State<Float>,
+    reel: State<Float>,
     badgeId: String
 ) {
     val id = item.mediaId.toLongOrNull()
@@ -1556,14 +1577,23 @@ private fun StackCassette(
     val bmp = rememberArt(uri, 512) { abs(index - round(carousel.pos).toInt()) }
     val hiRes = rememberAudioInfo(id, null)?.hiRes == true
     val cream = Color(0xFFE9E4D2)
-    // Solo el casete de adelante es el que suena: los de atrás no giran ni gastan cinta
-    val front = abs(index - carousel.pos) < 0.5f
+    // Respiración suave con ritmo propio para cada casete (adelante y atrás)
+    val seed = abs(item.mediaId.hashCode())
+    val breath = rememberInfiniteTransition(label = "cassetteBreath").animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(2600 + seed % 2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "cassetteBreathT"
+    )
     // Valores del desgaste generados una sola vez por canción (no cambian en cada cuadro)
     val wearVals = remember(item.mediaId) {
         val r = java.util.Random(item.mediaId.hashCode().toLong())
         FloatArray(40) { r.nextFloat() }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
+        val k = 1f + 0.025f * breath.value
+        scaleX = k
+        scaleY = k
+    }) {
         val w = maxWidth
         val h = maxHeight
         // 1) Carcasa translúcida ahumada, desgaste (rayones, manchas, golpes) y sombra bajo el casete
@@ -1665,6 +1695,8 @@ private fun StackCassette(
         Canvas(Modifier.fillMaxSize()) {
             val cw = size.width
             val ch = size.height
+            // Solo el casete de adelante es el que suena: los de atrás no giran ni gastan cinta
+            val front = abs(index - carousel.pos) < 0.5f
             val p = if (front) progress().coerceIn(0f, 1f) else 0.5f
             drawRoundRect(
                 Color(0xE61E2126),
@@ -1687,7 +1719,7 @@ private fun StackCassette(
                 drawRect(Color(0x33D8D8E0), topLeft = Offset(x, wy + wh * 0.3f), size = androidx.compose.ui.geometry.Size(cw * 0.004f, wh * 0.4f))
             }
             val radius = cw * 0.052f
-            val spin = if (playing && front) spinT.value else 0f
+            val spin = if (front) reel.value else 0f
             listOf(cw * 0.292f, cw * 0.715f).forEach { cx ->
                 val c = Offset(cx, ch * 0.47f)
                 drawCircle(Color(0xFFB9BDC2), radius = radius * 1.06f, center = c)
@@ -1712,3 +1744,46 @@ private fun StackCassette(
     }
 }
 
+
+// Casetera: Play al centro, pausa a su lado, atrasar y adelantar en los extremos.
+// Atrasar/adelantar mantienen la búsqueda mientras se presionan (los carretes giran rápido).
+@Composable
+private fun CassetteDeck(state: PlayerState, onSeekDir: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DeckButton(Icons.Rounded.FastRewind, big = false, onTap = { state.seekBy(-5000) }, onHold = { on -> onSeekDir(if (on) -1 else 0) })
+        DeckButton(Icons.Rounded.Pause, big = false, onTap = { if (state.isPlaying) state.togglePlay() })
+        DeckButton(Icons.Rounded.PlayArrow, big = true, onTap = { if (!state.isPlaying) state.togglePlay() })
+        DeckButton(Icons.Rounded.FastForward, big = false, onTap = { state.seekBy(5000) }, onHold = { on -> onSeekDir(if (on) 1 else 0) })
+    }
+}
+
+@Composable
+private fun DeckButton(icon: ImageVector, big: Boolean, onTap: () -> Unit, onHold: ((Boolean) -> Unit)? = null) {
+    val size = if (big) 76.dp else 62.dp
+    val holdU = rememberUpdatedState(onHold)
+    val tapU = rememberUpdatedState(onTap)
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color.White)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        val hold = holdU.value
+                        if (hold != null) hold(true)
+                        tryAwaitRelease()
+                        if (hold != null) hold(false)
+                    },
+                    onTap = { tapU.value() }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, null, tint = Color(0xFF111111), modifier = Modifier.size(size * 0.52f))
+    }
+}

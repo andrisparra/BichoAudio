@@ -657,7 +657,7 @@ private fun PlayerScreen(
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
             Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
-                .blur(blurR)
+                .blur(if (level == 2) 0.dp else blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
@@ -725,7 +725,7 @@ private fun PlayerScreen(
         }
 
         // Disco CD 16 bits: aparece en el centro, gira, se acerca a la pantalla y se desvanece
-        if (cdOverlay) {
+        if (cdOverlay && level != 2) {
             val big = coverS * 0.62f
             CdDiscOverlay(
                 appear = cdAppear.asState(),
@@ -1551,13 +1551,18 @@ private fun StackCassette(
     spinT: State<Float>,
     badgeId: String
 ) {
-    val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+    val id = item.mediaId.toLongOrNull()
+    val uri = id?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 512) { abs(index - round(carousel.pos).toInt()) }
+    val hiRes = rememberAudioInfo(id, null)?.hiRes == true
     val cream = Color(0xFFE9E4D2)
+    // Solo el casete de adelante es el que suena: los de atrás no giran ni gastan cinta
+    val front = abs(index - carousel.pos) < 0.5f
+    val wear = java.util.Random(item.mediaId.hashCode().toLong())
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth
         val h = maxHeight
-        // 1) Carcasa de plástico ahumado translúcido, con brillo en los bordes y sombra en la parte baja
+        // 1) Carcasa translúcida ahumada, desgaste (rayones, manchas, golpes) y sombra bajo el casete
         Canvas(Modifier.fillMaxSize()) {
             val cw = size.width
             val ch = size.height
@@ -1573,6 +1578,13 @@ private fun StackCassette(
                 cornerRadius = CornerRadius(cw * 0.025f),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = cw * 0.004f)
             )
+            // Brillo de plástico en la franja superior
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color.Transparent), startY = 0f, endY = ch * 0.12f),
+                topLeft = Offset(cw * 0.02f, ch * 0.02f),
+                size = androidx.compose.ui.geometry.Size(cw * 0.96f, ch * 0.12f),
+                cornerRadius = CornerRadius(cw * 0.02f)
+            )
             // Parte inferior en trapecio, un poco más oscura
             val bottom = androidx.compose.ui.graphics.Path().apply {
                 moveTo(cw * 0.20f, ch * 0.74f)
@@ -1582,7 +1594,6 @@ private fun StackCassette(
                 close()
             }
             drawPath(bottom, Color(0x9914161A))
-            // Orificios de la parte inferior
             listOf(0.27f to 0.90f, 0.37f to 0.88f, 0.64f to 0.88f, 0.74f to 0.90f).forEach { (x, y) ->
                 drawRoundRect(
                     Color(0xFF0A0B0D),
@@ -1591,7 +1602,6 @@ private fun StackCassette(
                     cornerRadius = CornerRadius(cw * 0.01f)
                 )
             }
-            // Tornillos de las esquinas
             listOf(
                 Offset(cw * 0.05f, ch * 0.08f), Offset(cw * 0.95f, ch * 0.08f),
                 Offset(cw * 0.05f, ch * 0.92f), Offset(cw * 0.95f, ch * 0.92f)
@@ -1599,8 +1609,36 @@ private fun StackCassette(
                 drawCircle(Color(0xFF3A3E45), radius = cw * 0.024f, center = c)
                 drawCircle(Color(0xFF8A9099), radius = cw * 0.012f, center = c)
             }
+            // Desgaste: rayones finos, manchas de uso y golpes en las esquinas
+            repeat(6) {
+                val x0 = cw * (0.08f + wear.nextFloat() * 0.84f)
+                val y0 = ch * (0.05f + wear.nextFloat() * 0.9f)
+                val ang = wear.nextFloat() * 3.14f
+                val len = cw * (0.04f + wear.nextFloat() * 0.12f)
+                drawLine(
+                    Color(0x26FFFFFF), Offset(x0, y0),
+                    Offset(x0 + kotlin.math.cos(ang) * len, y0 + kotlin.math.sin(ang) * len),
+                    strokeWidth = cw * 0.0015f
+                )
+            }
+            repeat(3) {
+                drawCircle(
+                    Color(0x0FFFFFFF),
+                    radius = cw * (0.06f + wear.nextFloat() * 0.12f),
+                    center = Offset(cw * (0.15f + wear.nextFloat() * 0.7f), ch * (0.2f + wear.nextFloat() * 0.6f))
+                )
+            }
+            listOf(Offset(cw * 0.02f, ch * 0.5f), Offset(cw * 0.98f, ch * 0.3f)).forEach { c ->
+                drawCircle(Color(0x33FFFFFF), radius = cw * 0.008f, center = c)
+            }
+            // Sombra realista que el casete de adelante proyecta sobre los de atrás
+            drawRect(
+                brush = Brush.verticalGradient(listOf(Color(0x77000000), Color.Transparent), startY = ch, endY = ch * 1.14f),
+                topLeft = Offset(0f, ch),
+                size = androidx.compose.ui.geometry.Size(cw, ch * 0.14f)
+            )
         }
-        // 2) Carátula dentro de la ventana, con bordes redondeados
+        // 2) Carátula: se muestra desde la parte superior de la portada
         Box(
             Modifier
                 .offset(x = w * 0.06f, y = h * 0.12f)
@@ -1612,6 +1650,7 @@ private fun StackCassette(
                     bitmap = it,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1620,7 +1659,7 @@ private fun StackCassette(
         Canvas(Modifier.fillMaxSize()) {
             val cw = size.width
             val ch = size.height
-            val p = progress().coerceIn(0f, 1f)
+            val p = if (front) progress().coerceIn(0f, 1f) else 0.5f
             drawRoundRect(
                 Color(0xE61E2126),
                 topLeft = Offset(cw * 0.21f, ch * 0.35f),
@@ -1632,7 +1671,6 @@ private fun StackCassette(
             val ww = cw * 0.23f
             val wh = ch * 0.17f
             drawRect(Color(0xFF0E0D10), topLeft = Offset(wx, wy), size = androidx.compose.ui.geometry.Size(ww, wh))
-            // La cinta se gasta: el rollo de la izquierda se vacía y el de la derecha se llena
             val leftW = ww * (0.25f + 0.45f * (1f - p))
             val rightW = ww * (0.25f + 0.45f * p)
             val tape = Color(0xFF4A3A2E)
@@ -1643,10 +1681,9 @@ private fun StackCassette(
                 drawRect(Color(0x33D8D8E0), topLeft = Offset(x, wy + wh * 0.3f), size = androidx.compose.ui.geometry.Size(cw * 0.004f, wh * 0.4f))
             }
             val radius = cw * 0.052f
-            val spin = if (playing) spinT.value else 0f
+            val spin = if (playing && front) spinT.value else 0f
             listOf(cw * 0.292f, cw * 0.715f).forEach { cx ->
                 val c = Offset(cx, ch * 0.47f)
-                // Aro gris del buje y centro oscuro con dientes que giran
                 drawCircle(Color(0xFFB9BDC2), radius = radius * 1.06f, center = c)
                 drawCircle(Color(0xFF0B0C0E), radius = radius * 0.9f, center = c)
                 for (k in 0 until 6) {
@@ -1656,6 +1693,15 @@ private fun StackCassette(
                     drawCircle(cream, radius = radius * 0.15f, center = Offset(tx, ty))
                 }
             }
+        }
+        // 4) Logo Hi-Res al lado del agujero derecho (solo en canciones Hi-Res)
+        if (hiRes) {
+            Image(
+                painter = painterResource(R.drawable.hires_logo_gold),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.offset(x = w * 0.79f, y = h * 0.44f).size(w * 0.11f, h * 0.12f)
+            )
         }
     }
 }

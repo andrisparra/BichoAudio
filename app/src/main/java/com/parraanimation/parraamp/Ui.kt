@@ -666,6 +666,8 @@ private fun PlayerScreen(
 
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // Visualizador a pantalla completa: va detrás de las portadas
+        if (viz.style.full) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = Color.White, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f })
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
@@ -735,7 +737,7 @@ private fun PlayerScreen(
 
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
-        SpectrumView(
+        if (!vizStyle.full) SpectrumView(
             style = vizStyle,
             isPlaying = state.isPlaying,
             color = Color.White,

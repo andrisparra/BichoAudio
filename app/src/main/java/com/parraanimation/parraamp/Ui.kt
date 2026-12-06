@@ -1558,7 +1558,11 @@ private fun StackCassette(
     val cream = Color(0xFFE9E4D2)
     // Solo el casete de adelante es el que suena: los de atrás no giran ni gastan cinta
     val front = abs(index - carousel.pos) < 0.5f
-    val wear = java.util.Random(item.mediaId.hashCode().toLong())
+    // Valores del desgaste generados una sola vez por canción (no cambian en cada cuadro)
+    val wearVals = remember(item.mediaId) {
+        val r = java.util.Random(item.mediaId.hashCode().toLong())
+        FloatArray(40) { r.nextFloat() }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth
         val h = maxHeight
@@ -1610,11 +1614,13 @@ private fun StackCassette(
                 drawCircle(Color(0xFF8A9099), radius = cw * 0.012f, center = c)
             }
             // Desgaste: rayones finos, manchas de uso y golpes en las esquinas
+            var wi = 0
+            fun nxt(): Float = wearVals[wi++]
             repeat(6) {
-                val x0 = cw * (0.08f + wear.nextFloat() * 0.84f)
-                val y0 = ch * (0.05f + wear.nextFloat() * 0.9f)
-                val ang = wear.nextFloat() * 3.14f
-                val len = cw * (0.04f + wear.nextFloat() * 0.12f)
+                val x0 = cw * (0.08f + nxt() * 0.84f)
+                val y0 = ch * (0.05f + nxt() * 0.9f)
+                val ang = nxt() * 3.14f
+                val len = cw * (0.04f + nxt() * 0.12f)
                 drawLine(
                     Color(0x26FFFFFF), Offset(x0, y0),
                     Offset(x0 + kotlin.math.cos(ang) * len, y0 + kotlin.math.sin(ang) * len),
@@ -1624,8 +1630,8 @@ private fun StackCassette(
             repeat(3) {
                 drawCircle(
                     Color(0x0FFFFFFF),
-                    radius = cw * (0.06f + wear.nextFloat() * 0.12f),
-                    center = Offset(cw * (0.15f + wear.nextFloat() * 0.7f), ch * (0.2f + wear.nextFloat() * 0.6f))
+                    radius = cw * (0.06f + nxt() * 0.12f),
+                    center = Offset(cw * (0.15f + nxt() * 0.7f), ch * (0.2f + nxt() * 0.6f))
                 )
             }
             listOf(Offset(cw * 0.02f, ch * 0.5f), Offset(cw * 0.98f, ch * 0.3f)).forEach { c ->

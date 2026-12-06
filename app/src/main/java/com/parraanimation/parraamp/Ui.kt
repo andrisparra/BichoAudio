@@ -407,27 +407,17 @@ private fun PlayerScreen(
     // Modo búsqueda (botón de lista): la portada de adelante se echa atrás y el carrusel muestra la lista para buscar
     var browse by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    // Estilo del carrusel: 1 = clásico (pila vertical), 2 = plano (fila horizontal). Se recuerda para la próxima vez
+    // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     var level by remember {
-        mutableIntStateOf(stylePrefs.getInt("carousel_style", if (stylePrefs.getBoolean("flat_carousel", false)) 1 else 0))
+        mutableIntStateOf(
+            stylePrefs.getInt("carousel_style", if (stylePrefs.getBoolean("flat_carousel", false)) 1 else 0)
+                .let { if (it == 1) 1 else 0 }
+        )
     }
     val flat = level == 1
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
-    val cassetteT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "cassetteT")
-    // Casetera: ángulo de los carretes compartido por todos (solo el de adelante lo muestra) y dirección de búsqueda
-    val reelAngle = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        var last = 0L
-        while (true) {
-            withFrameNanos { now ->
-                val dt = if (last == 0L) 0f else (now - last) / 1_000_000_000f
-                last = now
-                if (state.isPlaying) reelAngle.floatValue = (reelAngle.floatValue + dt * 200f) % 360f
-            }
-        }
-    }
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -436,8 +426,8 @@ private fun PlayerScreen(
         }
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
-    // Deslizamiento infinito entre los tres carruseles: del casete se vuelve al clásico sin pasar por el plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 3 + 3) % 3) }
+    // Deslizamiento infinito entre los dos carruseles: clásico y plano
+    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 2 + 2) % 2) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -465,6 +455,17 @@ private fun PlayerScreen(
     // Visualizador de espectro: modelo elegido
     val ctx = LocalContext.current
     val viz = remember { SpectrumSettings(ctx) }
+    // Color más intenso de la portada que suena: tiñe todos los visualizadores (cambia suave entre canciones)
+    val vizArt = rememberArt(
+        remember(state.item?.mediaId) {
+            state.item?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+        },
+        800
+    )
+    val vizTarget by produceState(Color.White, vizArt) {
+        value = vizArt?.let { kotlinx.coroutines.withContext(Dispatchers.Default) { vividColorOf(it) } } ?: Color.White
+    }
+    val vizColor by androidx.compose.animation.animateColorAsState(vizTarget, tween(700), label = "vizColor")
 
     // Calidad del archivo
     val probed = rememberAudioInfo(state.item?.mediaId?.toLongOrNull(), null)
@@ -667,17 +668,16 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Visualizador a pantalla completa: va detrás de las portadas
-        if (viz.style.full) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = Color.White, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f })
+        if (viz.style.full) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f })
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
             Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
-                .blur(if (level == 2) 0.dp else blurR)
+                .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
-            if (cassetteT.value < 0.99f) CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
-            if (cassetteT.value > 0.01f) CassetteStack(covers, carousel, { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) }, state.isPlaying, onSettle, scope, badgeId, reelAngle, Modifier.fillMaxSize().graphicsLayer { alpha = cassetteT.value })
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize())
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -697,7 +697,7 @@ private fun PlayerScreen(
         }
 
         // Logo Hi-Res de la animación: aparece en el centro y se acerca rápido a la pantalla
-        if (logoOverlay && level != 2) {
+        if (logoOverlay) {
             val big = coverS * 0.62f
             Image(
                 painter = painterResource(R.drawable.hires_logo_gold),
@@ -719,7 +719,7 @@ private fun PlayerScreen(
         }
 
         // Disco CD 16 bits: aparece en el centro, gira, se acerca a la pantalla y se desvanece
-        if (cdOverlay && level != 2) {
+        if (cdOverlay) {
             val big = coverS * 0.62f
             CdDiscOverlay(
                 appear = cdAppear.asState(),
@@ -729,18 +729,14 @@ private fun PlayerScreen(
             )
         }
 
-        // Página del casete: se abre y se cierra con el botón del casete (o con el botón atrás)
-        var cassetteOpen by remember { mutableStateOf(false) }
-        BackHandler(enabled = cassetteOpen) { cassetteOpen = false }
         BackHandler(enabled = browse) { exitBrowse() }
-        val textAlpha by animateFloatAsState(if (cassetteOpen) 0f else 1f, tween(280), label = "textAlpha")
 
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
         if (!vizStyle.full) SpectrumView(
             style = vizStyle,
             isPlaying = state.isPlaying,
-            color = Color.White,
+            color = vizColor,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
                 .graphicsLayer { alpha = SPECTRUM_OPACITY * (1f - flatT.value) }
         )
@@ -756,21 +752,6 @@ private fun PlayerScreen(
                             1f to Color.Black.copy(alpha = 0.62f)
                         )
                     )
-            )
-        }
-
-        AnimatedVisibility(
-            visible = cassetteOpen,
-            modifier = Modifier.fillMaxSize(),
-            enter = fadeIn(tween(340)) + scaleIn(initialScale = 0.9f, animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-            exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.95f, animationSpec = tween(220))
-        ) {
-            CassetteOverlay(
-                state = state,
-                title = md?.title?.toString() ?: "",
-                artist = md?.artist?.toString() ?: "",
-                album = md?.albumTitle?.toString() ?: "",
-                quality = infoState.line,
             )
         }
 
@@ -820,14 +801,12 @@ private fun PlayerScreen(
             if (flatT.value < 0.5f) {
             // Calidad arriba de los títulos: oro para Hi-Res, plata para 16 bits
             QualityInfo(infoState) {
-                if (cassetteOpen) return@QualityInfo
                 viz.next()
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
             Spacer(Modifier.height(10.dp))
-            // Con el casete abierto los textos se desvanecen (el casete ya los muestra) pero su espacio se conserva
             Column(
-                Modifier.graphicsLayer { alpha = textAlpha },
+                Modifier,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
             val text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: "")
@@ -863,7 +842,7 @@ private fun PlayerScreen(
                         )
                     }
                 }
-                IconButton(onClick = { if (!cassetteOpen) favs.toggle(mediaId) }, modifier = Modifier.align(Alignment.TopEnd)) {
+                IconButton(onClick = { favs.toggle(mediaId) }, modifier = Modifier.align(Alignment.TopEnd)) {
                     Icon(
                         if (isFav) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, null,
                         tint = if (isFav) Color(0xFFF3D468) else Color.White.copy(alpha = 0.8f),
@@ -876,14 +855,12 @@ private fun PlayerScreen(
             Spacer(Modifier.height(18.dp))
             ProgressBar(state)
             Spacer(Modifier.height(16.dp))
-            // Lista, ecualizador, casete, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
+            // Lista, ecualizador, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
             PlayerButtonsRow(
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
-                cassetteOpen = cassetteOpen,
                 onList = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
-                onCassette = { cassetteOpen = !cassetteOpen },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -1430,164 +1407,5 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (I
             if (!change.pressed) done = true
         }
         if (abs(dx) >= minDx && abs(dx) > abs(dy) * 1.6f) onSwipe(if (dx < 0f) 1 else -1)
-    }
-}
-
-// ---- Carrusel 3: casetes 3D. Se desliza en vertical igual que el clásico ----
-@Composable
-private fun CassetteStack(
-    queue: List<MediaItem>,
-    carousel: CarouselState,
-    progress: () -> Float,
-    playing: Boolean,
-    onSettle: (Int) -> Unit,
-    scope: CoroutineScope,
-    badgeId: String,
-    reel: State<Float>,
-    modifier: Modifier
-) {
-    val n = queue.size
-    if (n == 0) return
-    val settleU = rememberUpdatedState(onSettle)
-    val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
-    val count = if (n >= 2) 9 else 1
-    val first = if (n >= 2) base - 4 else 0
-    Layout(
-        modifier = modifier.pointerInput(n) {
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                val tracker = VelocityTracker()
-                // Mismo paso que en la pantalla: 37 % del alto del casete (se montan como en la referencia)
-                val pitch = size.width * 0.9f * 0.66f * 0.37f
-                val ok = verticalDrag(down.id) { change ->
-                    tracker.addPosition(change.uptimeMillis, change.position)
-                    val dy = change.positionChange().y
-                    if (n > 1) carousel.dragBy(-dy / pitch)
-                    change.consume()
-                }
-                if (n > 1) {
-                    val v = if (ok) -tracker.calculateVelocity().y / pitch else 0f
-                    val c0 = round(carousel.pos)
-                    val target = round(carousel.pos + v * 0.22f).coerceIn(c0 - 6f, c0 + 6f)
-                    settleU.value(target.toInt())
-                    carousel.settle(scope, target, v)
-                }
-            }
-        },
-        content = {
-            for (i in first until first + count) {
-                key(i) {
-                    val item = queue[Math.floorMod(i, n)]
-                    StackCassette(item, i, carousel, playing, progress, reel, badgeId)
-                }
-            }
-        }
-    ) { measurables, constraints ->
-        val w = constraints.maxWidth
-        val h = constraints.maxHeight
-        val cw = (w * 0.9f).roundToInt()
-        val ch = (cw * 0.66f).roundToInt()
-        val pitch = ch * 0.37f                       // se montan unos sobre otros, como en la referencia
-        val placeables = measurables.map { it.measure(Constraints.fixed(cw, ch)) }
-        layout(w, h) {
-            val pos = carousel.pos
-            placeables.forEachIndexed { idx, pl ->
-                val p = (first + idx) - pos
-                val ap = abs(p)
-                if (ap < 3.6f) {
-                    val sc = 1f - 0.06f * ap      // los de atrás se ven un poco más chicos
-                    val alpha = ((3.6f - ap) / 0.6f).coerceIn(0f, 1f)
-                    pl.placeWithLayer((w - cw) / 2, (h / 2f - ch / 2f + p * pitch).roundToInt(), if (ap < 0.5f) 100f else -ap) {
-                        scaleX = sc
-                        scaleY = sc
-                        this.alpha = alpha
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StackCassette(
-    item: MediaItem,
-    index: Int,
-    carousel: CarouselState,
-    playing: Boolean,
-    progress: () -> Float,
-    reel: State<Float>,
-    badgeId: String
-) {
-    val id = item.mediaId.toLongOrNull()
-    val uri = id?.let { ContentUris.withAppendedId(audioCollection(), it) }
-    val bmp = rememberArt(uri, 512) { abs(index - round(carousel.pos).toInt()) }
-    val hiRes = rememberAudioInfo(id, null)?.hiRes == true
-    // Respiración suave con ritmo propio para cada casete (adelante y atrás)
-    val seed = abs(item.mediaId.hashCode())
-    val breath = rememberInfiniteTransition(label = "cassetteBreath").animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(2600 + seed % 2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "cassetteBreathT"
-    )
-    // Valores del desgaste generados una sola vez por canción (no cambian en cada cuadro)
-    val wearVals = remember(item.mediaId) {
-        val r = java.util.Random(item.mediaId.hashCode().toLong())
-        FloatArray(40) { r.nextFloat() }
-    }
-    // Solo el casete de adelante suena: los de atrás no giran ni gastan cinta.
-    // Se lee con derivedStateOf para que solo se redibuje cuando cambia de lugar.
-    val front by remember(index, carousel) { derivedStateOf { abs(index - carousel.pos) < 0.5f } }
-    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
-        // Respiración suave de cada casete
-        val k = 1f + 0.025f * breath.value
-        scaleX = k
-        scaleY = k
-    }) {
-        val w = maxWidth
-        val h = maxHeight
-        // 1) Carcasa de plástico opaco, parte inferior, tornillos y desgaste (no cambia, se dibuja una vez)
-        Canvas(Modifier.fillMaxSize()) { drawCassetteBody(wearVals) }
-        // 2) Carátula: se muestra desde la parte superior de la portada, con la forma de la etiqueta
-        Box(
-            Modifier
-                .offset(x = w * 0.057f, y = h * 0.082f)
-                .size(w * 0.89f, h * 0.648f)
-                .clip(CassetteLabelShape)
-        ) {
-            bmp?.let {
-                Image(
-                    bitmap = it,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-        // 3) Brillo de la etiqueta, letra A, pastilla central y ventana de la cinta
-        Canvas(Modifier.fillMaxSize()) { drawCassetteFront() }
-        // 4) Carretes: la cinta se gasta con la canción (solo en el casete de adelante)
-        Canvas(Modifier.fillMaxSize()) {
-            val isFront = front
-            val p = if (isFront) progress().coerceIn(0f, 1f) else 0.5f
-            val spin = if (isFront) reel.value else 0f
-            drawCassetteReels(p, spin)
-        }
-        // 5) Logo Hi-Res abajo a la derecha de la etiqueta (solo en canciones Hi-Res)
-        if (hiRes) {
-            Image(
-                painter = painterResource(R.drawable.hires_logo_gold),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.offset(x = w * 0.842f, y = h * 0.585f).size(w * 0.095f, h * 0.135f)
-            )
-        }
-        // 6) Los casetes de atrás se oscurecen con la distancia (siguen opacos, sin transparencia)
-        Canvas(Modifier.fillMaxSize()) {
-            val d = (abs(index - carousel.pos) * 0.28f).coerceAtMost(0.8f)
-            if (d > 0.01f) {
-                drawRoundRect(Color.Black.copy(alpha = d), cornerRadius = CornerRadius(size.width * 0.03f))
-            }
-        }
     }
 }

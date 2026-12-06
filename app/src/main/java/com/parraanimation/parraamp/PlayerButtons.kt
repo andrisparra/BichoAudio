@@ -51,18 +51,16 @@ private val ButtonGold = Color(0xFFFCE373)
 private val ButtonDark = Color(0xFF26262A)
 
 /**
- * Los cinco botones de debajo de la barra de progreso (siempre visibles):
- * lista de canciones, ecualizador, casete, repetir y aleatorio.
+ * Los cuatro botones de debajo de la barra de progreso (siempre visibles):
+ * lista de canciones, ecualizador, repetir y aleatorio.
  * Al abrir la pantalla entran uno tras otro; al tocarlos se encogen y rebotan con un resorte suave.
  */
 @Composable
 fun PlayerButtonsRow(
     shuffle: Boolean,
     repeatMode: Int,
-    cassetteOpen: Boolean,
     onList: () -> Unit,
     onEqualizer: () -> Unit,
-    onCassette: () -> Unit,
     onRepeat: () -> Unit,
     onShuffle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -78,10 +76,7 @@ fun PlayerButtonsRow(
         RoundButton(index = 1, active = true, onClick = onEqualizer) { tint ->
             Icon(Icons.Rounded.Tune, contentDescription = "Equalizer", tint = tint, modifier = Modifier.size(24.dp))
         }
-        RoundButton(index = 2, active = true, gold = cassetteOpen, onClick = onCassette) { tint ->
-            CassetteIcon(tint)
-        }
-        RoundButton(index = 3, active = repeatMode != Player.REPEAT_MODE_OFF, onClick = onRepeat) { tint ->
+        RoundButton(index = 2, active = repeatMode != Player.REPEAT_MODE_OFF, onClick = onRepeat) { tint ->
             Crossfade(targetState = repeatMode == Player.REPEAT_MODE_ONE, animationSpec = tween(200), label = "repeatIcon") { one ->
                 Icon(
                     if (one) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
@@ -89,7 +84,7 @@ fun PlayerButtonsRow(
                 )
             }
         }
-        RoundButton(index = 4, active = shuffle, onClick = onShuffle) { tint ->
+        RoundButton(index = 3, active = shuffle, onClick = onShuffle) { tint ->
             Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = tint, modifier = Modifier.size(24.dp))
         }
     }
@@ -149,24 +144,4 @@ private fun RoundButton(
             },
         contentAlignment = Alignment.Center,
     ) { icon(fg) }
-}
-
-/** Icono de casete dibujado a mano (Material no trae uno). */
-@Composable
-private fun CassetteIcon(tint: Color) {
-    Canvas(Modifier.size(26.dp)) {
-        val w = size.width
-        val h = size.height
-        val sw = 2.dp.toPx()
-        drawRoundRect(tint, Offset(w * 0.06f, h * 0.2f), Size(w * 0.88f, h * 0.6f), CornerRadius(w * 0.1f), style = Stroke(sw))
-        drawCircle(tint, w * 0.1f, Offset(w * 0.34f, h * 0.46f), style = Stroke(sw * 0.8f))
-        drawCircle(tint, w * 0.1f, Offset(w * 0.66f, h * 0.46f), style = Stroke(sw * 0.8f))
-        val p = Path().apply {
-            moveTo(w * 0.26f, h * 0.8f)
-            lineTo(w * 0.34f, h * 0.62f)
-            lineTo(w * 0.66f, h * 0.62f)
-            lineTo(w * 0.74f, h * 0.8f)
-        }
-        drawPath(p, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
 }

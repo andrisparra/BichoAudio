@@ -1583,11 +1583,14 @@ private fun StackCassette(
         FloatArray(40) { r.nextFloat() }
     }
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
-        val k = 1f + 0.025f * breath.value
+        // Se acerca a la cámara al respirar y al levitar: crece, sube y se inclina hacia el espectador
+        val k = 1f + 0.025f * breath.value + 0.05f * float.value
         scaleX = k
         scaleY = k
         translationY = (float.value - 0.5f) * 16.dp.toPx()
         rotationZ = (breath.value - 0.5f) * 0.6f
+        rotationX = (float.value - 0.5f) * 5f
+        cameraDistance = 14f * density
     }) {
         val w = maxWidth
         val h = maxHeight

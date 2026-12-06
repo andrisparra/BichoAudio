@@ -1496,7 +1496,7 @@ private fun CassetteStack(
                 val ap = abs(p)
                 if (ap < 3.6f) {
                     val sc = 1f - 0.06f * ap      // los de atrás se ven un poco más chicos
-                    val alpha = ((3.6f - ap) / 1.2f).coerceIn(0f, 1f)
+                    val alpha = ((3.6f - ap) / 0.6f).coerceIn(0f, 1f)
                     pl.placeWithLayer((w - cw) / 2, (h / 2f - ch / 2f + p * pitch).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         scaleX = sc
                         scaleY = sc
@@ -1522,7 +1522,6 @@ private fun StackCassette(
     val uri = id?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 512) { abs(index - round(carousel.pos).toInt()) }
     val hiRes = rememberAudioInfo(id, null)?.hiRes == true
-    val cream = Color(0xFFE9E4D2)
     // Respiración suave con ritmo propio para cada casete (adelante y atrás)
     val seed = abs(item.mediaId.hashCode())
     val breath = rememberInfiniteTransition(label = "cassetteBreath").animateFloat(
@@ -1535,6 +1534,9 @@ private fun StackCassette(
         val r = java.util.Random(item.mediaId.hashCode().toLong())
         FloatArray(40) { r.nextFloat() }
     }
+    // Solo el casete de adelante suena: los de atrás no giran ni gastan cinta.
+    // Se lee con derivedStateOf para que solo se redibuje cuando cambia de lugar.
+    val front by remember(index, carousel) { derivedStateOf { abs(index - carousel.pos) < 0.5f } }
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer {
         // Respiración suave de cada casete
         val k = 1f + 0.025f * breath.value
@@ -1543,77 +1545,14 @@ private fun StackCassette(
     }) {
         val w = maxWidth
         val h = maxHeight
-        // 1) Carcasa translúcida ahumada, desgaste (rayones, manchas, golpes) y sombra bajo el casete
-        Canvas(Modifier.fillMaxSize()) {
-            val cw = size.width
-            val ch = size.height
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(Color(0xB35A5F67), Color(0xD92E3238), Color(0xF21A1C20)),
-                    startY = 0f, endY = ch
-                ),
-                cornerRadius = CornerRadius(cw * 0.025f)
-            )
-            drawRoundRect(
-                color = Color(0x40FFFFFF),
-                cornerRadius = CornerRadius(cw * 0.025f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = cw * 0.004f)
-            )
-            // Parte inferior en trapecio, un poco más oscura
-            val bottom = androidx.compose.ui.graphics.Path().apply {
-                moveTo(cw * 0.20f, ch * 0.74f)
-                lineTo(cw * 0.80f, ch * 0.74f)
-                lineTo(cw * 0.84f, ch * 0.97f)
-                lineTo(cw * 0.16f, ch * 0.97f)
-                close()
-            }
-            drawPath(bottom, Color(0x9914161A))
-            listOf(0.27f to 0.90f, 0.37f to 0.88f, 0.64f to 0.88f, 0.74f to 0.90f).forEach { (x, y) ->
-                drawRoundRect(
-                    Color(0xFF0A0B0D),
-                    topLeft = Offset(cw * x - cw * 0.022f, ch * y - ch * 0.04f),
-                    size = androidx.compose.ui.geometry.Size(cw * 0.044f, ch * 0.08f),
-                    cornerRadius = CornerRadius(cw * 0.01f)
-                )
-            }
-            listOf(
-                Offset(cw * 0.05f, ch * 0.08f), Offset(cw * 0.95f, ch * 0.08f),
-                Offset(cw * 0.05f, ch * 0.92f), Offset(cw * 0.95f, ch * 0.92f)
-            ).forEach { c ->
-                drawCircle(Color(0xFF3A3E45), radius = cw * 0.024f, center = c)
-                drawCircle(Color(0xFF8A9099), radius = cw * 0.012f, center = c)
-            }
-            // Desgaste: rayones finos, manchas de uso y golpes en las esquinas
-            var wi = 0
-            fun nxt(): Float = wearVals[wi++]
-            repeat(6) {
-                val x0 = cw * (0.08f + nxt() * 0.84f)
-                val y0 = ch * (0.05f + nxt() * 0.9f)
-                val ang = nxt() * 3.14f
-                val len = cw * (0.04f + nxt() * 0.12f)
-                drawLine(
-                    Color(0x26FFFFFF), Offset(x0, y0),
-                    Offset(x0 + kotlin.math.cos(ang) * len, y0 + kotlin.math.sin(ang) * len),
-                    strokeWidth = cw * 0.0015f
-                )
-            }
-            repeat(3) {
-                drawCircle(
-                    Color(0x0FFFFFFF),
-                    radius = cw * (0.06f + nxt() * 0.12f),
-                    center = Offset(cw * (0.15f + nxt() * 0.7f), ch * (0.2f + nxt() * 0.6f))
-                )
-            }
-            listOf(Offset(cw * 0.02f, ch * 0.5f), Offset(cw * 0.98f, ch * 0.3f)).forEach { c ->
-                drawCircle(Color(0x33FFFFFF), radius = cw * 0.008f, center = c)
-            }
-        }
-        // 2) Carátula: se muestra desde la parte superior de la portada
+        // 1) Carcasa de plástico opaco, parte inferior, tornillos y desgaste (no cambia, se dibuja una vez)
+        Canvas(Modifier.fillMaxSize()) { drawCassetteBody(wearVals) }
+        // 2) Carátula: se muestra desde la parte superior de la portada, con la forma de la etiqueta
         Box(
             Modifier
-                .offset(x = w * 0.06f, y = h * 0.12f)
-                .size(w * 0.88f, h * 0.60f)
-                .clip(RoundedCornerShape(w * 0.012f))
+                .offset(x = w * 0.057f, y = h * 0.082f)
+                .size(w * 0.89f, h * 0.648f)
+                .clip(CassetteLabelShape)
         ) {
             bmp?.let {
                 Image(
@@ -1625,55 +1564,30 @@ private fun StackCassette(
                 )
             }
         }
-        // 3) Pastilla de los carretes, ventana de la cinta y los carretes con sus dientes
+        // 3) Brillo de la etiqueta, letra A, pastilla central y ventana de la cinta
+        Canvas(Modifier.fillMaxSize()) { drawCassetteFront() }
+        // 4) Carretes: la cinta se gasta con la canción (solo en el casete de adelante)
         Canvas(Modifier.fillMaxSize()) {
-            val cw = size.width
-            val ch = size.height
-            // Solo el casete de adelante es el que suena: los de atrás no giran ni gastan cinta
-            val front = abs(index - carousel.pos) < 0.5f
-            val p = if (front) progress().coerceIn(0f, 1f) else 0.5f
-            drawRoundRect(
-                Color(0xE61E2126),
-                topLeft = Offset(cw * 0.21f, ch * 0.35f),
-                size = androidx.compose.ui.geometry.Size(cw * 0.59f, ch * 0.24f),
-                cornerRadius = CornerRadius(ch * 0.12f)
-            )
-            val wx = cw * 0.39f
-            val wy = ch * 0.385f
-            val ww = cw * 0.23f
-            val wh = ch * 0.17f
-            drawRect(Color(0xFF0E0D10), topLeft = Offset(wx, wy), size = androidx.compose.ui.geometry.Size(ww, wh))
-            val leftW = ww * (0.25f + 0.45f * (1f - p))
-            val rightW = ww * (0.25f + 0.45f * p)
-            val tape = Color(0xFF4A3A2E)
-            drawRect(tape, topLeft = Offset(wx, wy), size = androidx.compose.ui.geometry.Size(leftW, wh))
-            drawRect(tape, topLeft = Offset(wx + ww - rightW, wy), size = androidx.compose.ui.geometry.Size(rightW, wh))
-            for (k in 1..7) {
-                val x = wx + ww * k / 8f
-                drawRect(Color(0x33D8D8E0), topLeft = Offset(x, wy + wh * 0.3f), size = androidx.compose.ui.geometry.Size(cw * 0.004f, wh * 0.4f))
-            }
-            val radius = cw * 0.052f
-            val spin = if (front) reel.value else 0f
-            listOf(cw * 0.292f, cw * 0.715f).forEach { cx ->
-                val c = Offset(cx, ch * 0.47f)
-                drawCircle(Color(0xFFB9BDC2), radius = radius * 1.06f, center = c)
-                drawCircle(Color(0xFF0B0C0E), radius = radius * 0.9f, center = c)
-                for (k in 0 until 6) {
-                    val ang = Math.toRadians((spin + k * 60f).toDouble())
-                    val tx = c.x + kotlin.math.cos(ang).toFloat() * radius * 0.78f
-                    val ty = c.y + kotlin.math.sin(ang).toFloat() * radius * 0.78f
-                    drawCircle(cream, radius = radius * 0.15f, center = Offset(tx, ty))
-                }
-            }
+            val isFront = front
+            val p = if (isFront) progress().coerceIn(0f, 1f) else 0.5f
+            val spin = if (isFront) reel.value else 0f
+            drawCassetteReels(p, spin)
         }
-        // 4) Logo Hi-Res al lado del agujero derecho (solo en canciones Hi-Res)
+        // 5) Logo Hi-Res abajo a la derecha de la etiqueta (solo en canciones Hi-Res)
         if (hiRes) {
             Image(
                 painter = painterResource(R.drawable.hires_logo_gold),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.offset(x = w * 0.79f, y = h * 0.44f).size(w * 0.11f, h * 0.12f)
+                modifier = Modifier.offset(x = w * 0.842f, y = h * 0.585f).size(w * 0.095f, h * 0.135f)
             )
+        }
+        // 6) Los casetes de atrás se oscurecen con la distancia (siguen opacos, sin transparencia)
+        Canvas(Modifier.fillMaxSize()) {
+            val d = (abs(index - carousel.pos) * 0.28f).coerceAtMost(0.8f)
+            if (d > 0.01f) {
+                drawRoundRect(Color.Black.copy(alpha = d), cornerRadius = CornerRadius(size.width * 0.03f))
+            }
         }
     }
 }

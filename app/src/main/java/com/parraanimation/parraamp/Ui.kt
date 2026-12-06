@@ -430,6 +430,21 @@ private fun PlayerScreen(
             }
         }
     }
+    // Graves de la música para mover el fondo del carrusel 4 (se lee del analizador que ya existe)
+    val bassLevel = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val bands = FloatArray(SpectrumTap.BANDS)
+        var smooth = 0f
+        while (true) {
+            withFrameNanos {
+                SpectrumTap.heartbeat()
+                val ok = state.isPlaying && SpectrumTap.sample(bands, true)
+                val b = if (ok) (bands[0] + bands[1] + bands[2] + bands[3]) / 4f else 0f
+                smooth += (b - smooth) * 0.2f
+                bassLevel.floatValue = smooth.coerceIn(0f, 1f)
+            }
+        }
+    }
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -662,6 +677,29 @@ private fun PlayerScreen(
 
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // Fondo translúcido desenfocado con la portada que suena (solo en el carrusel 4)
+        val curItem = covers.getOrNull(state.index)
+        val bgUri = curItem?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
+        val bgBmp = rememberArt(bgUri, 256)
+        if (limpioT.value > 0.01f) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = limpioT.value }) {
+                bgBmp?.let {
+                    Image(
+                        bitmap = it,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.6f,
+                        modifier = Modifier.fillMaxSize().blur(50.dp).graphicsLayer {
+                            // Se mueve y pulsa con los graves de la música que suena
+                            val b = bassLevel.floatValue
+                            scaleX = 1.08f + 0.08f * b
+                            scaleY = 1.08f + 0.08f * b
+                        }
+                    )
+                }
+                Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
+            }
+        }
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
@@ -670,24 +708,6 @@ private fun PlayerScreen(
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
-            // Fondo translúcido desenfocado con la portada que suena (solo en el carrusel 4)
-            val curItem = covers.getOrNull(state.index)
-            val bgUri = curItem?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
-            val bgBmp = rememberArt(bgUri, 256)
-            if (limpioT.value > 0.01f) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = limpioT.value }) {
-                    bgBmp?.let {
-                        Image(
-                            bitmap = it,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            alpha = 0.6f,
-                            modifier = Modifier.fillMaxSize().blur(50.dp)
-                        )
-                    }
-                    Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
-                }
-            }
             if (cassetteT.value < 0.99f) CoverStack(covers, carousel, pauseScale, breathScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - cassetteT.value })
             if (cassetteT.value > 0.01f) CassetteStack(covers, carousel, { state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L) }, state.isPlaying, onSettle, scope, badgeId, reelAngle, Modifier.fillMaxSize().graphicsLayer { alpha = cassetteT.value })
             // Destello de pausa o reproducción
@@ -749,7 +769,7 @@ private fun PlayerScreen(
 
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
-        SpectrumView(
+        if (limpioT.value < 0.99f) SpectrumView(
             style = vizStyle,
             isPlaying = state.isPlaying,
             color = Color.White,
@@ -760,7 +780,7 @@ private fun PlayerScreen(
         if (vizStyle != SpectrumStyle.OFF) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
-                    .graphicsLayer { alpha = 1f - flatT.value }
+                    .graphicsLayer { alpha = (1f - flatT.value) * (1f - limpioT.value) }
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,

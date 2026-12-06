@@ -723,7 +723,7 @@ private fun PlayerScreen(
         }
 
         // Disco CD 16 bits: aparece en el centro, gira, se acerca a la pantalla y se desvanece
-        if (cdOverlay) {
+        if (cdOverlay && flatT.value < 0.5f) {
             val big = coverS * 0.62f
             CdDiscOverlay(
                 appear = cdAppear.asState(),
@@ -862,6 +862,7 @@ private fun PlayerScreen(
                     forward = forward,
                     info = infoState,
                     hiRes = hiRes,
+                    cd = cdQuality,
                     isFav = isFav,
                     onFav = { favs.toggle(mediaId) }
                 )
@@ -1013,9 +1014,28 @@ private fun StackCover(
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
     // Esquinas: redondeadas en el estilo plano; el clásico se queda como estaba
     val cornerShape = RoundedCornerShape(16.dp)
+    // Levitación y respiración: cada portada tiene su propio ritmo (solo en el estilo 2)
+    val lev = rememberInfiniteTransition(label = "lev$index")
+    val levY by lev.animateFloat(
+        -1f, 1f,
+        infiniteRepeatable(tween(2900 + index.mod(7) * 310, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "levY"
+    )
+    val breath by lev.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(3300 + index.mod(5) * 430, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breath"
+    )
     Box(
         Modifier.fillMaxSize()
             .clip(cornerShape).background(Panel)
+            .graphicsLayer {
+                val f = flatT.value
+                translationY = levY * 7.dp.toPx() * f
+                val br = 1f + 0.012f * breath * f
+                scaleX = br
+                scaleY = br
+            }
             .drawWithContent {
                 drawContent()
                 val ap = abs(index - carousel.pos)
@@ -1532,6 +1552,7 @@ private fun StyleTwoInfo(
     forward: Boolean,
     info: InfoState,
     hiRes: Boolean,
+    cd: Boolean,
     isFav: Boolean,
     onFav: () -> Unit
 ) {
@@ -1590,6 +1611,20 @@ private fun StyleTwoInfo(
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(44.dp)
+            )
+        }
+        // Logo CD QUALITY: misma posición que el Hi-Res, para canciones de 16 bits
+        AnimatedVisibility(
+            visible = cd && !hiRes,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            enter = fadeIn(tween(500, delayMillis = 200)) + scaleIn(initialScale = 0.8f, animationSpec = tween(500, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(250))
+        ) {
+            Image(
+                painter = painterResource(R.drawable.cd_quality_logo),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(56.dp)
             )
         }
     }

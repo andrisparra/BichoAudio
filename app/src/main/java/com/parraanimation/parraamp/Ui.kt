@@ -96,6 +96,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -408,6 +410,8 @@ private fun PlayerScreen(
     val haptic = LocalHapticFeedback.current
     // Modo búsqueda (botón de lista): la portada de adelante se echa atrás y el carrusel muestra la lista para buscar
     var browse by remember { mutableStateOf(false) }
+    // Visualizador a pantalla completa (botón 4): los controles siguen encima
+    var vizFull by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
     val styleCtx = LocalContext.current
@@ -748,16 +752,27 @@ private fun PlayerScreen(
         }
 
         BackHandler(enabled = browse) { exitBrowse() }
+        BackHandler(enabled = vizFull) { vizFull = false }
 
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
-        if (!vizStyle.full) SpectrumView(
+        if (!vizStyle.full && !vizFull) SpectrumView(
             style = vizStyle,
             isPlaying = state.isPlaying,
             color = vizColor,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
                 .graphicsLayer { alpha = SPECTRUM_OPACITY * (1f - flatT.value) }
         )
+        // Visualizador a pantalla completa: tapa las portadas y deja los controles encima
+        if (vizFull) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)))
+            SpectrumView(
+                style = vizStyle,
+                isPlaying = state.isPlaying,
+                color = vizColor,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
         if (vizStyle != SpectrumStyle.OFF) {
             Box(
@@ -830,11 +845,17 @@ private fun PlayerScreen(
             SlimProgressBar(state)
             Spacer(Modifier.height(16.dp))
             // Lista, ecualizador, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
-            PlayerButtonsRow(
+            PlayerIconRow(
+                browseOn = browse,
+                vizOn = vizFull,
+                eqOn = false,
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
-                onList = { if (browse) exitBrowse() else enterBrowse() },
+                onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
+                onDac = { /* Configuración DAC Bit Perfect: se hace en una actualización próxima */ },
+                onViz = { vizFull = !vizFull },
+                onInfo = { /* Información completa de calidad: se hace en una actualización próxima */ },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -1685,5 +1706,77 @@ private fun SlimProgressBar(state: PlayerState) {
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
             )
         }
+    }
+}
+
+
+// Fila de botones bajo la barra de progreso: buscar, ecualizador, DAC, visualizador, información, repetir y aleatorio
+@Composable
+private fun PlayerIconRow(
+    browseOn: Boolean,
+    vizOn: Boolean,
+    eqOn: Boolean,
+    shuffle: Boolean,
+    repeatMode: Int,
+    onSearch: () -> Unit,
+    onEqualizer: () -> Unit,
+    onDac: () -> Unit,
+    onViz: () -> Unit,
+    onInfo: () -> Unit,
+    onRepeat: () -> Unit,
+    onShuffle: () -> Unit,
+) {
+    val gold = Color(0xFFFFD54F)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PremiumIcon(R.drawable.ic_player_search, browseOn, onSearch)
+        PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
+        PremiumIcon(R.drawable.ic_player_dac, false, onDac)
+        PremiumIcon(R.drawable.ic_player_viz, vizOn, onViz)
+        PremiumIcon(R.drawable.ic_player_info, false, onInfo)
+        PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat)
+        PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)
+    }
+}
+
+// Botón con animación Premium: se hunde al tocar con rebote, y se ilumina en dorado cuando está activo
+@Composable
+private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        if (pressed) 0.82f else 1f,
+        spring(dampingRatio = 0.45f, stiffness = 420f),
+        label = "iconScale"
+    )
+    val activeT by animateFloatAsState(
+        if (active) 1f else 0f,
+        tween(360, easing = FastOutSlowInEasing),
+        label = "iconActive"
+    )
+    val tint = lerp(Color.White, Color(0xFFFFD54F), activeT)
+    Box(
+        Modifier.size(48.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale; alpha = 0.55f + 0.45f * activeT }
+            .pointerInput(res) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                    onTap = { onClick() }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(res),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(tint),
+            modifier = Modifier.size(30.dp)
+        )
     }
 }

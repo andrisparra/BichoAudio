@@ -774,7 +774,7 @@ private fun PlayerScreen(
             // Buscando: el visualizador queda atrás del carrusel con un velo suave.
             // Sin buscar: el velo casi tapa el carrusel y el visualizador es el protagonista.
             val vizZ = if (browse) -1f else 0.5f
-            val veil by animateFloatAsState(if (browse) 0.35f else 0.96f, tween(450), label = "veil")
+            val veil by animateFloatAsState(if (browse) 0.35f else 0.55f, tween(450), label = "veil")
             Box(Modifier.fillMaxSize().zIndex(vizZ).background(Color.Black.copy(alpha = veil)))
             SpectrumView(
                 style = vizStyle,

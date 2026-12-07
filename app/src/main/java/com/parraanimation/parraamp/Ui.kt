@@ -130,10 +130,10 @@ import com.parrasoftware.fidelidac.ui.songlist.rememberSongListState
 import com.parrasoftware.fidelidac.ui.songlist.songsInGroup
 
 // ---- Paleta: negro profundo, naranja de acento, dorado Hi-Res ----
-val Accent = Color(0xFFFF6A00)
-val Gold = Color(0xFFE6C068)
 val Bg = Color(0xFF0A0A0B)
 val Panel = Color(0xFF151517)
+val Accent = Color(0xFFFF6A00)
+val Gold = Color(0xFFE6C068)
 val Muted = Color(0xFF8E8E93)
 val Light = Color(0xFFD0D0D6)
 
@@ -1146,6 +1146,24 @@ private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
 // ---------------------------- Barra de progreso ----------------------------
 
 
+// ------------------------------- Favoritos -------------------------------
+
+class Favorites(ctx: Context) {
+    private val prefs = ctx.getSharedPreferences("favorites", Context.MODE_PRIVATE)
+    var ids by mutableStateOf<Set<String>>(prefs.getStringSet("ids", emptySet())?.toSet() ?: emptySet())
+        private set
+
+    fun toggle(id: String) {
+        val n = ids.toMutableSet()
+        if (!n.add(id)) n.remove(id)
+        ids = n
+        prefs.edit().putStringSet("ids", n).apply()
+    }
+
+    fun reload() {
+        ids = prefs.getStringSet("ids", emptySet())?.toSet() ?: emptySet()
+    }
+}
 
 // ------------------------------- Utilidades -------------------------------
 

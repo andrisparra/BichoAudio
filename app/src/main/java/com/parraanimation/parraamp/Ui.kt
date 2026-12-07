@@ -412,12 +412,8 @@ private fun PlayerScreen(
     // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
-    var level by remember {
-        mutableIntStateOf(
-            stylePrefs.getInt("carousel_style", if (stylePrefs.getBoolean("flat_carousel", false)) 1 else 0)
-                .let { if (it == 1) 1 else 0 }
-        )
-    }
+    // El clásico es el carrusel principal: siempre se abre en él; deslizar lleva al #2 (plano)
+    var level by remember { mutableIntStateOf(0) }
     val flat = level == 1
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     val setLevel: (Int) -> Unit = { v ->
@@ -739,12 +735,14 @@ private fun PlayerScreen(
                         .graphicsLayer { alpha = cdAppear.value * (1f - cdZoom.value) }
                         .background(Color.Black.copy(alpha = 0.5f))
                 )
-                val bigFull = screenW * 0.92f
+                // Mismo tamaño y centro que la portada de adelante en el estilo plano
+                val coverFlat = screenW * coverFrac(1f)
+                val cyFlat = screenW * coverFrac(1f) * 0.95f
                 CdDiscOverlay(
                     appear = cdAppear.asState(),
                     zoom = cdZoom.asState(),
-                    size = bigFull,
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = screenW / 2 - bigFull / 2, y = screenH / 2 - bigFull / 2)
+                    size = coverFlat,
+                    modifier = Modifier.align(Alignment.TopStart).offset(x = screenW / 2 - coverFlat / 2, y = cyFlat - coverFlat / 2)
                 )
             }
         }
@@ -818,60 +816,6 @@ private fun PlayerScreen(
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (flatT.value < 0.5f) {
-            // Calidad arriba de los títulos: oro para Hi-Res, plata para 16 bits
-            QualityInfo(infoState) {
-                viz.next()
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-            Spacer(Modifier.height(10.dp))
-            Column(
-                Modifier,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-            val text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: "")
-            Box(Modifier.fillMaxWidth().padding(horizontal = 36.dp)) {
-                AnimatedContent(
-                    targetState = text,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 48.dp),
-                    transitionSpec = {
-                        val dir = if (forward) 1 else -1
-                        (fadeIn(tween(520, delayMillis = 120)) +
-                            slideInVertically(tween(520, easing = FastOutSlowInEasing)) { h -> dir * h / 3 }) togetherWith
-                            (fadeOut(tween(260)) + slideOutVertically(tween(260)) { h -> -dir * h / 3 })
-                    },
-                    label = "text"
-                ) { t ->
-                    val titleSize = when {
-                        t.title.length <= 16 -> 27.sp
-                        t.title.length <= 24 -> 23.sp
-                        else -> 20.sp
-                    }
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            t.title, color = Color.White, fontSize = titleSize, fontWeight = FontWeight.Bold,
-                            lineHeight = 31.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                        )
-                        Text(
-                            t.artist, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
-                            lineHeight = 25.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                        )
-                        Text(
-                            t.album, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp,
-                            lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-                        )
-                    }
-                }
-                IconButton(onClick = { favs.toggle(mediaId) }, modifier = Modifier.align(Alignment.TopEnd)) {
-                    Icon(
-                        if (isFav) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, null,
-                        tint = if (isFav) Color(0xFFF3D468) else Color.White.copy(alpha = 0.8f),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-            }
-            } else {
                 // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
                 StyleTwoInfo(
                     text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: ""),
@@ -882,9 +826,8 @@ private fun PlayerScreen(
                     isFav = isFav,
                     onFav = { favs.toggle(mediaId) }
                 )
-            }
             Spacer(Modifier.height(18.dp))
-            if (flatT.value < 0.5f) ProgressBar(state) else SlimProgressBar(state)
+            SlimProgressBar(state)
             Spacer(Modifier.height(16.dp))
             // Lista, ecualizador, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
             PlayerButtonsRow(
@@ -1004,7 +947,7 @@ private fun CoverStack(
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f - (1f - ps) * front * (1f - t))
+                    val k = sc * (1f - (1f - ps) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         scaleX = k
                         scaleY = k
@@ -1742,5 +1685,78 @@ private fun SlimProgressBar(state: PlayerState) {
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
             )
         }
+    }
+}
+package com.parraanimation.parraamp
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+
+/**
+ * Fondo de la pantalla Reproduciendo: el color más vivo de la portada, muy desenfocado,
+ * con tres focos de luz que se mueven despacio. Se mueven más al sonar y se calman en pausa.
+ */
+@Composable
+fun DynamicBackdrop(color: Color, playing: Boolean, modifier: Modifier = Modifier) {
+    val t = rememberInfiniteTransition(label = "backdrop")
+    val a = t.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "backdropA"
+    )
+    val b = t.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(22000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "backdropB"
+    )
+    val amp by animateFloatAsState(if (playing) 1f else 0.3f, tween(1400), label = "backdropAmp")
+
+    Canvas(modifier.blur(48.dp)) {
+        val w = size.width
+        val h = size.height
+        val ta = a.value * 2f * PI.toFloat()
+        val tb = b.value * 2f * PI.toFloat()
+        val r = max(w, h) * 0.85f
+
+        drawRect(Brush.verticalGradient(listOf(color.copy(alpha = 0.55f), Color.Black), 0f, h))
+        drawRect(
+            Brush.radialGradient(
+                listOf(color.copy(alpha = 0.95f), Color.Transparent),
+                center = Offset(w * (0.25f + 0.2f * amp * sin(ta)), h * (0.22f + 0.12f * amp * cos(ta))),
+                radius = r
+            )
+        )
+        drawRect(
+            Brush.radialGradient(
+                listOf(color.copy(alpha = 0.75f), Color.Transparent),
+                center = Offset(w * (0.8f - 0.2f * amp * cos(tb)), h * (0.5f + 0.18f * amp * sin(tb))),
+                radius = r * 0.9f
+            )
+        )
+        drawRect(
+            Brush.radialGradient(
+                listOf(color.copy(alpha = 0.65f), Color.Transparent),
+                center = Offset(w * (0.5f + 0.25f * amp * sin(tb + 1.3f)), h * (0.95f - 0.08f * amp * cos(ta))),
+                radius = r * 0.8f
+            )
+        )
     }
 }

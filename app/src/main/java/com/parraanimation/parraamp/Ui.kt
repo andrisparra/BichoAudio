@@ -130,10 +130,10 @@ import com.parrasoftware.fidelidac.ui.songlist.rememberSongListState
 import com.parrasoftware.fidelidac.ui.songlist.songsInGroup
 
 // ---- Paleta: negro profundo, naranja de acento, dorado Hi-Res ----
-val Bg = Color(0xFF0A0A0B)
-val Panel = Color(0xFF151517)
 val Accent = Color(0xFFFF6A00)
 val Gold = Color(0xFFE6C068)
+val Bg = Color(0xFF0A0A0B)
+val Panel = Color(0xFF151517)
 val Muted = Color(0xFF8E8E93)
 val Light = Color(0xFFD0D0D6)
 
@@ -414,7 +414,7 @@ private fun PlayerScreen(
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
     var vizFull by remember { mutableStateOf(false) }
     val carouselAlpha by animateFloatAsState(
-        if (vizFull && !browse) 0.08f else 1f, tween(450), label = "carouselAlpha"
+        if (vizFull && !browse) 0.4f else 1f, tween(450), label = "carouselAlpha"
     )
     var query by remember { mutableStateOf("") }
     // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
@@ -771,11 +771,8 @@ private fun PlayerScreen(
         )
         // Visualizador a pantalla completa: tapa las portadas y deja los controles encima
         if (vizFull) {
-            // Buscando: el visualizador queda atrás del carrusel con un velo suave.
-            // Sin buscar: el velo casi tapa el carrusel y el visualizador es el protagonista.
+            // Buscando: el visualizador queda atrás del carrusel. Sin buscar: delante del carrusel
             val vizZ = if (browse) -1f else 0.5f
-            val veil by animateFloatAsState(if (browse) 0.35f else 0.55f, tween(450), label = "veil")
-            Box(Modifier.fillMaxSize().zIndex(vizZ).background(Color.Black.copy(alpha = veil)))
             SpectrumView(
                 style = vizStyle,
                 isPlaying = state.isPlaying,
@@ -859,14 +856,12 @@ private fun PlayerScreen(
             PlayerIconRow(
                 browseOn = browse,
                 vizOn = vizFull,
-                eqOn = false,
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
                 onDac = { /* Configuración DAC Bit Perfect: se hace en una actualización próxima */ },
                 onViz = { vizFull = !vizFull },
-                onInfo = { /* Información completa de calidad: se hace en una actualización próxima */ },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -1150,92 +1145,7 @@ private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
 
 // ---------------------------- Barra de progreso ----------------------------
 
-// Pastilla de progreso: avanza sola con la canción y se arrastra para adelantar o retroceder.
-// Tiempo transcurrido a la izquierda, Play/Pause en el centro y duración a la derecha.
-@Composable
-private fun ProgressBar(state: PlayerState) {
-    // Posición en vivo: se lee en cada cuadro para que la barra avance mientras suena la canción
-    var livePos by remember { mutableLongStateOf(state.positionMs) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            withFrameNanos { }
-            livePos = state.positionMs
-        }
-    }
-    var drag by remember { mutableStateOf<Float?>(null) }
-    val dur = state.durationMs.coerceAtLeast(1L)
-    val target = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
-    val frac by animateFloatAsState(
-        target,
-        if (drag != null) snap<Float>() else tween<Float>(120, easing = LinearEasing),
-        label = "frac"
-    )
-    Box(
-        Modifier
-            .fillMaxWidth(0.86f)
-            .height(46.dp)
-            .clip(RoundedCornerShape(23.dp))
-            .background(Color(0xCC1C1C1E))
-            .pointerInput(Unit) {
-                detectTapGestures { o -> state.seekToFraction(seekFrac(o.x, size.width.toFloat())) }
-            }
-            .pointerInput(Unit) {
-                var last = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { o -> last = seekFrac(o.x, size.width.toFloat()); drag = last },
-                    onDragEnd = { state.seekToFraction(last); drag = null },
-                    onDragCancel = { drag = null },
-                    onHorizontalDrag = { change, _ ->
-                        last = seekFrac(change.position.x, size.width.toFloat())
-                        drag = last
-                    }
-                )
-            }
-    ) {
-        // Relleno: la parte ya reproducida
-        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(Color.White.copy(alpha = 0.16f)))
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                fmt((target * dur).toLong()), color = Color.White, fontSize = 13.sp,
-                fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
-            )
-            Icon(
-                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
-                tint = Color.White,
-                modifier = Modifier.size(34.dp).clickable { state.togglePlay() }
-            )
-            Text(
-                fmt(state.durationMs), color = Color.White, fontSize = 13.sp,
-                fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
 
-// Posición relativa (0 a 1) de un toque o arrastre dentro de la barra
-private fun seekFrac(x: Float, width: Float): Float = if (width <= 0f) 0f else (x / width).coerceIn(0f, 1f)
-
-// ------------------------------- Favoritos -------------------------------
-
-class Favorites(ctx: Context) {
-    private val prefs = ctx.getSharedPreferences("favorites", Context.MODE_PRIVATE)
-    var ids by mutableStateOf<Set<String>>(prefs.getStringSet("ids", emptySet())?.toSet() ?: emptySet())
-        private set
-
-    fun toggle(id: String) {
-        val n = ids.toMutableSet()
-        if (!n.add(id)) n.remove(id)
-        ids = n
-        prefs.edit().putStringSet("ids", n).apply()
-    }
-
-    fun reload() {
-        ids = prefs.getStringSet("ids", emptySet())?.toSet() ?: emptySet()
-    }
-}
 
 // ------------------------------- Utilidades -------------------------------
 
@@ -1726,14 +1636,12 @@ private fun SlimProgressBar(state: PlayerState) {
 private fun PlayerIconRow(
     browseOn: Boolean,
     vizOn: Boolean,
-    eqOn: Boolean,
     shuffle: Boolean,
     repeatMode: Int,
     onSearch: () -> Unit,
     onEqualizer: () -> Unit,
     onDac: () -> Unit,
     onViz: () -> Unit,
-    onInfo: () -> Unit,
     onRepeat: () -> Unit,
     onShuffle: () -> Unit,
 ) {
@@ -1744,10 +1652,9 @@ private fun PlayerIconRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         PremiumIcon(R.drawable.ic_player_search, browseOn, onSearch)
-        PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
+        PremiumIcon(R.drawable.ic_player_eq, false, onEqualizer)
         PremiumIcon(R.drawable.ic_player_dac, false, onDac)
         PremiumIcon(R.drawable.ic_player_viz, vizOn, onViz)
-        PremiumIcon(R.drawable.ic_player_info, false, onInfo)
         PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat)
         PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)
     }

@@ -412,9 +412,9 @@ private fun PlayerScreen(
     // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
-    // El clásico es el carrusel principal: siempre se abre en él; deslizar lleva al #2 (plano)
+    // El carrusel con fondo desenfocado (plano) es el principal: siempre se abre en él; deslizar lleva al clásico (negro)
     var level by remember { mutableIntStateOf(0) }
-    val flat = level == 1
+    val flat = level == 0
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
@@ -677,7 +677,7 @@ private fun PlayerScreen(
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, if (flat) "" else badgeId, Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize())
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -736,7 +736,7 @@ private fun PlayerScreen(
                         .background(Color.Black.copy(alpha = 0.5f))
                 )
                 // Mismo tamaño y centro que la portada de adelante en el estilo plano
-                val coverFlat = screenW * coverFrac(1f)
+                val coverFlat = screenW * coverFrac(1f) * (1f + FRONT_BOOST)
                 val cyFlat = screenW * coverFrac(1f) * 0.95f
                 CdDiscOverlay(
                     appear = cdAppear.asState(),
@@ -947,7 +947,7 @@ private fun CoverStack(
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f - (1f - ps) * front)
+                    val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         scaleX = k
                         scaleY = k
@@ -998,14 +998,11 @@ private fun StackCover(
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer {
-                // Solo en el estilo 2; en el clásico no se leen los valores y no gasta nada
-                val f = flatT.value
-                if (f > 0.001f) {
-                    translationY = levY * 7.dp.toPx() * f
-                    val br = 1f + 0.012f * breath * f
-                    scaleX = br
-                    scaleY = br
-                }
+                // Órbita y respiración en los dos carruseles
+                translationY = levY * 7.dp.toPx()
+                val br = 1f + 0.012f * breath
+                scaleX = br
+                scaleY = br
             }
             .clip(cornerShape).background(Panel)
             .drawWithContent {
@@ -1421,6 +1418,9 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (I
 
 // Ancho de las portadas respecto a la pantalla: clásico 79 %, estilo 2 72 %
 private fun coverFrac(t: Float): Float = 0.79f - 0.07f * t
+
+// Cuánto se acerca a la cámara la portada que suena
+private const val FRONT_BOOST = 0.12f
 
 // Fondo: la portada que suena, reducida y muy suavizada, ocupando toda la pantalla.
 // Al cambiar de canción, el fondo nuevo entra con un fundido lento y un leve acercamiento.

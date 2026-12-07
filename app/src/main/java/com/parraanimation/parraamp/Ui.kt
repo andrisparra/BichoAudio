@@ -275,18 +275,12 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     Column(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.weight(1f)) {
             // La pantalla actual se desliza a la izquierda mientras entra el ecualizador por la derecha
-            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -eqDrawer.progress * size.width }) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - 0.5f * eqDrawer.progress }) {
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
-                    // La lista vive a la izquierda del reproductor: entra desde la izquierda; al volver, se va hacia ella
-                    if (targetState == Screen.SONGS) {
-                        (slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(300))) togetherWith
-                            (slideOutHorizontally(tween(440, easing = FastOutSlowInEasing)) { it / 4 } + fadeOut(tween(260)))
-                    } else {
-                        (slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { it / 4 } + fadeIn(tween(300))) togetherWith
-                            (slideOutHorizontally(tween(440, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(260)))
-                    }
+                    fadeIn(tween(420, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(300, easing = FastOutSlowInEasing))
                 },
                 label = "screenSwap"
             ) { current ->
@@ -310,7 +304,9 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
             }
             }
             // Ecualizador: página que entra desde la derecha, pegada a la pantalla actual
-            if (eqVisible) EqualizerOverlay(state, eqDrawer)
+            if (eqVisible) Box(Modifier.fillMaxSize().graphicsLayer { alpha = eqDrawer.progress }) {
+                EqualizerOverlay(state, eqDrawer)
+            }
         }
     }
 }
@@ -412,6 +408,7 @@ private fun PlayerScreen(
     var browse by remember { mutableStateOf(false) }
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
     var vizFull by remember { mutableStateOf(false) }
+    var showFileInfo by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
     val styleCtx = LocalContext.current
@@ -751,8 +748,8 @@ private fun PlayerScreen(
             }
         }
 
-        BackHandler(enabled = browse) { exitBrowse() }
         BackHandler(enabled = vizFull) { vizFull = false }
+        BackHandler(enabled = browse) { exitBrowse() }
 
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
@@ -765,12 +762,14 @@ private fun PlayerScreen(
         )
         // Visualizador a pantalla completa: tapa las portadas y deja los controles encima
         if (vizFull) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)))
+            val vizBgA by animateFloatAsState(if (browse) 0f else 0.92f, tween(420, easing = FastOutSlowInEasing), label = "vizBg")
+            val vizSpecA by animateFloatAsState(if (browse) 0.35f else 1f, tween(420, easing = FastOutSlowInEasing), label = "vizSpec")
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = vizBgA)))
             SpectrumView(
                 style = vizStyle,
                 isPlaying = state.isPlaying,
                 color = vizColor,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = vizSpecA }
             )
         }
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
@@ -787,6 +786,9 @@ private fun PlayerScreen(
                     )
             )
         }
+
+        // Información completa del archivo (se abre al mantener presionado el metadato de calidad)
+        if (showFileInfo) FileInfoDialog(info, state.durationMs) { showFileInfo = false }
 
         // Buscador del modo lista: filtra el carrusel mientras suena la canción
         AnimatedVisibility(
@@ -839,7 +841,8 @@ private fun PlayerScreen(
                     hiRes = hiRes,
                     cd = cdQuality,
                     isFav = isFav,
-                    onFav = { favs.toggle(mediaId) }
+                    onFav = { favs.toggle(mediaId) },
+                    onInfoLong = { showFileInfo = true }
                 )
             Spacer(Modifier.height(18.dp))
             SlimProgressBar(state)
@@ -855,7 +858,6 @@ private fun PlayerScreen(
                 onEqualizer = { drawer.open() },
                 onDac = { /* Configuración DAC Bit Perfect: se hace en una actualización próxima */ },
                 onViz = { vizFull = !vizFull },
-                onInfo = { /* Información completa de calidad: se hace en una actualización próxima */ },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -1108,11 +1110,11 @@ private fun ShimmerLine(text: String, stops: List<Color>) {
 
 // Oro (HiRes) y plata (calidad CD) aparecen con un fundido y un leve ascenso; con pérdida, solo gris y sin animación
 @Composable
-private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
+private fun QualityInfo(info: InfoState, onLongPress: () -> Unit = {}) {
     Box(
-        Modifier.height(30.dp).clickable(
-            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick
-        ),
+        Modifier.height(30.dp).pointerInput(Unit) {
+            detectTapGestures(onLongPress = { onLongPress() })
+        },
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
@@ -1547,11 +1549,12 @@ private fun StyleTwoInfo(
     hiRes: Boolean,
     cd: Boolean,
     isFav: Boolean,
-    onFav: () -> Unit
+    onFav: () -> Unit,
+    onInfoLong: () -> Unit = {}
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         Column(Modifier.fillMaxWidth().padding(end = 56.dp)) {
-            QualityInfo(info)
+            QualityInfo(info, onLongPress = onInfoLong)
             AnimatedContent(
                 targetState = text,
                 modifier = Modifier.fillMaxWidth(),
@@ -1722,7 +1725,6 @@ private fun PlayerIconRow(
     onEqualizer: () -> Unit,
     onDac: () -> Unit,
     onViz: () -> Unit,
-    onInfo: () -> Unit,
     onRepeat: () -> Unit,
     onShuffle: () -> Unit,
 ) {
@@ -1736,15 +1738,19 @@ private fun PlayerIconRow(
         PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
         PremiumIcon(R.drawable.ic_player_dac, false, onDac)
         PremiumIcon(R.drawable.ic_player_viz, vizOn, onViz)
-        PremiumIcon(R.drawable.ic_player_info, false, onInfo)
-        PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat)
+        PremiumIcon(
+            R.drawable.ic_player_repeat,
+            repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF,
+            onRepeat,
+            badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null
+        )
         PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)
     }
 }
 
 // Botón con animación Premium: se hunde al tocar con rebote, y se ilumina en dorado cuando está activo
 @Composable
-private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit) {
+private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, badge: String? = null) {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         if (pressed) 0.82f else 1f,
@@ -1778,5 +1784,51 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit) {
             colorFilter = ColorFilter.tint(tint),
             modifier = Modifier.size(30.dp)
         )
+        if (badge != null) {
+            Text(badge, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
     }
+}
+
+
+// Ventana con toda la información del archivo que está sonando
+@Composable
+private fun FileInfoDialog(info: AudioInfo?, durationMs: Long, onDismiss: () -> Unit) {
+    val muted = Color(0xFF8E8E93)
+    @Composable
+    fun Row2(label: String, value: String) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = muted, fontSize = 14.sp)
+            Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1C1C1E),
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
+        title = { Text("Información del archivo", fontWeight = FontWeight.Bold) },
+        text = {
+            if (info == null) {
+                Text("Sin datos del archivo", color = muted)
+            } else {
+                Column {
+                    Row2("Formato", info.codec)
+                    Row2("Tipo", if (info.lossless) "Sin pérdida" else "Con pérdida")
+                    Row2("Calidad", when (info.quality) {
+                        Quality.HIRES -> "Hi-Res"
+                        Quality.LOSSLESS -> "Calidad CD"
+                        else -> "Estándar"
+                    })
+                    Row2("Frecuencia", "%.1f kHz".format(info.sampleRate / 1000.0))
+                    Row2("Profundidad", info.bits?.takeIf { it > 0 }?.let { "$it bit" } ?: "—")
+                    Row2("Tasa de bits", if (info.bitrate > 0) "${info.bitrate / 1000} kbps" else "—")
+                    Row2("Duración", fmt(durationMs))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cerrar", color = Color(0xFFFFD54F)) }
+        }
+    )
 }

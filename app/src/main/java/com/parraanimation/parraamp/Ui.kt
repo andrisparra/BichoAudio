@@ -275,17 +275,17 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     Column(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.weight(1f)) {
             // La pantalla actual se desliza a la izquierda mientras entra el ecualizador por la derecha
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - 0.45f * eqDrawer.progress }) {
+            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -eqDrawer.progress * size.width }) {
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
                     // La lista vive a la izquierda del reproductor: entra desde la izquierda; al volver, se va hacia ella
                     if (targetState == Screen.SONGS) {
-                        (fadeIn(tween(300))) togetherWith
-                            (fadeOut(tween(260)))
+                        (slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(300))) togetherWith
+                            (slideOutHorizontally(tween(440, easing = FastOutSlowInEasing)) { it / 4 } + fadeOut(tween(260)))
                     } else {
-                        (fadeIn(tween(300))) togetherWith
-                            (fadeOut(tween(260)))
+                        (slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { it / 4 } + fadeIn(tween(300))) togetherWith
+                            (slideOutHorizontally(tween(440, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(260)))
                     }
                 },
                 label = "screenSwap"
@@ -310,7 +310,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
             }
             }
             // Ecualizador: página que entra desde la derecha, pegada a la pantalla actual
-            if (eqVisible) Box(Modifier.fillMaxSize().graphicsLayer { alpha = eqDrawer.progress }) { EqualizerOverlay(state, eqDrawer) }
+            if (eqVisible) EqualizerOverlay(state, eqDrawer)
         }
     }
 }
@@ -412,8 +412,8 @@ private fun PlayerScreen(
     var browse by remember { mutableStateOf(false) }
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
     var vizFull by remember { mutableStateOf(false) }
-    // Ventana de información del archivo (mantener presionado la calidad)
-    var infoOpen by remember { mutableStateOf(false) }
+    // Ficha técnica del archivo: se abre al mantener presionada la línea de calidad
+    var showAudioInfo by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
     val styleCtx = LocalContext.current
@@ -674,16 +674,21 @@ private fun PlayerScreen(
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
         if (flatT.value > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value })
         // Visualizador a pantalla completa: va detrás de las portadas (no se usa en el estilo 2)
-        // Visualizador a pantalla completa (botón 4): va detrás de las portadas.
-        // Las portadas se ven solo al tocar Buscar; en el visualizador normal quedan ocultas con fundido.
-        if (vizFull) {
+        if (viz.style.full && flatT.value < 0.99f) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f * (1f - flatT.value) })
+        // Visualizador a pantalla completa: va detrás de las portadas
+        AnimatedVisibility(
+            visible = vizFull,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(420, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(320))
+        ) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f)))
             SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize())
         }
+        // Portadas: se desvanecen dentro del visualizador y reaparecen al buscar
         val coversAlpha by animateFloatAsState(
             if (vizFull && !browse) 0f else 1f, tween(420, easing = FastOutSlowInEasing), label = "coversAlpha"
         )
-        if (viz.style.full && flatT.value < 0.99f) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f * (1f - flatT.value) })
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
@@ -692,9 +697,7 @@ private fun PlayerScreen(
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
         ) {
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = coversAlpha }) {
-                CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize())
-            }
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize().graphicsLayer { alpha = coversAlpha })
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -764,8 +767,8 @@ private fun PlayerScreen(
             }
         }
 
+        BackHandler(enabled = vizFull && !browse) { vizFull = false }
         BackHandler(enabled = browse) { exitBrowse() }
-        BackHandler(enabled = vizFull) { vizFull = false }
 
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
@@ -843,7 +846,7 @@ private fun PlayerScreen(
                     cd = cdQuality,
                     isFav = isFav,
                     onFav = { favs.toggle(mediaId) },
-                    onInfoLong = { infoOpen = true }
+                    onInfoLong = { showAudioInfo = true }
                 )
             Spacer(Modifier.height(18.dp))
             SlimProgressBar(state)
@@ -864,18 +867,44 @@ private fun PlayerScreen(
             )
 
         }
-        // Ventana de información completa del archivo (fundido Premium)
-        FileInfoPanel(
-            visible = infoOpen,
-            onDismiss = { infoOpen = false },
-            rows = fileInfoRows(
-                shownMd?.title?.toString() ?: "",
-                shownMd?.artist?.toString() ?: "",
-                shownMd?.albumTitle?.toString() ?: "",
-                info,
-                fmt(state.durationMs)
-            )
-        )
+        // Ficha técnica del archivo que suena: aparece con fade al mantener presionada la línea de calidad
+        AnimatedVisibility(
+            visible = showAudioInfo,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(380, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(260))
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.78f))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showAudioInfo = false },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 28.dp).fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp)).background(Color(0xF2141416))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
+                        .padding(22.dp)
+                ) {
+                    Text("Información del archivo", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(14.dp))
+                    AudioInfoRow("Título", md?.title?.toString() ?: "—")
+                    AudioInfoRow("Artista", md?.artist?.toString() ?: "—")
+                    AudioInfoRow("Álbum", md?.albumTitle?.toString() ?: "—")
+                    AudioInfoRow("Formato", info?.codec ?: "—")
+                    AudioInfoRow("Calidad", info?.let {
+                        when (it.quality) {
+                            Quality.HIRES -> "Hi-Res"
+                            Quality.LOSSLESS -> "Sin pérdida"
+                            else -> "Con pérdida"
+                        }
+                    } ?: "—")
+                    AudioInfoRow("Frecuencia", info?.let { "%.1f kHz".format(it.sampleRate / 1000f) } ?: "—")
+                    AudioInfoRow("Profundidad", info?.bits?.let { "$it bit" } ?: "—")
+                    AudioInfoRow("Bitrate", info?.let { if (it.bitrate > 0) "${it.bitrate / 1000} kbps" else "—" } ?: "—")
+                    AudioInfoRow("Duración", fmt(state.durationMs))
+                }
+            }
+        }
     }
 }
 
@@ -1123,11 +1152,11 @@ private fun ShimmerLine(text: String, stops: List<Color>) {
 
 // Oro (HiRes) y plata (calidad CD) aparecen con un fundido y un leve ascenso; con pérdida, solo gris y sin animación
 @Composable
-private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
+private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}, onLongPress: () -> Unit = {}) {
     Box(
-        Modifier.height(30.dp).clickable(
-            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick
-        ),
+        Modifier.height(30.dp).pointerInput(Unit) {
+            detectTapGestures(onTap = { onClick() }, onLongPress = { onLongPress() })
+        },
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
@@ -1567,7 +1596,7 @@ private fun StyleTwoInfo(
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         Column(Modifier.fillMaxWidth().padding(end = 56.dp)) {
-            Box(Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onInfoLong() }) }) { QualityInfo(info) }
+            QualityInfo(info, onLongPress = onInfoLong)
             AnimatedContent(
                 targetState = text,
                 modifier = Modifier.fillMaxWidth(),
@@ -1726,7 +1755,7 @@ private fun SlimProgressBar(state: PlayerState) {
 }
 
 
-// Fila de botones bajo la barra de progreso: buscar, ecualizador, DAC, visualizador, repetir y aleatorio
+// Fila de botones bajo la barra de progreso: buscar, ecualizador, DAC, visualizador, información, repetir y aleatorio
 @Composable
 private fun PlayerIconRow(
     browseOn: Boolean,
@@ -1797,70 +1826,20 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, badge: S
             colorFilter = ColorFilter.tint(tint),
             modifier = Modifier.size(30.dp)
         )
-        // Insignia "1" para repetir una sola canción
         if (badge != null) {
-            Text(
-                badge,
-                color = Color.Black,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 4.dp)
-                    .background(Color(0xFFFFD54F), RoundedCornerShape(50))
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
-            )
+            Text(badge, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 
-// Filas de la ventana de información: lo que hoy se conoce de la canción que suena
-private fun fileInfoRows(title: String, artist: String, album: String, a: AudioInfo?, duration: String): List<Pair<String, String>> {
-    val rows = mutableListOf(
-        "Título" to title,
-        "Artista" to artist,
-        "Álbum" to album,
-        "Códec" to (a?.codec ?: "—"),
-        "Calidad" to (if (a == null) "—" else if (a.lossless) "Sin pérdida" else "Con pérdida"),
-    )
-    if (a != null && a.sampleRate > 0) rows += "Frecuencia" to "%.1f kHz".format(a.sampleRate / 1000.0)
-    if (a != null) rows += "Profundidad" to (a.bits?.let { "$it bits" } ?: "—")
-    if (a != null && a.bitrate > 0) rows += "Bitrate" to "${a.bitrate / 1000} kbps"
-    rows += "Duración" to duration
-    return rows
-}
-
-// Ventana que aparece con fundido al mantener presionada la calidad; cualquier toque la cierra
 @Composable
-private fun FileInfoPanel(visible: Boolean, onDismiss: () -> Unit, rows: List<Pair<String, String>>) {
-    AnimatedVisibility(
-        visible = visible,
-        modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(tween(380)) + scaleIn(initialScale = 0.96f, animationSpec = tween(380)),
-        exit = fadeOut(tween(260))
-    ) {
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
-                .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) },
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                Modifier.padding(28.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xEE1C1C1E))
-                    .padding(22.dp)
-            ) {
-                Text("Información del archivo", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                rows.forEach { (k, v) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(k, color = Color(0xFF8E8E93), fontSize = 14.sp)
-                        Text(
-                            v, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.End,
-                            modifier = Modifier.weight(1f).padding(start = 12.dp)
-                        )
-                    }
-                }
-            }
-        }
+private fun AudioInfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
+        Text(
+            value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 16.dp)
+        )
     }
 }

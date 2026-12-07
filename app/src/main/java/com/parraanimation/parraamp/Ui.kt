@@ -98,6 +98,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -412,8 +413,9 @@ private fun PlayerScreen(
     var browse by remember { mutableStateOf(false) }
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
     var vizFull by remember { mutableStateOf(false) }
-    // Información completa del archivo: se abre al mantener presionada la línea de calidad
-    var showFullInfo by remember { mutableStateOf(false) }
+    val carouselAlpha by animateFloatAsState(
+        if (vizFull && !browse) 0.08f else 1f, tween(450), label = "carouselAlpha"
+    )
     var query by remember { mutableStateOf("") }
     // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
     val styleCtx = LocalContext.current
@@ -672,7 +674,7 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (flatT.value > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value })
+        if (flatT.value > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value * carouselAlpha })
         // Visualizador a pantalla completa: va detrás de las portadas (no se usa en el estilo 2)
         if (viz.style.full && flatT.value < 0.99f) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f * (1f - flatT.value) })
         // Carrusel de portadas: la de adelante es la que suena
@@ -682,6 +684,7 @@ private fun PlayerScreen(
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
+                .graphicsLayer { alpha = carouselAlpha }
         ) {
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize())
             // Destello de pausa o reproducción
@@ -711,6 +714,7 @@ private fun PlayerScreen(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .align(Alignment.TopStart)
+                    .zIndex(2f)
                     .offset(x = screenW / 2 - big / 2, y = cy - big / 2)
                     .size(big)
                     .graphicsLayer {
@@ -732,12 +736,12 @@ private fun PlayerScreen(
                     appear = cdAppear.asState(),
                     zoom = cdZoom.asState(),
                     size = big,
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = screenW / 2 - big / 2, y = cy - big / 2)
+                    modifier = Modifier.align(Alignment.TopStart).zIndex(2f).offset(x = screenW / 2 - big / 2, y = cy - big / 2)
                 )
             } else {
                 // Estilo 2: el disco ocupa toda la pantalla; el fondo se oscurece suave mientras gira y se acerca
                 Box(
-                    Modifier.fillMaxSize()
+                    Modifier.fillMaxSize().zIndex(2f)
                         .graphicsLayer { alpha = cdAppear.value * (1f - cdZoom.value) }
                         .background(Color.Black.copy(alpha = 0.5f))
                 )
@@ -748,7 +752,7 @@ private fun PlayerScreen(
                     appear = cdAppear.asState(),
                     zoom = cdZoom.asState(),
                     size = coverFlat,
-                    modifier = Modifier.align(Alignment.TopStart).offset(x = screenW / 2 - coverFlat / 2, y = cyFlat - coverFlat / 2)
+                    modifier = Modifier.align(Alignment.TopStart).zIndex(2f).offset(x = screenW / 2 - coverFlat / 2, y = cyFlat - coverFlat / 2)
                 )
             }
         }
@@ -765,28 +769,19 @@ private fun PlayerScreen(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
                 .graphicsLayer { alpha = SPECTRUM_OPACITY * (1f - flatT.value) }
         )
-        // Visualizador a pantalla completa con fundido Premium: portadas tenues de fondo; al buscar, se ven normales
-        AnimatedVisibility(
-            visible = vizFull,
-            enter = fadeIn(tween(420)),
-            exit = fadeOut(tween(320)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            val dim by animateFloatAsState(if (browse) 0f else 0.72f, tween(420), label = "vizDim")
-            val spectrumAlpha by animateFloatAsState(if (browse) 0.25f else 1f, tween(420), label = "vizAlpha")
-            Box(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
-                SpectrumView(
-                    style = vizStyle,
-                    isPlaying = state.isPlaying,
-                    color = vizColor,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = spectrumAlpha }
-                )
-            }
-        }
-        // Información completa de la canción que suena
-        if (showFullInfo && info != null) {
-            AudioInfoDialog(info) { showFullInfo = false }
+        // Visualizador a pantalla completa: tapa las portadas y deja los controles encima
+        if (vizFull) {
+            // Buscando: el visualizador queda atrás del carrusel con un velo suave.
+            // Sin buscar: el velo casi tapa el carrusel y el visualizador es el protagonista.
+            val vizZ = if (browse) -1f else 0.5f
+            val veil by animateFloatAsState(if (browse) 0.35f else 0.96f, tween(450), label = "veil")
+            Box(Modifier.fillMaxSize().zIndex(vizZ).background(Color.Black.copy(alpha = veil)))
+            SpectrumView(
+                style = vizStyle,
+                isPlaying = state.isPlaying,
+                color = vizColor,
+                modifier = Modifier.fillMaxSize().zIndex(vizZ)
+            )
         }
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
         if (vizStyle != SpectrumStyle.OFF) {
@@ -843,6 +838,7 @@ private fun PlayerScreen(
         // Botones de abajo: siempre visibles en los dos estilos
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .zIndex(3f)
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -854,8 +850,7 @@ private fun PlayerScreen(
                     hiRes = hiRes,
                     cd = cdQuality,
                     isFav = isFav,
-                    onFav = { favs.toggle(mediaId) },
-                    onInfoLongPress = { if (info != null) showFullInfo = true }
+                    onFav = { favs.toggle(mediaId) }
                 )
             Spacer(Modifier.height(18.dp))
             SlimProgressBar(state)
@@ -871,6 +866,7 @@ private fun PlayerScreen(
                 onEqualizer = { drawer.open() },
                 onDac = { /* Configuración DAC Bit Perfect: se hace en una actualización próxima */ },
                 onViz = { vizFull = !vizFull },
+                onInfo = { /* Información completa de calidad: se hace en una actualización próxima */ },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -1562,18 +1558,11 @@ private fun StyleTwoInfo(
     hiRes: Boolean,
     cd: Boolean,
     isFav: Boolean,
-    onFav: () -> Unit,
-    onInfoLongPress: () -> Unit
+    onFav: () -> Unit
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         Column(Modifier.fillMaxWidth().padding(end = 56.dp)) {
-            Box(
-                Modifier.fillMaxWidth().pointerInput(Unit) {
-                    detectTapGestures(onLongPress = { onInfoLongPress() })
-                }
-            ) {
-                QualityInfo(info)
-            }
+            QualityInfo(info)
             AnimatedContent(
                 targetState = text,
                 modifier = Modifier.fillMaxWidth(),
@@ -1744,6 +1733,7 @@ private fun PlayerIconRow(
     onEqualizer: () -> Unit,
     onDac: () -> Unit,
     onViz: () -> Unit,
+    onInfo: () -> Unit,
     onRepeat: () -> Unit,
     onShuffle: () -> Unit,
 ) {
@@ -1757,19 +1747,15 @@ private fun PlayerIconRow(
         PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
         PremiumIcon(R.drawable.ic_player_dac, false, onDac)
         PremiumIcon(R.drawable.ic_player_viz, vizOn, onViz)
-        PremiumIcon(
-            R.drawable.ic_player_repeat,
-            repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF,
-            onRepeat,
-            badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null
-        )
+        PremiumIcon(R.drawable.ic_player_info, false, onInfo)
+        PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat)
         PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)
     }
 }
 
 // Botón con animación Premium: se hunde al tocar con rebote, y se ilumina en dorado cuando está activo
 @Composable
-private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, badge: String? = null) {
+private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         if (pressed) 0.82f else 1f,
@@ -1803,41 +1789,5 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, badge: S
             colorFilter = ColorFilter.tint(tint),
             modifier = Modifier.size(30.dp)
         )
-        if (badge != null) {
-            Text(badge, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-
-@Composable
-private fun AudioInfoDialog(info: AudioInfo, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF111111),
-        title = { Text("Información de la canción", color = Color.White, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AudioInfoRow("Formato", info.codec.takeIf { it != "—" } ?: "—")
-                AudioInfoRow("Sin pérdida", if (info.lossless) "Sí" else "No")
-                AudioInfoRow(
-                    "Frecuencia de muestreo",
-                    if (info.sampleRate > 0) String.format(java.util.Locale.US, "%.1f kHz", info.sampleRate / 1000.0) else "—"
-                )
-                AudioInfoRow("Profundidad", info.bits?.takeIf { it > 0 }?.let { "$it bit" } ?: "—")
-                AudioInfoRow("Tasa de bits", if (info.bitrate > 0) "${info.bitrate / 1000} kbps" else "—")
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cerrar", color = Color.White) }
-        }
-    )
-}
-
-@Composable
-private fun AudioInfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Color(0xFF8E8E93), fontSize = 14.sp)
-        Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }

@@ -2,6 +2,9 @@ package com.parraanimation.parraamp
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,6 +24,12 @@ import com.google.common.util.concurrent.ListenableFuture
 class PlayerState {
     private var controller: MediaController? = null
     private var future: ListenableFuture<MediaController>? = null
+
+    // Fundido de volumen suave: al pausar, al reanudar y al cambiar de canción
+    private val main = Handler(Looper.getMainLooper())
+    private var fadeTick: Runnable? = null
+    private var vol = 1f
+    private var pausing = false
 
     var isPlaying by mutableStateOf(false); private set
     var item by mutableStateOf<MediaItem?>(null); private set
@@ -59,6 +68,8 @@ class PlayerState {
     }
 
     fun release() {
+        fadeTick?.let { main.removeCallbacks(it) }
+        fadeTick = null
         controller?.removeListener(listener)
         future?.let { MediaController.releaseFuture(it) }
         controller = null
@@ -105,19 +116,81 @@ class PlayerState {
 
     fun play(tracks: List<Track>, index: Int) {
         val c = controller ?: return
-        c.setMediaItems(tracks.map { it.toMediaItem() }, index, 0L)
-        c.prepare()
-        c.play()
+        val start = {
+            setVol(c, 0f)
+            c.setMediaItems(tracks.map { it.toMediaItem() }, index, 0L)
+            c.prepare()
+            c.play()
+            fadeTo(1f, 450)
+        }
+        if (c.isPlaying && !pausing) fadeTo(0f, 180) { start() } else start()
     }
 
     // Saltar a otra pista conservando el estado: si estaba en pausa, sigue en pausa
-    fun jumpTo(i: Int) { controller?.seekToDefaultPosition(i) }
+    fun jumpTo(i: Int) { changeTrack { it.seekToDefaultPosition(i) } }
 
     fun removeAt(i: Int) { controller?.removeMediaItem(i) }
-    fun togglePlay() { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
-    fun next() { controller?.seekToNext() }
-    fun prev() { controller?.seekToPrevious() }
+    fun togglePlay() {
+        val c = controller ?: return
+        val willPause = c.isPlaying && !pausing
+        if (willPause) {
+            // Baja el volumen suavemente y después pausa; si se vuelve a tocar, cancela la pausa
+            pausing = true
+            fadeTo(0f, 320) {
+                pausing = false
+                c.pause()
+                setVol(c, 1f)
+            }
+        } else if (pausing) {
+            pausing = false
+            fadeTo(1f, 260)
+        } else {
+            setVol(c, 0f)
+            c.play()
+            fadeTo(1f, 450)
+        }
+    }
+    fun next() { changeTrack { it.seekToNext() } }
+    fun prev() { changeTrack { it.seekToPrevious() } }
     fun seekTo(ms: Long) { controller?.seekTo(ms); positionMs = ms }
+
+    // Cambio de canción: si está sonando, baja el volumen, cambia y vuelve a subir
+    private fun changeTrack(action: (Player) -> Unit) {
+        val c = controller ?: return
+        if (!c.isPlaying || pausing) { action(c); return }
+        fadeTo(0f, 180) {
+            action(c)
+            fadeTo(1f, 300)
+        }
+    }
+
+    private fun setVol(c: Player, v: Float) {
+        vol = v.coerceIn(0f, 1f)
+        c.volume = vol
+    }
+
+    // Anima el volumen desde el actual hasta target con curva suave (smoothstep); cancela el fundido anterior
+    private fun fadeTo(target: Float, ms: Long, onEnd: (() -> Unit)? = null) {
+        val c = controller ?: return
+        fadeTick?.let { main.removeCallbacks(it) }
+        val from = vol
+        val start = SystemClock.uptimeMillis()
+        val tick = object : Runnable {
+            override fun run() {
+                val t = ((SystemClock.uptimeMillis() - start).toFloat() / ms).coerceIn(0f, 1f)
+                val e = t * t * (3f - 2f * t)
+                setVol(c, from + (target - from) * e)
+                if (t < 1f) {
+                    main.postDelayed(this, 16)
+                } else {
+                    fadeTick = null
+                    onEnd?.invoke()
+                }
+            }
+        }
+        fadeTick = tick
+        main.post(tick)
+    }
     fun seekToFraction(f: Float) {
         val c = controller ?: return
         if (c.duration != C.TIME_UNSET) seekTo((c.duration * f).toLong())

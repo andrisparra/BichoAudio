@@ -422,8 +422,10 @@ private fun PlayerScreen(
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     // El carrusel con fondo desenfocado (plano) es el principal: siempre se abre en él; deslizar lleva al clásico (negro)
     var level by remember { mutableIntStateOf(0) }
-    val flat = level == 0
+    val flat = level != 1
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
+    // Estilo 3 (fundido): 0 = plano, 1 = clásico, 2 = fundido
+    val fadeT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "fadeT")
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -433,7 +435,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 2 + 2) % 2) }
+    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 3 + 3) % 3) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -686,7 +688,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
                 .graphicsLayer { alpha = carouselAlpha }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fadeT.value })
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -705,6 +707,8 @@ private fun PlayerScreen(
             }
         }
 
+        // Estilo 3: reproductor fundido. Portada completa que se funde hasta los controles
+        if (fadeT.value > 0.001f) FadeCover(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fadeT.value * carouselAlpha })
         // Logo Hi-Res de la animación: aparece en el centro y se acerca rápido a la pantalla
         if (logoOverlay) {
             val big = coverS * 0.62f
@@ -828,8 +832,8 @@ private fun PlayerScreen(
 
         // Degradado oscuro bajo los textos para que se lean sobre cualquier color de portada
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.55f)
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.3f), 0.7f to Color.Black.copy(alpha = 0.8f), 1f to Color.Black.copy(alpha = 0.95f)))
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.42f)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
         )
         // Datos, título y barra
         // Botones de abajo: siempre visibles en los dos estilos

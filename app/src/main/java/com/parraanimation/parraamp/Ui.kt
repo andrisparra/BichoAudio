@@ -418,10 +418,10 @@ private fun PlayerScreen(
         if (vizFull && !browse) 0.4f else 1f, tween(450), label = "carouselAlpha"
     )
     var query by remember { mutableStateOf("") }
-    // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
+    // Carrusel: 0 = plano (fondo desenfocado), 1 = clásico (con visualizador de fondo, predeterminado)
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
-    // El carrusel con fondo desenfocado (plano) es el principal: siempre se abre en él; deslizar lleva al clásico (negro)
+    // Se abre siempre en el clásico, que lleva el visualizador de fondo; deslizar lleva al plano (desenfocado)
     var level by remember { mutableIntStateOf(1) }
     val flat = level == 0
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
@@ -679,7 +679,7 @@ private fun PlayerScreen(
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
         if (flatT.value > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value * carouselAlpha })
         // Visualizador a pantalla completa: va detrás de las portadas (no se usa en el estilo 2)
-        if (viz.style.full && flatT.value < 0.99f) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f * (1f - flatT.value) })
+        if (flatT.value < 0.99f) SpectrumView(style = if (viz.style.full) viz.style else SpectrumStyle.LED_GRID, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.9f * (1f - flatT.value) })
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
@@ -1696,14 +1696,14 @@ private fun PlayerIconRow(
         PremiumIcon(R.drawable.ic_player_eq, false, onEqualizer)
         PremiumIcon(R.drawable.ic_player_dac, false, onDac)
         PremiumIcon(R.drawable.ic_player_viz, vizOn, onViz)
-        PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat)
+        PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat, badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null)
         PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)
     }
 }
 
 // Botón con animación Premium: se hunde al tocar con rebote, y se ilumina en dorado cuando está activo
 @Composable
-private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit) {
+private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, badge: String? = null) {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         if (pressed) 0.82f else 1f,
@@ -1737,5 +1737,6 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit) {
             colorFilter = ColorFilter.tint(tint),
             modifier = Modifier.size(30.dp)
         )
+        if (badge != null) Text(badge, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }

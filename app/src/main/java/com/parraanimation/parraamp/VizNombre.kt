@@ -25,13 +25,17 @@ import kotlinx.coroutines.delay
 
 // Nombre que se muestra para cada visualizador
 internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
-    SpectrumStyle.LINE -> "Líneas"
-    SpectrumStyle.MIRROR -> "Espejo"
-    SpectrumStyle.STARFIELD -> "Campo de estrellas"
-    SpectrumStyle.WATER_DROPS -> "Gotas de agua"
     SpectrumStyle.LED_GRID -> "Rejilla LED"
-    SpectrumStyle.GLOW_CIRCLE -> "Círculo brillante"
-    SpectrumStyle.MOUNTAIN -> "Montaña"
+    SpectrumStyle.LED_MIRROR -> "Rejilla espejo"
+    SpectrumStyle.LED_PEAKS -> "Picos LED"
+    SpectrumStyle.LED_DOTS -> "Puntos LED"
+    SpectrumStyle.LED_WAVE -> "Ola LED"
+    SpectrumStyle.LED_RADIAL -> "Radial LED"
+    SpectrumStyle.LED_STAIRS -> "Escalera LED"
+    SpectrumStyle.LED_SPLIT -> "Partida LED"
+    SpectrumStyle.LED_GRADIENT -> "Degradado LED"
+    SpectrumStyle.LED_CHECKER -> "Tablero LED"
+    SpectrumStyle.LED_TOPDOWN -> "Cascada LED"
     SpectrumStyle.OFF -> "Apagado"
     else -> s.name
 }

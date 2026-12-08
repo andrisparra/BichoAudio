@@ -421,7 +421,7 @@ private fun PlayerScreen(
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     // El carrusel con fondo desenfocado (plano) es el principal: siempre se abre en él; deslizar lleva al clásico (negro)
-    var level by remember { mutableIntStateOf(0) }
+    var level by remember { mutableIntStateOf(1) }
     val flat = level == 0
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     val setLevel: (Int) -> Unit = { v ->
@@ -775,8 +775,9 @@ private fun PlayerScreen(
         if (vizFull) {
             // Buscando: el visualizador queda atrás del carrusel. Sin buscar: delante del carrusel
             val vizZ = if (browse) -1f else 0.5f
+            Crossfade(targetState = vizStyle, animationSpec = tween(420), label = "vizFade") { st ->
             SpectrumView(
-                style = vizStyle,
+                style = st,
                 isPlaying = state.isPlaying,
                 color = vizColor,
                 modifier = Modifier.fillMaxSize().zIndex(vizZ).pointerInput(Unit) {
@@ -791,7 +792,7 @@ private fun PlayerScreen(
                         }
                     )
                 }
-            )
+            ) }
         }
         // Nombre del visualizador al cambiar (se muestra 2 segundos)
         if (vizFull) VizNameBanner(

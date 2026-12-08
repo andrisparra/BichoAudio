@@ -43,9 +43,9 @@ const val SPECTRUM_OPACITY = 0.45f
 
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
 enum class SpectrumStyle(val label: String, val full: Boolean = false) {
-    LINE("line"), MIRROR("mirror"),
-    STARFIELD("starfield", true), WATER_DROPS("drops"),
-    LED_GRID("led", true), GLOW_CIRCLE("glow", true), MOUNTAIN("mountain", true),
+    LED_GRID("led", true), LED_MIRROR("mirror", true), LED_PEAKS("peaks", true), LED_DOTS("dots", true),
+    LED_WAVE("wave", true), LED_RADIAL("radial", true), LED_STAIRS("stairs", true), LED_SPLIT("split", true),
+    LED_GRADIENT("gradient", true), LED_CHECKER("checker", true), LED_TOPDOWN("topdown", true),
     OFF("off");
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
@@ -55,7 +55,7 @@ class SpectrumSettings(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("visualizer", Context.MODE_PRIVATE)
 
     var style by mutableStateOf(
-        SpectrumStyle.entries.firstOrNull { it.name == prefs.getString("style", "") } ?: SpectrumStyle.LINE
+        SpectrumStyle.entries.firstOrNull { it.name == prefs.getString("style", "") } ?: SpectrumStyle.LED_GRID
     )
         private set
 
@@ -138,13 +138,17 @@ fun SpectrumView(
     Canvas(modifier) {
         @Suppress("UNUSED_VARIABLE") val redraw = tick // leerlo aquí hace que solo se redibuje, sin recomponer
         when (style) {
-            SpectrumStyle.LINE -> drawSpectrumLine(bars, path, color)
-            SpectrumStyle.MIRROR -> drawMirror(bars, color)
-            SpectrumStyle.STARFIELD -> drawStarfield(bars, color)
-            SpectrumStyle.WATER_DROPS -> drawWaterDrops(bars, color)
             SpectrumStyle.LED_GRID -> drawVLedGrid(bars, color)
-            SpectrumStyle.GLOW_CIRCLE -> drawVGlowCircle(bars, color)
-            SpectrumStyle.MOUNTAIN -> drawVMountain(bars, color)
+            SpectrumStyle.LED_MIRROR -> drawVLedMirror(bars, color)
+            SpectrumStyle.LED_PEAKS -> drawVLedPeaks(bars, color)
+            SpectrumStyle.LED_DOTS -> drawVLedDots(bars, color)
+            SpectrumStyle.LED_WAVE -> drawVLedWave(bars, color)
+            SpectrumStyle.LED_RADIAL -> drawVLedRadial(bars, color)
+            SpectrumStyle.LED_STAIRS -> drawVLedStairs(bars, color)
+            SpectrumStyle.LED_SPLIT -> drawVLedSplit(bars, color)
+            SpectrumStyle.LED_GRADIENT -> drawVLedGradient(bars, color)
+            SpectrumStyle.LED_CHECKER -> drawVLedChecker(bars, color)
+            SpectrumStyle.LED_TOPDOWN -> drawVLedTopDown(bars, color)
             SpectrumStyle.OFF -> Unit
         }
     }

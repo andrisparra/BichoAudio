@@ -59,11 +59,15 @@ class SpectrumSettings(ctx: Context) {
     )
         private set
 
+    var changed by mutableStateOf(0)
+        private set
+
     // Deslizar: avanza o retrocede entre visualizadores, de forma infinita (sin contar 'off')
     fun step(d: Int): SpectrumStyle {
         val all = SpectrumStyle.entries.filter { it != SpectrumStyle.OFF }
         val idx = all.indexOf(style).let { if (it < 0) 0 else it }
         style = all[((idx + d) % all.size + all.size) % all.size]
+        changed++
         prefs.edit().putString("style", style.name).apply()
         return style
     }

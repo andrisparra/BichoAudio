@@ -793,6 +793,12 @@ private fun PlayerScreen(
                 }
             )
         }
+        // Nombre del visualizador al cambiar (se muestra 2 segundos)
+        if (vizFull) VizNameBanner(
+            style = viz.style,
+            changed = viz.changed,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp).zIndex(4f)
+        )
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
         if (vizStyle != SpectrumStyle.OFF) {
             Box(

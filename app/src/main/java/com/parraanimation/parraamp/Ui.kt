@@ -687,7 +687,7 @@ private fun PlayerScreen(
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 .pointerInput(vizHero) { if (!vizHero) detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
-                .graphicsLayer { alpha = carouselAlpha * (1f - heroT.value); val k = 1f - 0.08f * heroT.value; scaleX = k; scaleY = k }
+                .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizHero)
             // Destello de pausa o reproducción

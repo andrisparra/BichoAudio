@@ -784,7 +784,33 @@ private fun PlayerScreen(
                 isPlaying = state.isPlaying,
                 color = vizColor,
                 modifier = Modifier.fillMaxSize().zIndex(vizZ).pointerInput(Unit) {
-                    detectTapGestures { state.togglePlay() }
+                    val tracker = VelocityTracker()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        carousel.cancel()
+                        tracker.resetTracking()
+                        tracker.addPosition(down.uptimeMillis, down.position)
+                        val t0 = flatT.value
+                        val s = size.width * coverFrac(t0)
+                        val pitch = 0.392f * size.width * 0.79f * (1f - t0) + 0.31f * s * t0
+                        var moved = 0f
+                        val ok = verticalDrag(down.id) { change ->
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            val dy = change.positionChange().y
+                            moved += abs(change.positionChange().x) + abs(dy)
+                            if (covers.size > 1) carousel.dragBy(-dy / pitch)
+                            change.consume()
+                        }
+                        if (moved < viewConfiguration.touchSlop) {
+                            state.togglePlay()
+                        } else if (covers.size > 1) {
+                            val v = if (ok) -tracker.calculateVelocity().y / pitch else 0f
+                            val c0 = round(carousel.pos)
+                            val target = round(carousel.pos + v * 0.22f).coerceIn(c0 - 6f, c0 + 6f)
+                            onSettle(target.toInt())
+                            carousel.settle(scope, target, v)
+                        }
+                    }
                 }
             ) }
         }

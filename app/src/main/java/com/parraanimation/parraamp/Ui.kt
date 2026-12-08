@@ -854,6 +854,7 @@ private fun PlayerScreen(
             PlayerIconRow(
                 browseOn = browse,
                 vizOn = !flat,
+                eqOn = false,
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
@@ -1683,7 +1684,7 @@ private fun PlayerIconRow(
 
 // Botón con animación Premium: se hunde al tocar con rebote, y se ilumina en dorado cuando está activo
 @Composable
-private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, onLong: (() -> Unit)? = null, badge: String? = null) {
+private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, onLong: (() -> Unit)? = null, badge: String? = null, press: Boolean = true) {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         if (pressed) 0.82f else 1f,

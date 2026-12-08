@@ -683,10 +683,10 @@ private fun PlayerScreen(
             Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
-                .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
+                .pointerInput(vizFull) { if (!vizFull) detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
                 .graphicsLayer { alpha = carouselAlpha }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizFull)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -777,7 +777,16 @@ private fun PlayerScreen(
                 style = vizStyle,
                 isPlaying = state.isPlaying,
                 color = vizColor,
-                modifier = Modifier.fillMaxSize().zIndex(vizZ)
+                modifier = Modifier.fillMaxSize().zIndex(vizZ).pointerInput(Unit) {
+                    var acc = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { acc = 0f },
+                        onHorizontalDrag = { _, d -> acc += d },
+                        onDragEnd = {
+                            if (abs(acc) > 48.dp.toPx()) viz.step(if (acc > 0f) 1 else -1)
+                        }
+                    )
+                }
             )
         }
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
@@ -889,7 +898,8 @@ private fun CoverStack(
     onTapFront: () -> Unit,
     scope: CoroutineScope,
     badgeId: String,
-    modifier: Modifier
+    modifier: Modifier,
+    inputOn: Boolean = true
 ) {
     val n = queue.size
     if (n == 0) return
@@ -900,7 +910,8 @@ private fun CoverStack(
     val first = if (n >= 2) base - 4 else 0
 
     Layout(
-        modifier = modifier.pointerInput(n) {
+        modifier = modifier.pointerInput(n, inputOn) {
+            if (!inputOn) return@pointerInput
             val tracker = VelocityTracker()
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)

@@ -47,6 +47,7 @@ enum class SpectrumStyle(val label: String, val full: Boolean = false) {
     STARFIELD("starfield", true), AURORA("aurora", true),
     VINYL_WAVE("vinyl", true), CONFETTI("confetti", true),
     RIBBONS("ribbons"), WATER_DROPS("drops"), CHROME_BARS("chrome"),
+    LED_GRID("led", true), GLOW_CIRCLE("glow", true), MOUNTAIN("mountain", true),
     OFF("off");
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
@@ -59,6 +60,15 @@ class SpectrumSettings(ctx: Context) {
         SpectrumStyle.entries.firstOrNull { it.name == prefs.getString("style", "") } ?: SpectrumStyle.LINE
     )
         private set
+
+    // Deslizar: avanza o retrocede entre visualizadores, de forma infinita (sin contar 'off')
+    fun step(d: Int): SpectrumStyle {
+        val all = SpectrumStyle.entries.filter { it != SpectrumStyle.OFF }
+        val idx = all.indexOf(style).let { if (it < 0) 0 else it }
+        style = all[((idx + d) % all.size + all.size) % all.size]
+        prefs.edit().putString("style", style.name).apply()
+        return style
+    }
 
     fun next(): SpectrumStyle {
         style = style.next()
@@ -137,6 +147,9 @@ fun SpectrumView(
             SpectrumStyle.RIBBONS -> drawRibbons(bars, color)
             SpectrumStyle.WATER_DROPS -> drawWaterDrops(bars, color)
             SpectrumStyle.CHROME_BARS -> drawChromeBars(bars, color)
+            SpectrumStyle.LED_GRID -> drawVLedGrid(bars, color)
+            SpectrumStyle.GLOW_CIRCLE -> drawVGlowCircle(bars, color)
+            SpectrumStyle.MOUNTAIN -> drawVMountain(bars, color)
             SpectrumStyle.OFF -> Unit
         }
     }

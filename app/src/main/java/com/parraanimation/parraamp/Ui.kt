@@ -675,6 +675,8 @@ private fun PlayerScreen(
     val carouselH = screenH * 0.74f
 
 
+    // Deslizar a los lados dentro del visualizador: cambia de visualizador (en ambos carruseles)
+    val vizStepU = rememberUpdatedState<(Int) -> Unit> { d -> viz.step(-d) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
         if (flatT.value > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value * carouselAlpha })
@@ -686,7 +688,7 @@ private fun PlayerScreen(
             Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
-                .pointerInput(vizFull) { if (!vizFull) detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
+                .pointerInput(vizFull) { detectStyleSwipe(60.dp.toPx(), if (vizFull) vizStepU.value else swipeToU.value) }
                 .graphicsLayer { alpha = carouselAlpha }
         ) {
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize())
@@ -783,15 +785,6 @@ private fun PlayerScreen(
                 color = vizColor,
                 modifier = Modifier.fillMaxSize().zIndex(vizZ).pointerInput(Unit) {
                     detectTapGestures { state.togglePlay() }
-                }.pointerInput(Unit) {
-                    var acc = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { acc = 0f },
-                        onHorizontalDrag = { _, d -> acc += d },
-                        onDragEnd = {
-                            if (abs(acc) > 48.dp.toPx()) viz.step(if (acc > 0f) 1 else -1)
-                        }
-                    )
                 }
             ) }
         }

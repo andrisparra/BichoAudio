@@ -42,11 +42,12 @@ import kotlin.math.min
 const val SPECTRUM_OPACITY = 0.45f
 
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
-enum class SpectrumStyle(val label: String, val full: Boolean = false) {
+enum class SpectrumStyle(val label: String, val full: Boolean = false, val silent: Boolean = false) {
     LED_GRID("led", true), LED_MIRROR("mirror", true), LED_PEAKS("peaks", true), LED_DOTS("dots", true),
     LED_WAVE("wave", true), LED_RADIAL("radial", true), LED_STAIRS("stairs", true), LED_SPLIT("split", true),
     LED_GRADIENT("gradient", true), LED_CHECKER("checker", true), LED_TOPDOWN("topdown", true),
-    OFF("off");
+    OFF("off", silent = true),
+    OFF_BLUR("offblur", silent = true);
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
 }
@@ -64,7 +65,7 @@ class SpectrumSettings(ctx: Context) {
 
     // Deslizar: avanza o retrocede entre visualizadores, de forma infinita (sin contar 'off')
     fun step(d: Int): SpectrumStyle {
-        val all = SpectrumStyle.entries.filter { it != SpectrumStyle.OFF }
+        val all = SpectrumStyle.entries.toList()
         val idx = all.indexOf(style).let { if (it < 0) 0 else it }
         style = all[((idx + d) % all.size + all.size) % all.size]
         changed++
@@ -93,7 +94,7 @@ fun SpectrumView(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    if (style == SpectrumStyle.OFF) return
+    if (style.silent) return
     val n = SpectrumTap.BANDS
     val raw = remember { FloatArray(n) }
     val bars = remember { FloatArray(n) }
@@ -149,7 +150,7 @@ fun SpectrumView(
             SpectrumStyle.LED_GRADIENT -> drawVLedGradient(bars, color)
             SpectrumStyle.LED_CHECKER -> drawVLedChecker(bars, color)
             SpectrumStyle.LED_TOPDOWN -> drawVLedTopDown(bars, color)
-            SpectrumStyle.OFF -> Unit
+            SpectrumStyle.OFF, SpectrumStyle.OFF_BLUR -> Unit
         }
     }
 }

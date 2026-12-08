@@ -36,7 +36,8 @@ internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
     SpectrumStyle.LED_GRADIENT -> "Degradado LED"
     SpectrumStyle.LED_CHECKER -> "Tablero LED"
     SpectrumStyle.LED_TOPDOWN -> "Cascada LED"
-    SpectrumStyle.OFF -> "Apagado"
+    SpectrumStyle.OFF -> "Apagado",
+    SpectrumStyle.OFF_BLUR -> "Apagado con fondo"
     else -> s.name
 }
 

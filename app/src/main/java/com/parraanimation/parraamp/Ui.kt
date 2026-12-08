@@ -424,7 +424,7 @@ private fun PlayerScreen(
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     // Se abre siempre en el clásico, que lleva el visualizador de fondo; deslizar lleva al plano (desenfocado)
-    var level by remember { mutableIntStateOf(1) }
+    var level by remember { mutableIntStateOf(0) }
     val flat = level == 0
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     val setLevel: (Int) -> Unit = { v ->
@@ -677,16 +677,16 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (flatT.value > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value * carouselAlpha })
+        if (flatT.value > 0.001f && viz.style != SpectrumStyle.OFF) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
-        SpectrumView(style = if (viz.style.full) viz.style else SpectrumStyle.LED_GRID, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
+        if (viz.style.full) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
             Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
-                .pointerInput(vizHero) { if (!vizHero) detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
+                
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizHero)
@@ -770,7 +770,7 @@ private fun PlayerScreen(
             isPlaying = state.isPlaying,
             color = vizColor,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
-                .graphicsLayer { alpha = SPECTRUM_OPACITY * (1f - flatT.value) }
+                .graphicsLayer { alpha = SPECTRUM_OPACITY }
         )
         // Nombre del visualizador al cambiar (se muestra 2 segundos)
         VizNameBanner(
@@ -779,10 +779,10 @@ private fun PlayerScreen(
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp).zIndex(4f)
         )
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
-        if (vizStyle != SpectrumStyle.OFF) {
+        if (!vizStyle.silent) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
-                    .graphicsLayer { alpha = 1f - flatT.value }
+                    
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,

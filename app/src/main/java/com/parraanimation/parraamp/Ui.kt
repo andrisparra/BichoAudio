@@ -414,7 +414,7 @@ private fun PlayerScreen(
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
     var vizFull by remember { mutableStateOf(false) }
     val carouselAlpha by animateFloatAsState(
-        if (vizFull && !browse) 0.4f else 1f, tween(450), label = "carouselAlpha"
+        (if (vizFull && !browse) 0.4f else 1f) * (1f - 0.45f * drawer.progress), tween(450), label = "carouselAlpha"
     )
     var query by remember { mutableStateOf("") }
     // Estilo del carrusel: 0 = clásico (pila vertical), 1 = plano. Se recuerda para la próxima vez
@@ -422,10 +422,8 @@ private fun PlayerScreen(
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     // El carrusel con fondo desenfocado (plano) es el principal: siempre se abre en él; deslizar lleva al clásico (negro)
     var level by remember { mutableIntStateOf(0) }
-    val flat = level != 1
+    val flat = level == 0
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
-    // Estilo 3 (fundido): 0 = plano, 1 = clásico, 2 = fundido
-    val fadeT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "fadeT")
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -435,7 +433,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 3 + 3) % 3) }
+    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 2 + 2) % 2) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -685,10 +683,10 @@ private fun PlayerScreen(
             Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
-                .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
+                .pointerInput(vizFull) { if (!vizFull) detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
                 .graphicsLayer { alpha = carouselAlpha }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fadeT.value })
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizFull)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -707,8 +705,6 @@ private fun PlayerScreen(
             }
         }
 
-        // Estilo 3: reproductor fundido. Portada completa que se funde hasta los controles
-        if (fadeT.value > 0.001f) FadeCover(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fadeT.value * carouselAlpha })
         // Logo Hi-Res de la animación: aparece en el centro y se acerca rápido a la pantalla
         if (logoOverlay) {
             val big = coverS * 0.62f
@@ -781,7 +777,14 @@ private fun PlayerScreen(
                 style = vizStyle,
                 isPlaying = state.isPlaying,
                 color = vizColor,
-                modifier = Modifier.fillMaxSize().zIndex(vizZ)
+                modifier = Modifier.fillMaxSize().zIndex(vizZ).pointerInput(Unit) {
+                    var acc = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { acc = 0f },
+                        onHorizontalDrag = { _, d -> acc += d },
+                        onDragEnd = { if (abs(acc) > 48.dp.toPx()) viz.step(if (acc < 0f) 1 else -1) }
+                    )
+                }
             )
         }
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
@@ -893,7 +896,8 @@ private fun CoverStack(
     onTapFront: () -> Unit,
     scope: CoroutineScope,
     badgeId: String,
-    modifier: Modifier
+    modifier: Modifier,
+    inputOn: Boolean = true
 ) {
     val n = queue.size
     if (n == 0) return
@@ -904,7 +908,8 @@ private fun CoverStack(
     val first = if (n >= 2) base - 4 else 0
 
     Layout(
-        modifier = modifier.pointerInput(n) {
+        modifier = modifier.pointerInput(n, inputOn) {
+            if (!inputOn) return@pointerInput
             val tracker = VelocityTracker()
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -978,7 +983,7 @@ private fun CoverStack(
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front)
+                    val k = sc * (1f + (FRONT_BOOST + 0.14f * t) * front) * (1f - (1f - ps) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         scaleX = k
                         scaleY = k
@@ -1026,8 +1031,9 @@ private fun StackCover(
         ),
         label = "breath"
     )
+    val far by remember { derivedStateOf { abs(index - carousel.pos) > 0.5f } }
     Box(
-        Modifier.fillMaxSize()
+        Modifier.fillMaxSize().blur(if (far) 3.dp * flatT.value else 0.dp)
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles
                 translationY = levY * 7.dp.toPx()

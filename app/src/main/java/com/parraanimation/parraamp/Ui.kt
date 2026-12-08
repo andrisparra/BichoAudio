@@ -590,6 +590,8 @@ private fun PlayerScreen(
     val onTapFront: () -> Unit = {
         if (browse) {
             confirmBrowse()
+        } else if (vizFull) {
+            // En el visualizador a pantalla completa, la pausa la maneja ese visualizador
         } else {
             pulsePlay = !state.isPlaying
             state.togglePlay()
@@ -686,7 +688,7 @@ private fun PlayerScreen(
                 .pointerInput(vizFull) { if (!vizFull) detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
                 .graphicsLayer { alpha = carouselAlpha }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizFull)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize())
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -778,6 +780,8 @@ private fun PlayerScreen(
                 isPlaying = state.isPlaying,
                 color = vizColor,
                 modifier = Modifier.fillMaxSize().zIndex(vizZ).pointerInput(Unit) {
+                    detectTapGestures { state.togglePlay() }
+                }.pointerInput(Unit) {
                     var acc = 0f
                     detectHorizontalDragGestures(
                         onDragStart = { acc = 0f },

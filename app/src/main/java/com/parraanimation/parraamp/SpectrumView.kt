@@ -43,10 +43,8 @@ const val SPECTRUM_OPACITY = 0.45f
 
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
 enum class SpectrumStyle(val label: String, val full: Boolean = false) {
-    LINE("line"), FLOW("flow"), ORBS("orbs"), MIRROR("mirror"),
-    STARFIELD("starfield", true), AURORA("aurora", true),
-    VINYL_WAVE("vinyl", true), CONFETTI("confetti", true),
-    RIBBONS("ribbons"), WATER_DROPS("drops"), CHROME_BARS("chrome"),
+    LINE("line"), MIRROR("mirror"),
+    STARFIELD("starfield", true), WATER_DROPS("drops"),
     LED_GRID("led", true), GLOW_CIRCLE("glow", true), MOUNTAIN("mountain", true),
     OFF("off");
 
@@ -137,16 +135,9 @@ fun SpectrumView(
         @Suppress("UNUSED_VARIABLE") val redraw = tick // leerlo aquí hace que solo se redibuje, sin recomponer
         when (style) {
             SpectrumStyle.LINE -> drawSpectrumLine(bars, path, color)
-            SpectrumStyle.FLOW -> drawFlow(bars, color)
-            SpectrumStyle.ORBS -> drawOrbs(bars, color)
             SpectrumStyle.MIRROR -> drawMirror(bars, color)
             SpectrumStyle.STARFIELD -> drawStarfield(bars, color)
-            SpectrumStyle.AURORA -> drawAurora(bars, color)
-            SpectrumStyle.VINYL_WAVE -> drawVinylWave(bars, color)
-            SpectrumStyle.CONFETTI -> drawConfetti(bars, color)
-            SpectrumStyle.RIBBONS -> drawRibbons(bars, color)
             SpectrumStyle.WATER_DROPS -> drawWaterDrops(bars, color)
-            SpectrumStyle.CHROME_BARS -> drawChromeBars(bars, color)
             SpectrumStyle.LED_GRID -> drawVLedGrid(bars, color)
             SpectrumStyle.GLOW_CIRCLE -> drawVGlowCircle(bars, color)
             SpectrumStyle.MOUNTAIN -> drawVMountain(bars, color)
@@ -182,47 +173,7 @@ private fun DrawScope.drawSpectrumLine(bars: FloatArray, path: Path, color: Colo
 // ------------------------- Visualizadores nuevos -------------------------
 
 /** Tres capas de agua que ondulan a la vez: el sonido se ve como un líquido que fluye. */
-private fun DrawScope.drawFlow(bars: FloatArray, color: Color) {
-    val t = (System.nanoTime() / 1_000_000_000.0).toFloat()
-    val steps = bars.size - 1
-    for (layer in 0 until 3) {
-        val baseY = size.height * (0.62f + 0.12f * layer)
-        val k = 1f - 0.25f * layer
-        val path = Path()
-        path.moveTo(0f, size.height)
-        for (i in 0..steps) {
-            val x = size.width * i / steps
-            val wave = sin(i * 0.42f + t * (1.6f + layer * 0.7f) + layer * 1.3f) * 0.035f
-            val lift = (bars[i] * 0.85f + wave) * size.height * 0.5f * k
-            path.lineTo(x, baseY - lift)
-        }
-        path.lineTo(size.width, size.height)
-        path.close()
-        drawPath(path, color.copy(alpha = 0.22f + 0.16f * (2 - layer) / 2f))
-    }
-}
-
 /** Esferas de luz que suben y bajan por banda, con halo suave alrededor. */
-private fun DrawScope.drawOrbs(bars: FloatArray, color: Color) {
-    val n = bars.size
-    val cellW = size.width / n
-    for (i in 0 until n) {
-        val e = bars[i]
-        val x = cellW * (i + 0.5f)
-        val y = size.height - e * size.height * 0.85f - cellW * 0.5f
-        val r = cellW * (0.45f + e * 0.9f)
-        val halo = Brush.radialGradient(
-            colors = listOf(color.copy(alpha = 0.55f * e + 0.08f), Color.Transparent),
-            center = Offset(x, y),
-            radius = r * 3.2f,
-        )
-        drawCircle(halo, radius = r * 3.2f, center = Offset(x, y))
-        drawCircle(color.copy(alpha = 0.35f + 0.6f * e), radius = r, center = Offset(x, y))
-        drawCircle(Color.White.copy(alpha = 0.5f * e), radius = r * 0.35f,
-            center = Offset(x - r * 0.3f, y - r * 0.3f))
-    }
-}
-
 /** Espejo: barras que crecen desde una línea central hacia arriba y abajo, con degradado. */
 private fun DrawScope.drawMirror(bars: FloatArray, color: Color) {
     val n = bars.size
@@ -263,72 +214,9 @@ private fun DrawScope.drawStarfield(bars: FloatArray, color: Color) {
 }
 
 /** Cintas de luz que ondulan por todo el fondo. */
-private fun DrawScope.drawAurora(bars: FloatArray, color: Color) {
-    val t = specT()
-    for (layer in 0 until 4) {
-        val baseY = size.height * (0.22f + layer * 0.16f)
-        val path = Path()
-        path.moveTo(0f, size.height)
-        for (i in 0..40) {
-            val b = bars[(i * (bars.size - 1)) / 40]
-            val y = baseY + sin(i * 0.35f + t * (0.5f + layer * 0.2f)) * size.height * 0.04f - b * size.height * 0.16f
-            path.lineTo(size.width * i / 40f, y)
-        }
-        path.lineTo(size.width, size.height)
-        path.close()
-        drawPath(path, Brush.verticalGradient(listOf(color.copy(alpha = 0.30f), Color.Transparent),
-            startY = baseY, endY = size.height))
-    }
-}
-
 /** Círculo de ondas que gira alrededor del centro, como un disco. */
-private fun DrawScope.drawVinylWave(bars: FloatArray, color: Color) {
-    val t = specT()
-    val c = Offset(size.width / 2f, size.height / 2f)
-    val base = minOf(size.width, size.height) * 0.32f
-    val path = Path()
-    val n = bars.size
-    for (i in 0..n) {
-        val a = i * 6.283f / n + t * 0.4f
-        val r = base + bars[i % n] * base * 0.8f
-        val x = c.x + cos(a) * r
-        val y = c.y + sin(a) * r
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    path.close()
-    drawPath(path, color.copy(alpha = 0.7f), style = Stroke(width = 2.dp.toPx()))
-}
-
 /** Confeti que cae girando; la energía lo impulsa. */
-private fun DrawScope.drawConfetti(bars: FloatArray, color: Color) {
-    val t = specT()
-    val avg = specAvg(bars)
-    for (i in 0 until 70) {
-        val seed = i * 0.4142f
-        val d = (t * (0.05f + avg * 0.2f) + seed) % 1f
-        val x = ((seed * 3.7f) % 1f) * size.width + sin(t * 2f + i) * 16.dp.toPx()
-        val y = d * size.height
-        val e = bars[(i * (bars.size - 1)) / 69]
-        drawRect(color.copy(alpha = 0.3f + e * 0.6f), topLeft = Offset(x, y),
-            size = Size(6.dp.toPx(), 3.dp.toPx() + e * 4.dp.toPx()))
-    }
-}
-
 /** Cintas gruesas que se cruzan y ondulan. */
-private fun DrawScope.drawRibbons(bars: FloatArray, color: Color) {
-    val t = specT()
-    for (k in 0 until 3) {
-        val path = Path()
-        for (i in 0..40) {
-            val b = bars[(i * (bars.size - 1)) / 40]
-            val x = size.width * i / 40f
-            val y = size.height * (0.5f + k * 0.12f - 0.1f) + sin(i * 0.3f + t * (1f + k * 0.4f)) * size.height * 0.08f * (0.4f + b)
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(path, color.copy(alpha = 0.35f), style = Stroke(width = (6f + k * 3f).dp.toPx(), cap = StrokeCap.Round))
-    }
-}
-
 /** Gotas que caen en ondas desde abajo. */
 private fun DrawScope.drawWaterDrops(bars: FloatArray, color: Color) {
     val t = specT()
@@ -344,13 +232,3 @@ private fun DrawScope.drawWaterDrops(bars: FloatArray, color: Color) {
 }
 
 /** Barras con brillo metálico en la punta. */
-private fun DrawScope.drawChromeBars(bars: FloatArray, color: Color) {
-    val n = bars.size
-    val cw = size.width / n
-    for (i in 0 until n) {
-        val h = bars[i] * size.height * 0.85f
-        val x = cw * i + cw * 0.2f
-        drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.8f), color.copy(alpha = 0.6f), Color.Transparent),
-            startY = size.height - h, endY = size.height), topLeft = Offset(x, size.height - h), size = Size(cw * 0.6f, h))
-    }
-}

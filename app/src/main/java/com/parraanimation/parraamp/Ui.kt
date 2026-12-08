@@ -413,9 +413,11 @@ private fun PlayerScreen(
     // Modo búsqueda (botón de lista): la portada de adelante se echa atrás y el carrusel muestra la lista para buscar
     var browse by remember { mutableStateOf(false) }
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
-    var vizFull by remember { mutableStateOf(false) }
+    var vizHero by remember { mutableStateOf(false) }
+    // Modo protagonista del visualizador: el carrusel se oculta con animación
+    val heroT by animateFloatAsState(if (vizHero) 1f else 0f, tween(480, easing = FastOutSlowInEasing), label = "heroT")
     val carouselAlpha by animateFloatAsState(
-        if (vizFull && !browse) 0.4f else 1f, tween(450), label = "carouselAlpha"
+        1f, tween(450), label = "carouselAlpha"
     )
     var query by remember { mutableStateOf("") }
     // Carrusel: 0 = plano (fondo desenfocado), 1 = clásico (con visualizador de fondo, predeterminado)
@@ -591,8 +593,6 @@ private fun PlayerScreen(
     val onTapFront: () -> Unit = {
         if (browse) {
             confirmBrowse()
-        } else if (vizFull) {
-            // En el visualizador a pantalla completa, la pausa la maneja ese visualizador
         } else {
             pulsePlay = !state.isPlaying
             state.togglePlay()
@@ -675,8 +675,6 @@ private fun PlayerScreen(
     val carouselH = screenH * 0.74f
 
 
-    // Deslizar a los lados dentro del visualizador: cambia de visualizador (en ambos carruseles)
-    val vizStepU = rememberUpdatedState<(Int) -> Unit> { d -> viz.step(-d) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
         if (flatT.value > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value * carouselAlpha })
@@ -688,10 +686,10 @@ private fun PlayerScreen(
             Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
-                .pointerInput(vizFull) { detectStyleSwipe(60.dp.toPx(), if (vizFull) vizStepU.value else swipeToU.value) }
-                .graphicsLayer { alpha = carouselAlpha }
+                .pointerInput(vizHero) { if (!vizHero) detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
+                .graphicsLayer { alpha = carouselAlpha * (1f - heroT.value); val k = 1f - 0.08f * heroT.value; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize())
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizHero)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -763,59 +761,19 @@ private fun PlayerScreen(
         }
 
         BackHandler(enabled = browse) { exitBrowse() }
-        BackHandler(enabled = vizFull) { vizFull = false }
+        BackHandler(enabled = vizHero) { vizHero = false }
 
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
-        if (!vizStyle.full && !vizFull) SpectrumView(
+        if (!vizStyle.full) SpectrumView(
             style = vizStyle,
             isPlaying = state.isPlaying,
             color = vizColor,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
                 .graphicsLayer { alpha = SPECTRUM_OPACITY * (1f - flatT.value) }
         )
-        // Visualizador a pantalla completa: tapa las portadas y deja los controles encima
-        if (vizFull) {
-            // Buscando: el visualizador queda atrás del carrusel. Sin buscar: delante del carrusel
-            val vizZ = if (browse) -1f else 0.5f
-            Crossfade(targetState = vizStyle, animationSpec = tween(420), label = "vizFade") { st ->
-            SpectrumView(
-                style = st,
-                isPlaying = state.isPlaying,
-                color = vizColor,
-                modifier = Modifier.fillMaxSize().zIndex(vizZ).pointerInput(Unit) {
-                    val tracker = VelocityTracker()
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        carousel.cancel()
-                        tracker.resetTracking()
-                        tracker.addPosition(down.uptimeMillis, down.position)
-                        val t0 = flatT.value
-                        val s = size.width * coverFrac(t0)
-                        val pitch = 0.392f * size.width * 0.79f * (1f - t0) + 0.31f * s * t0
-                        var moved = 0f
-                        val ok = verticalDrag(down.id) { change ->
-                            tracker.addPosition(change.uptimeMillis, change.position)
-                            val dy = change.positionChange().y
-                            moved += abs(change.positionChange().x) + abs(dy)
-                            if (covers.size > 1) carousel.dragBy(-dy / pitch)
-                            change.consume()
-                        }
-                        if (moved < viewConfiguration.touchSlop) {
-                            state.togglePlay()
-                        } else if (covers.size > 1) {
-                            val v = if (ok) -tracker.calculateVelocity().y / pitch else 0f
-                            val c0 = round(carousel.pos)
-                            val target = round(carousel.pos + v * 0.22f).coerceIn(c0 - 6f, c0 + 6f)
-                            onSettle(target.toInt())
-                            carousel.settle(scope, target, v)
-                        }
-                    }
-                }
-            ) }
-        }
         // Nombre del visualizador al cambiar (se muestra 2 segundos)
-        if (vizFull) VizNameBanner(
+        VizNameBanner(
             style = viz.style,
             changed = viz.changed,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp).zIndex(4f)
@@ -895,13 +853,14 @@ private fun PlayerScreen(
             // Lista, ecualizador, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
             PlayerIconRow(
                 browseOn = browse,
-                vizOn = vizFull,
+                vizOn = !flat,
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
                 onDac = { /* Configuración DAC Bit Perfect: se hace en una actualización próxima */ },
-                onViz = { vizFull = !vizFull },
+                onViz = { if (!flat) viz.step(1) },
+                onVizLong = { if (!flat) vizHero = !vizHero },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -1702,6 +1661,7 @@ private fun PlayerIconRow(
     onEqualizer: () -> Unit,
     onDac: () -> Unit,
     onViz: () -> Unit,
+    onVizLong: () -> Unit,
     onRepeat: () -> Unit,
     onShuffle: () -> Unit,
 ) {
@@ -1714,7 +1674,7 @@ private fun PlayerIconRow(
         PremiumIcon(R.drawable.ic_player_search, browseOn, onSearch)
         PremiumIcon(R.drawable.ic_player_eq, false, onEqualizer)
         PremiumIcon(R.drawable.ic_player_dac, false, onDac)
-        PremiumIcon(R.drawable.ic_player_viz, vizOn, onViz)
+        PremiumIcon(R.drawable.ic_player_viz, vizOn, onViz, onLong = onVizLong)
         PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat, badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null)
         PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)
     }
@@ -1722,7 +1682,7 @@ private fun PlayerIconRow(
 
 // Botón con animación Premium: se hunde al tocar con rebote, y se ilumina en dorado cuando está activo
 @Composable
-private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, badge: String? = null) {
+private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, onLong: (() -> Unit)? = null, badge: String? = null) {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         if (pressed) 0.82f else 1f,
@@ -1745,7 +1705,8 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, badge: S
                         tryAwaitRelease()
                         pressed = false
                     },
-                    onTap = { onClick() }
+                    onTap = { onClick() },
+                    onLongPress = { onLong?.invoke() }
                 )
             },
         contentAlignment = Alignment.Center

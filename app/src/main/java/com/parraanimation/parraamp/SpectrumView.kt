@@ -47,9 +47,6 @@ enum class SpectrumStyle(val label: String, val full: Boolean = false) {
     STARFIELD("starfield", true), AURORA("aurora", true),
     VINYL_WAVE("vinyl", true), CONFETTI("confetti", true),
     RIBBONS("ribbons"), WATER_DROPS("drops"), CHROME_BARS("chrome"),
-    RINGS("rings", true), RADIAL("radial", true), GRID("grid", true),
-    BURST("burst", true), HEX("hex", true), BOKEH("bokeh", true),
-    COLUMNS("columns", true), SINES("sines", true), HELIX("helix", true),
     OFF("off");
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
@@ -62,13 +59,6 @@ class SpectrumSettings(ctx: Context) {
         SpectrumStyle.entries.firstOrNull { it.name == prefs.getString("style", "") } ?: SpectrumStyle.LINE
     )
         private set
-
-    fun step(d: Int): SpectrumStyle {
-        val all = SpectrumStyle.entries
-        style = all[((style.ordinal + d) % all.size + all.size) % all.size]
-        prefs.edit().putString("style", style.name).apply()
-        return style
-    }
 
     fun next(): SpectrumStyle {
         style = style.next()
@@ -147,15 +137,6 @@ fun SpectrumView(
             SpectrumStyle.RIBBONS -> drawRibbons(bars, color)
             SpectrumStyle.WATER_DROPS -> drawWaterDrops(bars, color)
             SpectrumStyle.CHROME_BARS -> drawChromeBars(bars, color)
-            SpectrumStyle.RINGS -> drawVRings(bars, color)
-            SpectrumStyle.RADIAL -> drawVRadial(bars, color)
-            SpectrumStyle.GRID -> drawVGrid(bars, color)
-            SpectrumStyle.BURST -> drawVBurst(bars, color)
-            SpectrumStyle.HEX -> drawVHex(bars, color)
-            SpectrumStyle.BOKEH -> drawVBokeh(bars, color)
-            SpectrumStyle.COLUMNS -> drawVColumns(bars, color)
-            SpectrumStyle.SINES -> drawVSines(bars, color)
-            SpectrumStyle.HELIX -> drawVHelix(bars, color)
             SpectrumStyle.OFF -> Unit
         }
     }

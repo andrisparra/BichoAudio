@@ -678,8 +678,8 @@ private fun PlayerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
         if (flatT.value > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value * carouselAlpha })
-        // Visualizador a pantalla completa: va detrás de las portadas (no se usa en el estilo 2)
-        if (flatT.value < 0.99f) SpectrumView(style = if (viz.style.full) viz.style else SpectrumStyle.LED_GRID, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
+        // Visualizador de fondo: va detrás de las portadas en los dos carruseles
+        SpectrumView(style = if (viz.style.full) viz.style else SpectrumStyle.LED_GRID, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
@@ -853,15 +853,14 @@ private fun PlayerScreen(
             // Lista, ecualizador, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
             PlayerIconRow(
                 browseOn = browse,
-                vizOn = !flat,
+                vizOn = false,
                 eqOn = false,
                 shuffle = state.shuffle,
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
                 onDac = { /* Configuración DAC Bit Perfect: se hace en una actualización próxima */ },
-                onViz = { if (!flat) viz.step(1) },
-                onVizLong = { if (!flat) vizHero = !vizHero },
+                onViz = { viz.step(1) },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -1663,7 +1662,6 @@ private fun PlayerIconRow(
     onEqualizer: () -> Unit,
     onDac: () -> Unit,
     onViz: () -> Unit,
-    onVizLong: () -> Unit,
     onRepeat: () -> Unit,
     onShuffle: () -> Unit,
 ) {
@@ -1676,7 +1674,7 @@ private fun PlayerIconRow(
         PremiumIcon(R.drawable.ic_player_search, browseOn, onSearch)
         PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
         PremiumIcon(R.drawable.ic_player_dac, false, onDac)
-        PremiumIcon(R.drawable.ic_player_viz, vizOn, onViz, onLong = onVizLong)
+        PremiumIcon(R.drawable.ic_player_viz, false, onViz, press = false)
         PremiumIcon(R.drawable.ic_player_repeat, false, onRepeat, badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null)
         PremiumIcon(R.drawable.ic_player_shuffle, false, onShuffle)
     }

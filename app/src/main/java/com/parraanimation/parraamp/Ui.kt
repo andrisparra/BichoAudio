@@ -345,7 +345,7 @@ private data class InfoState(val line: String, val kind: InfoKind)
 
 // Posición continua del carrusel (en "pistas"): 0.0 = primera, 1.0 = segunda, etc. Es infinito: da la vuelta.
 // La posición se guarda en un estado que solo se lee al colocar y dibujar, así que no recompone la pantalla.
-private class CarouselState(initial: Float) {
+internal class CarouselState(initial: Float) {
     var pos by mutableFloatStateOf(initial)
         private set
     private val anim = Animatable(initial)
@@ -422,8 +422,10 @@ private fun PlayerScreen(
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     // El carrusel con fondo desenfocado (plano) es el principal: siempre se abre en él; deslizar lleva al clásico (negro)
     var level by remember { mutableIntStateOf(0) }
-    val flat = level == 0
+    val flat = level != 1
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
+    // Tercer carrusel (casetes): 0 = plano, 1 = clásico, 2 = casetes
+    val casT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "casT")
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -433,7 +435,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 2 + 2) % 2) }
+    val swipeTo: (Int) -> Unit = { d -> setLevel(LEVEL_ORDER[((LEVEL_ORDER.indexOf(level) + d) % 3 + 3) % 3]) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -686,7 +688,22 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(60.dp.toPx(), swipeToU.value) }
                 .graphicsLayer { alpha = carouselAlpha }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize())
+            if (casT.value < 0.999f) CoverStack(
+                covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "",
+                Modifier.fillMaxSize().graphicsLayer { alpha = 1f - casT.value }
+            )
+            if (casT.value > 0.001f) CassetteStack(
+                queue = covers,
+                carousel = carousel,
+                pauseScale = pauseScale,
+                playing = state.isPlaying,
+                quality = q,
+                progress = { if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f },
+                onSettle = onSettle,
+                onTapFront = onTapFront,
+                scope = scope,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = casT.value }
+            )
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -1322,7 +1339,7 @@ private fun requestArt(ctx: Context, uri: Uri, px: Int): Deferred<ImageBitmap?> 
 }
 
 @Composable
-private fun rememberArt(uri: Uri?, px: Int, distance: () -> Int = { 0 }): ImageBitmap? {
+internal fun rememberArt(uri: Uri?, px: Int, distance: () -> Int = { 0 }): ImageBitmap? {
     val ctx = LocalContext.current
     return produceState<ImageBitmap?>(uri?.let { artCache.get("$it@$px") }, uri, px) {
         value = if (uri == null) null else {

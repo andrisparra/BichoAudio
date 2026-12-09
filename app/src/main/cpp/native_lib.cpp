@@ -1,4 +1,5 @@
 #include <aaudio/AAudio.h>
+#include <aaudio/AAudioTesting.h>
 #include <jni.h>
 #include <chrono>
 #include <cmath>
@@ -56,6 +57,7 @@ std::string probar(int32_t tasaPedida, bool exclusivo) {
 
     const int32_t tasa = AAudioStream_getSampleRate(s);
     const bool enExclusivo = AAudioStream_getSharingMode(s) == AAUDIO_SHARING_MODE_EXCLUSIVE;
+    const bool mmap = AAudioStream_isMMapUsed(s);
     tono.canales = AAudioStream_getChannelCount(s);
     tono.paso = kTwoPi * 1000.0f / static_cast<float>(tasa);
 
@@ -65,7 +67,7 @@ std::string probar(int32_t tasaPedida, bool exclusivo) {
     AAudioStream_close(s);
 
     return "pedido " + std::to_string(tasaPedida) + " Hz, obtenido " + std::to_string(tasa) +
-           " Hz, " + (enExclusivo ? "modo exclusivo" : "modo compartido");
+           " Hz, " + (enExclusivo ? "modo exclusivo" : "modo compartido") + (mmap ? ", ruta MMAP" : ", ruta normal");
 }
 
 }  // namespace

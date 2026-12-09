@@ -59,6 +59,7 @@ fun DacScreen() {
             BasicText("← Volver", style = TextStyle(color = GOLD, fontSize = 16.sp))
         }
         BasicText("Salida de audio", style = TextStyle(color = Color.White, fontSize = 26.sp))
+        BasicText("Motor nativo: " + NativeMotor.versionSegura(), style = TextStyle(color = Color(0xFF9A9AA6), fontSize = 12.sp))
         Box(Modifier.height(18.dp))
 
         BasicText("Dispositivos conectados", style = TextStyle(color = GOLD, fontSize = 14.sp))

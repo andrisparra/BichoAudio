@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(fidelidac_native CXX)
+add_library(fidelidac_native SHARED native_lib.cpp)
+find_library(log_lib log)
+target_link_libraries(fidelidac_native ${log_lib})

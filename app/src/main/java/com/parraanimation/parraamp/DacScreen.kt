@@ -123,6 +123,12 @@ fun DacScreen() {
         )
         Box(Modifier.height(24.dp))
 
+        val usbLineas = remember { UsbAudioInfo.resumen(ctx) }
+        BasicText("USB directo (lectura)", style = TextStyle(color = GOLD, fontSize = 14.sp))
+        usbLineas.forEach { linea ->
+            BasicText(linea, style = TextStyle(color = GREY, fontSize = 12.sp))
+        }
+        Box(Modifier.height(16.dp))
         BasicText("Reproducción", style = TextStyle(color = GOLD, fontSize = 14.sp))
         Interruptor(
             titulo = "BitPerfect",

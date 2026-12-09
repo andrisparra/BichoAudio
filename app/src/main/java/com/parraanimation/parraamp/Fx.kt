@@ -37,7 +37,9 @@ object FidelidacFx {
     @Volatile var reverb: Float = 0f
         private set
     @Volatile var stereo: Float = 0f
+        private set
     @Volatile var bitPerfect: Boolean = false
+        private set
     @Volatile var hiResFloat: Boolean = false
         private set
     // Voz (centro) y música (lados): 1 = normal, 0 = silencio, 1.5 = más fuerte.

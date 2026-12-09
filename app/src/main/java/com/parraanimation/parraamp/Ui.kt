@@ -679,7 +679,9 @@ private fun PlayerScreen(
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
         if (flatT.value > 0.001f && viz.style != SpectrumStyle.OFF) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
-        if (viz.style.full) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
+        Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
+            if (st.full) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
+        }
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
@@ -773,11 +775,7 @@ private fun PlayerScreen(
                 .graphicsLayer { alpha = SPECTRUM_OPACITY }
         )
         // Nombre del visualizador al cambiar (se muestra 2 segundos)
-        VizNameBanner(
-            style = viz.style,
-            changed = viz.changed,
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp).zIndex(4f)
-        )
+        
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
         if (!vizStyle.silent) {
             Box(
@@ -845,7 +843,9 @@ private fun PlayerScreen(
                     hiRes = hiRes,
                     cd = cdQuality,
                     isFav = isFav,
-                    onFav = { favs.toggle(mediaId) }
+                    onFav = { favs.toggle(mediaId) },
+                    vizStyle = viz.style,
+                    vizChanged = viz.changed
                 )
             Spacer(Modifier.height(18.dp))
             SlimProgressBar(state)
@@ -1487,10 +1487,15 @@ private fun StyleTwoInfo(
     hiRes: Boolean,
     cd: Boolean,
     isFav: Boolean,
-    onFav: () -> Unit
+    onFav: () -> Unit,
+    vizStyle: SpectrumStyle,
+    vizChanged: Int
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         Column(Modifier.fillMaxWidth().padding(end = 56.dp)) {
+            Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.Center) {
+                VizNameBanner(style = vizStyle, changed = vizChanged, modifier = Modifier)
+            }
             QualityInfo(info)
             AnimatedContent(
                 targetState = text,
@@ -1675,8 +1680,8 @@ private fun PlayerIconRow(
         PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
         PremiumIcon(R.drawable.ic_player_dac, false, onDac)
         PremiumIcon(R.drawable.ic_player_viz, false, onViz, press = false)
-        PremiumIcon(R.drawable.ic_player_repeat, false, onRepeat, badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null)
-        PremiumIcon(R.drawable.ic_player_shuffle, false, onShuffle)
+        PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat, badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null)
+        PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)
     }
 }
 

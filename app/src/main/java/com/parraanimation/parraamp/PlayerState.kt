@@ -1,4 +1,6 @@
 package com.parraanimation.parraamp
+import androidx.media3.common.PlaybackException
+import android.util.Log
 
 import android.content.ComponentName
 import android.content.Context
@@ -45,6 +47,11 @@ class PlayerState {
     var ready by mutableStateOf(false); private set
 
     private val listener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            android.util.Log.e("FIDELIDAC_ERROR",
+                "Error de reproducción: " + error.errorCodeName + " (" + error.errorCode + ") " + error.message,
+                error)
+        }
         override fun onEvents(player: Player, events: Player.Events) {
             if (events.contains(Player.EVENT_TIMELINE_CHANGED)) syncQueue(player)
             sync(player)

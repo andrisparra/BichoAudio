@@ -32,6 +32,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Estado de la pantalla de salida de audio. Se abre desde el botón DAC.
 object DacState {
@@ -60,6 +64,24 @@ fun DacScreen() {
         }
         BasicText("Salida de audio", style = TextStyle(color = Color.White, fontSize = 26.sp))
         BasicText("Motor nativo: " + NativeMotor.versionSegura(), style = TextStyle(color = Color(0xFF9A9AA6), fontSize = 12.sp))
+        val scope = rememberCoroutineScope()
+        var resultado by remember { mutableStateOf("") }
+        Box(
+            Modifier.padding(top = 12.dp)
+                .background(GOLD, RoundedCornerShape(12.dp))
+                .clickable {
+                    scope.launch {
+                        resultado = "probando..."
+                        resultado = withContext(Dispatchers.IO) { NativeMotor.probarSeguro(96000) }
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            BasicText("Probar salida a 96 kHz", style = TextStyle(color = Color.Black, fontSize = 14.sp))
+        }
+        if (resultado.isNotEmpty()) {
+            BasicText(resultado, style = TextStyle(color = Color.White, fontSize = 13.sp))
+        }
         Box(Modifier.height(18.dp))
 
         BasicText("Dispositivos conectados", style = TextStyle(color = GOLD, fontSize = 14.sp))

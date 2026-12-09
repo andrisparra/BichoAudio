@@ -10,6 +10,7 @@ object NativeMotor {
     }
 
     external fun versionNativa(): String
+    external fun probarSalida(tasa: Int): String
 
     fun versionSegura(): String {
         if (!cargada) return "no cargó"
@@ -17,6 +18,15 @@ object NativeMotor {
             versionNativa()
         } catch (e: Throwable) {
             "error"
+        }
+    }
+
+    fun probarSeguro(tasa: Int): String {
+        if (!cargada) return "no cargó"
+        return try {
+            probarSalida(tasa)
+        } catch (e: Throwable) {
+            "error: " + e.message
         }
     }
 }

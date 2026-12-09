@@ -66,18 +66,40 @@ fun DacScreen() {
         BasicText("Motor nativo: " + NativeMotor.versionSegura(), style = TextStyle(color = Color(0xFF9A9AA6), fontSize = 12.sp))
         val scope = rememberCoroutineScope()
         var resultado by remember { mutableStateOf("") }
+        var tasaElegida by remember { mutableStateOf(96000) }
+        Row(Modifier.padding(top = 12.dp)) {
+            listOf(48000, 96000, 192000, 384000).forEach { t ->
+                Box(
+                    Modifier.padding(end = 8.dp)
+                        .background(
+                            if (tasaElegida == t) GOLD else Color(0xFF3A3A44),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable { tasaElegida = t }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    BasicText(
+                        kHz(t),
+                        style = TextStyle(
+                            color = if (tasaElegida == t) Color.Black else Color.White,
+                            fontSize = 13.sp
+                        )
+                    )
+                }
+            }
+        }
         Box(
-            Modifier.padding(top = 12.dp)
+            Modifier.padding(top = 8.dp)
                 .background(GOLD, RoundedCornerShape(12.dp))
                 .clickable {
                     scope.launch {
                         resultado = "probando..."
-                        resultado = withContext(Dispatchers.IO) { NativeMotor.probarSeguro(96000) }
+                        resultado = withContext(Dispatchers.IO) { NativeMotor.probarSeguro(tasaElegida) }
                     }
                 }
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            BasicText("Probar salida a 96 kHz", style = TextStyle(color = Color.Black, fontSize = 14.sp))
+            BasicText("Probar salida a " + kHz(tasaElegida), style = TextStyle(color = Color.Black, fontSize = 14.sp))
         }
         if (resultado.isNotEmpty()) {
             BasicText(resultado, style = TextStyle(color = Color.White, fontSize = 13.sp))

@@ -313,6 +313,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
             }
             // Ecualizador: página que entra desde la derecha, pegada a la pantalla actual
             if (eqVisible) EqualizerOverlay(state, eqDrawer)
+            if (DacState.visible) DacScreen()
         }
     }
 }
@@ -859,7 +860,7 @@ private fun PlayerScreen(
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
-                onDac = { /* Configuración DAC Bit Perfect: se hace en una actualización próxima */ },
+                onDac = { DacState.visible = true },
                 onViz = { viz.step(1) },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },

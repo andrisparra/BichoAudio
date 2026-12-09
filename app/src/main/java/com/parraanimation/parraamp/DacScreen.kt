@@ -68,7 +68,7 @@ fun DacScreen() {
         var resultado by remember { mutableStateOf("") }
         var tasaElegida by remember { mutableStateOf(96000) }
         Row(Modifier.padding(top = 12.dp)) {
-            listOf(48000, 96000, 192000, 384000).forEach { t ->
+            listOf(48000, 96000, 176400, 192000, 384000).forEach { t ->
                 Box(
                     Modifier.padding(end = 8.dp)
                         .background(

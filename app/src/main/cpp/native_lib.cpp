@@ -3,6 +3,7 @@
 #include <jni.h>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <thread>
 
@@ -14,15 +15,20 @@ struct Tono {
     float fase = 0.0f;
     float paso = 0.0f;
     int canales = 2;
+    bool enteros = false;
 };
 
 aaudio_data_callback_result_t alDatos(AAudioStream*, void* usuario, void* audio, int32_t frames) {
     auto* t = static_cast<Tono*>(usuario);
-    auto* salida = static_cast<float*>(audio);
     for (int32_t i = 0; i < frames; ++i) {
         const float muestra = 0.2f * std::sin(t->fase);
         for (int c = 0; c < t->canales; ++c) {
-            salida[i * t->canales + c] = muestra;
+            const int32_t idx = i * t->canales + c;
+            if (t->enteros) {
+                static_cast<int32_t*>(audio)[idx] = static_cast<int32_t>(muestra * 2147483647.0f);
+            } else {
+                static_cast<float*>(audio)[idx] = muestra;
+            }
         }
         t->fase += t->paso;
         if (t->fase > kTwoPi) t->fase -= kTwoPi;
@@ -30,7 +36,6 @@ aaudio_data_callback_result_t alDatos(AAudioStream*, void* usuario, void* audio,
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
-// Abre una salida, reproduce 2 segundos de tono y devuelve lo que el sistema concedió.
 std::string probar(int32_t tasaPedida, bool exclusivo) {
     AAudioStreamBuilder* b = nullptr;
     if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) {
@@ -43,7 +48,7 @@ std::string probar(int32_t tasaPedida, bool exclusivo) {
         b, exclusivo ? AAUDIO_PERFORMANCE_MODE_LOW_LATENCY : AAUDIO_PERFORMANCE_MODE_NONE);
     AAudioStreamBuilder_setSampleRate(b, tasaPedida);
     AAudioStreamBuilder_setChannelCount(b, 2);
-    AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_FLOAT);
+    AAudioStreamBuilder_setFormat(b, exclusivo ? AAUDIO_FORMAT_PCM_I32 : AAUDIO_FORMAT_PCM_FLOAT);
 
     Tono tono;
     AAudioStreamBuilder_setDataCallback(b, alDatos, &tono);
@@ -58,7 +63,9 @@ std::string probar(int32_t tasaPedida, bool exclusivo) {
     const int32_t tasa = AAudioStream_getSampleRate(s);
     const bool enExclusivo = AAudioStream_getSharingMode(s) == AAUDIO_SHARING_MODE_EXCLUSIVE;
     const bool mmap = AAudioStream_isMMapUsed(s);
+    const bool enteros = AAudioStream_getFormat(s) == AAUDIO_FORMAT_PCM_I32;
     tono.canales = AAudioStream_getChannelCount(s);
+    tono.enteros = enteros;
     tono.paso = kTwoPi * 1000.0f / static_cast<float>(tasa);
 
     AAudioStream_requestStart(s);
@@ -67,10 +74,17 @@ std::string probar(int32_t tasaPedida, bool exclusivo) {
     AAudioStream_close(s);
 
     return "pedido " + std::to_string(tasaPedida) + " Hz, obtenido " + std::to_string(tasa) +
-           " Hz, " + (enExclusivo ? "modo exclusivo" : "modo compartido") + (mmap ? ", ruta MMAP" : ", ruta normal");
+           " Hz, " + (enExclusivo ? "modo exclusivo" : "modo compartido") +
+           (mmap ? ", ruta MMAP" : ", ruta normal") +
+           (enteros ? ", 32 bits enteros" : ", float");
 }
 
 }  // namespace
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_parraanimation_parraamp_NativeMotor_versionNativa(JNIEnv* env, jobject) {
+    return env->NewStringUTF("motor nativo 1.0");
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_parraanimation_parraamp_NativeMotor_probarSalida(JNIEnv* env, jobject, jint tasa) {

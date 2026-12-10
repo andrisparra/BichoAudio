@@ -11,9 +11,9 @@
 
 namespace {
 
-constexpr int kPaquetes = 8;                    // 8 paquetes por URB = 8 ms
-constexpr int kFrames = 48;                     // 48 muestras por ms a 48 kHz
-constexpr int kBytesPaquete = kFrames * 2 * 4;  // estéreo, 32 bits = 384 bytes
+constexpr int kPaquetes = 8;
+constexpr int kFrames = 48;
+constexpr int kBytesPaquete = kFrames * 2 * 4;
 constexpr double kPi2 = 6.283185307179586;
 constexpr unsigned char kEndpoint = 0x07;
 
@@ -61,6 +61,71 @@ bool enviar(int fd, Urb& x) {
     return ioctl(fd, USBDEVFS_SUBMITURB, u) == 0;
 }
 
+std::string error(const char* paso) {
+    return std::string(paso) + " errno " + std::to_string(errno);
+}
+
+// Toma la interfaz (quitando el driver de Android si hace falta), fija el reloj y la configuración.
+std::string configurar(int fd, int reloj, int tasa, int iface, int alt) {
+    std::string r;
+    usbdevfs_disconnect_claim dc{};
+    dc.interface = static_cast<unsigned int>(iface);
+    dc.flags = 0;
+    if (ioctl(fd, USBDEVFS_DISCONNECT_CLAIM, &dc) < 0) {
+        r += error("claim") + " · ";
+    } else {
+        r += "claim ok · ";
+    }
+
+    unsigned char datos[4] = {
+        static_cast<unsigned char>(tasa & 0xFF),
+        static_cast<unsigned char>((tasa >> 8) & 0xFF),
+        static_cast<unsigned char>((tasa >> 16) & 0xFF),
+        static_cast<unsigned char>((tasa >> 24) & 0xFF),
+    };
+    usbdevfs_ctrltransfer ct{};
+    ct.bRequestType = 0x21;
+    ct.bRequest = 0x01;
+    ct.wValue = 0x0100;
+    ct.wIndex = static_cast<unsigned short>((reloj << 8) | 0);
+    ct.wLength = 4;
+    ct.timeout = 1000;
+    ct.data = datos;
+    const int n = ioctl(fd, USBDEVFS_CONTROL, &ct);
+    if (n < 0) {
+        r += error("reloj") + " · ";
+    } else {
+        r += "reloj ok (" + std::to_string(n) + " bytes) · ";
+    }
+
+    usbdevfs_setinterface si{};
+    si.interface = static_cast<unsigned int>(iface);
+    si.altsetting = static_cast<unsigned int>(alt);
+    if (ioctl(fd, USBDEVFS_SETINTERFACE, &si) < 0) {
+        r += error("configuración");
+    } else {
+        r += "configuración " + std::to_string(alt) + " ok";
+    }
+    return r;
+}
+
+std::string liberar(int fd, int iface) {
+    std::string r;
+    usbdevfs_setinterface si{};
+    si.interface = static_cast<unsigned int>(iface);
+    si.altsetting = 0;
+    if (ioctl(fd, USBDEVFS_SETINTERFACE, &si) < 0) {
+        r += error("liberar alt") + " · ";
+    }
+    unsigned int i = static_cast<unsigned int>(iface);
+    if (ioctl(fd, USBDEVFS_RELEASEINTERFACE, &i) < 0) {
+        r += error("liberar");
+    } else {
+        r += "liberada";
+    }
+    return r;
+}
+
 std::string tono(int fd, int segundos) {
     Urb a, b;
     preparar(a);
@@ -74,10 +139,10 @@ std::string tono(int fd, int segundos) {
     int enviadas = 0;
     int completadas = 0;
     int errores = 0;
-    if (!enviar(fd, a)) return "no se pudo enviar (errno " + std::to_string(errno) + ")";
+    if (!enviar(fd, a)) return error("envío");
     enviadas++;
     if (total > 1) {
-        if (!enviar(fd, b)) return "no se pudo enviar el segundo bloque (errno " + std::to_string(errno) + ")";
+        if (!enviar(fd, b)) return error("envío del segundo bloque");
         enviadas++;
     }
     while (completadas < total) {
@@ -102,6 +167,19 @@ std::string tono(int fd, int segundos) {
 }
 
 }  // namespace
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_parraanimation_parraamp_NativeMotor_configurarUsb(
+        JNIEnv* env, jobject, jint fd, jint reloj, jint tasa, jint iface, jint alt) {
+    const std::string r = configurar(fd, reloj, tasa, iface, alt);
+    return env->NewStringUTF(r.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_parraanimation_parraamp_NativeMotor_liberarUsb(JNIEnv* env, jobject, jint fd, jint iface) {
+    const std::string r = liberar(fd, iface);
+    return env->NewStringUTF(r.c_str());
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_parraanimation_parraamp_NativeMotor_tonoUsb(JNIEnv* env, jobject, jint fd, jint segundos) {

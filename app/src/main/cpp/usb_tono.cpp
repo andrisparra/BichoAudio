@@ -68,6 +68,14 @@ std::string error(const char* paso) {
 // Toma la interfaz (quitando el driver de Android si hace falta), fija el reloj y la configuración.
 std::string configurar(int fd, int reloj, int tasa, int iface, int alt) {
     std::string r;
+    usbdevfs_disconnect_claim c0{};
+    c0.interface = 0;
+    c0.flags = 0;
+    if (ioctl(fd, USBDEVFS_DISCONNECT_CLAIM, &c0) < 0) {
+        r += error("claim control") + " · ";
+    } else {
+        r += "claim control ok · ";
+    }
     usbdevfs_disconnect_claim dc{};
     dc.interface = static_cast<unsigned int>(iface);
     dc.flags = 0;
@@ -117,6 +125,8 @@ std::string liberar(int fd, int iface) {
     if (ioctl(fd, USBDEVFS_SETINTERFACE, &si) < 0) {
         r += error("liberar alt") + " · ";
     }
+    unsigned int c = 0;
+    ioctl(fd, USBDEVFS_RELEASEINTERFACE, &c);
     unsigned int i = static_cast<unsigned int>(iface);
     if (ioctl(fd, USBDEVFS_RELEASEINTERFACE, &i) < 0) {
         r += error("liberar");

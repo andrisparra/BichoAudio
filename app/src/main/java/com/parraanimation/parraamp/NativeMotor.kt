@@ -14,6 +14,10 @@ object NativeMotor {
     external fun configurarUsb(fd: Int, reloj: Int, tasa: Int, iface: Int, alt: Int): String
     external fun liberarUsb(fd: Int, iface: Int): String
     external fun tonoUsb(fd: Int, segundos: Int, tasa: Int): String
+    external fun iniciarStream(fd: Int, tasa: Int): String
+    external fun escribirStream(datos: ByteArray, len: Int): Int
+    external fun espacioStream(): Int
+    external fun detenerStream(): String
 
     fun versionSegura(): String {
         if (!cargada) return "no cargó"

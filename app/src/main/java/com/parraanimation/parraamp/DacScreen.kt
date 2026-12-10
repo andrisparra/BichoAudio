@@ -177,6 +177,25 @@ fun DacScreen() {
             BasicText(tonoResultado, style = TextStyle(color = Color.White, fontSize = 13.sp))
         }
         Box(Modifier.height(16.dp))
+        val streamScope = rememberCoroutineScope()
+        var streamResultado by remember { mutableStateOf("") }
+        Box(
+            Modifier.padding(top = 8.dp)
+                .background(GOLD, RoundedCornerShape(12.dp))
+                .clickable {
+                    streamResultado = "transmitiendo..."
+                    streamScope.launch {
+                        streamResultado = withContext(Dispatchers.IO) { UsbTono.streamPrueba(ctx) }
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            BasicText("Stream USB 96 kHz (3 s)", style = TextStyle(color = Color.Black, fontSize = 14.sp))
+        }
+        if (streamResultado.isNotEmpty()) {
+            BasicText(streamResultado, style = TextStyle(color = Color.White, fontSize = 13.sp))
+        }
+        Box(Modifier.height(16.dp))
         BasicText("Reproducción", style = TextStyle(color = GOLD, fontSize = 14.sp))
         Interruptor(
             titulo = "BitPerfect",

@@ -1,12 +1,16 @@
 #include <jni.h>
 #include <linux/usbdevice_fs.h>
 #include <sys/ioctl.h>
+#include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -99,8 +103,7 @@ std::string configurar(int fd, int reloj, int tasa, int iface, int alt) {
     ct.wLength = 4;
     ct.timeout = 1000;
     ct.data = datos;
-    const int n = ioctl(fd, USBDEVFS_CONTROL, &ct);
-    if (n < 0) {
+    if (ioctl(fd, USBDEVFS_CONTROL, &ct) < 0) {
         r += error("reloj") + " · ";
     } else {
         r += "reloj " + std::to_string(tasa) + " ok · ";
@@ -137,7 +140,7 @@ std::string liberar(int fd, int iface) {
 }
 
 std::string tono(int fd, int segundos, int tasa) {
-    const int frames = tasa / 1000;              // muestras por milisegundo
+    const int frames = tasa / 1000;
     Urb a, b;
     preparar(a, frames);
     preparar(b, frames);
@@ -178,6 +181,107 @@ std::string tono(int fd, int segundos, int tasa) {
     return "bloques: " + std::to_string(completadas) + " · errores: " + std::to_string(errores);
 }
 
+// ---------- Motor de transmisión continua (Etapa 2a) ----------
+
+struct Stream {
+    int fd = -1;
+    int frames = 96;
+    std::vector<unsigned char> anillo;
+    size_t cabeza = 0;
+    size_t cola = 0;
+    size_t usados = 0;
+    std::mutex mu;
+    std::thread hilo;
+    std::atomic<bool> activo{false};
+    std::atomic<long> bloques{0};
+    std::atomic<long> silencios{0};
+};
+
+Stream gStream;
+
+void llenarDesdeAnillo(Urb& x) {
+    std::lock_guard<std::mutex> lk(gStream.mu);
+    const size_t n = x.datos.size();
+    const size_t leer = std::min(n, gStream.usados);
+    for (size_t i = 0; i < leer; ++i) {
+        x.datos[i] = gStream.anillo[gStream.cola];
+        gStream.cola = (gStream.cola + 1) % gStream.anillo.size();
+    }
+    gStream.usados -= leer;
+    for (size_t i = leer; i < n; ++i) x.datos[i] = 0;
+    if (leer < n) gStream.silencios++;
+}
+
+void hiloStream() {
+    Urb a, b;
+    preparar(a, gStream.frames);
+    preparar(b, gStream.frames);
+    int enVuelo = 0;
+    llenarDesdeAnillo(a);
+    if (enviar(gStream.fd, a)) enVuelo++;
+    llenarDesdeAnillo(b);
+    if (enviar(gStream.fd, b)) enVuelo++;
+    while (true) {
+        usbdevfs_urb* hecha = nullptr;
+        if (ioctl(gStream.fd, USBDEVFS_REAPURB, &hecha) < 0) break;
+        enVuelo--;
+        gStream.bloques++;
+        if (!gStream.activo) break;
+        auto* x = static_cast<Urb*>(hecha->usercontext);
+        llenarDesdeAnillo(*x);
+        if (enviar(gStream.fd, *x)) {
+            enVuelo++;
+        } else {
+            break;
+        }
+    }
+    while (enVuelo > 0) {
+        usbdevfs_urb* hecha = nullptr;
+        if (ioctl(gStream.fd, USBDEVFS_REAPURB, &hecha) < 0) break;
+        enVuelo--;
+    }
+}
+
+std::string iniciarStream(int fd, int tasa) {
+    if (gStream.activo) return "ya estaba activo";
+    gStream.fd = fd;
+    gStream.frames = tasa / 1000;
+    gStream.anillo.assign(static_cast<size_t>(tasa) * 8 * 4, 0);  // 4 segundos de búfer
+    gStream.cabeza = 0;
+    gStream.cola = 0;
+    gStream.usados = 0;
+    gStream.bloques = 0;
+    gStream.silencios = 0;
+    gStream.activo = true;
+    gStream.hilo = std::thread(hiloStream);
+    return "stream iniciado";
+}
+
+int escribirStream(const unsigned char* p, int len) {
+    std::lock_guard<std::mutex> lk(gStream.mu);
+    const size_t libres = gStream.anillo.size() - gStream.usados;
+    const size_t n = std::min(static_cast<size_t>(len), libres);
+    for (size_t i = 0; i < n; ++i) {
+        gStream.anillo[gStream.cabeza] = p[i];
+        gStream.cabeza = (gStream.cabeza + 1) % gStream.anillo.size();
+    }
+    gStream.usados += n;
+    return static_cast<int>(n);
+}
+
+int espacioStream() {
+    std::lock_guard<std::mutex> lk(gStream.mu);
+    return static_cast<int>(gStream.anillo.size() - gStream.usados);
+}
+
+std::string detenerStream() {
+    if (!gStream.activo) return "no estaba activo";
+    gStream.activo = false;
+    if (gStream.hilo.joinable()) gStream.hilo.join();
+    return "stream detenido · bloques " + std::to_string(gStream.bloques.load()) +
+           " · silencios " + std::to_string(gStream.silencios.load());
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -197,5 +301,30 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_parraanimation_parraamp_NativeMotor_tonoUsb(
         JNIEnv* env, jobject, jint fd, jint segundos, jint tasa) {
     const std::string r = tono(fd, segundos, tasa);
+    return env->NewStringUTF(r.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_parraanimation_parraamp_NativeMotor_iniciarStream(JNIEnv* env, jobject, jint fd, jint tasa) {
+    const std::string r = iniciarStream(fd, tasa);
+    return env->NewStringUTF(r.c_str());
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_parraanimation_parraamp_NativeMotor_escribirStream(JNIEnv* env, jobject, jbyteArray datos, jint len) {
+    jbyte* p = env->GetByteArrayElements(datos, nullptr);
+    const int n = escribirStream(reinterpret_cast<const unsigned char*>(p), len);
+    env->ReleaseByteArrayElements(datos, p, JNI_ABORT);
+    return n;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_parraanimation_parraamp_NativeMotor_espacioStream(JNIEnv*, jobject) {
+    return espacioStream();
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_parraanimation_parraamp_NativeMotor_detenerStream(JNIEnv* env, jobject) {
+    const std::string r = detenerStream();
     return env->NewStringUTF(r.c_str());
 }

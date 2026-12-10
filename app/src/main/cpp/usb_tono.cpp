@@ -29,7 +29,7 @@ struct Urb {
 
 void preparar(Urb& x, int frames) {
     const size_t cab = offsetof(usbdevfs_urb, iso_frame_desc);
-    x.bytesPaquete = frames * 2 * 4;   // estéreo, 32 bits
+    x.bytesPaquete = frames * 8 / kPaquetes;   // 1 ms repartido en 8 microcuadros
     x.mem.assign(cab + kPaquetes * sizeof(usbdevfs_iso_packet_desc), 0);
     x.u = reinterpret_cast<usbdevfs_urb*>(x.mem.data());
     x.datos.assign(kPaquetes * x.bytesPaquete, 0);
@@ -37,7 +37,7 @@ void preparar(Urb& x, int frames) {
 
 void llenar(Urb& x, int frames, double& fase, double paso) {
     auto* s = reinterpret_cast<int32_t*>(x.datos.data());
-    for (int i = 0; i < kPaquetes * frames; ++i) {
+    for (int i = 0; i < frames; ++i) {
         const auto m = static_cast<int32_t>(0.2 * std::sin(fase) * 2147483647.0);
         s[i * 2] = m;
         s[i * 2 + 1] = m;
@@ -148,7 +148,7 @@ std::string tono(int fd, int segundos, int tasa) {
     preparar(b, frames);
     double fase = 0.0;
     const double paso = kPi2 * 1000.0 / tasa;
-    const int total = segundos * 1000 / kPaquetes;
+    const int total = segundos * 1000;
 
     llenar(a, frames, fase, paso);
     llenar(b, frames, fase, paso);

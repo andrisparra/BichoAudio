@@ -48,12 +48,18 @@ object FidelidacFx {
     // Audio mono: junta izquierda y derecha en una sola señal
     @Volatile var mono: Boolean = false
         private set
-    // Ecualizador de 8 bandas, en dB (-12 a +12). Se reemplaza el arreglo entero en cada cambio.
+    // Ecualizador de 10 bandas, en dB (-12 a +12). Se reemplaza el arreglo entero en cada cambio.
     @Volatile var eqDb: FloatArray = FloatArray(EQ_BANDS)
         private set
     @Volatile var eqType: IntArray = IntArray(EQ_BANDS) { TYPE_PEAK }
         private set
     @Volatile var eqQ: FloatArray = FloatArray(EQ_BANDS) { 1.1f }
+        private set
+    // Frecuencia de cada banda: AutoEq la cambia; por defecto son las 10 fijas
+    @Volatile var eqFreq: FloatArray = EQ_FREQS.copyOf()
+        private set
+    // Preamp en dB: AutoEq lo usa para dejar margen y evitar saturación
+    @Volatile var preampDb: Float = 0f
         private set
     @Volatile var enabled: Boolean = true
         private set
@@ -121,6 +127,8 @@ object FidelidacFx {
         eqDb = FloatArray(EQ_BANDS)
         eqType = IntArray(EQ_BANDS) { TYPE_PEAK }
         eqQ = FloatArray(EQ_BANDS) { 1.1f }
+        eqFreq = EQ_FREQS.copyOf()
+        preampDb = 0f
         enabled = true
         version += 1
         prefs?.edit()?.apply {
@@ -131,6 +139,35 @@ object FidelidacFx {
             }
             putBoolean("enabled", true)
         }?.apply()
+    }
+
+    /** Aplica un perfil de AutoEq: 10 filtros con su frecuencia, ganancia, tipo y Q. No se guarda en el teléfono. */
+    fun applyAutoEq(preamp: Float, freqs: FloatArray, gains: FloatArray, types: IntArray, qs: FloatArray) {
+        preampDb = preamp
+        eqFreq = freqs.copyOf()
+        eqDb = gains.copyOf()
+        eqType = types.copyOf()
+        eqQ = qs.copyOf()
+        version += 1
+    }
+
+    /** Quita AutoEq y regresa a los ajustes manuales guardados. */
+    fun clearAutoEq() {
+        val p = prefs
+        applyAutoEq(
+            0f,
+            EQ_FREQS,
+            FloatArray(EQ_BANDS) { p?.getFloat("eqv2_$it", 0f) ?: 0f },
+            IntArray(EQ_BANDS) { p?.getInt("type$it", TYPE_PEAK) ?: TYPE_PEAK },
+            FloatArray(EQ_BANDS) { p?.getFloat("q$it", 1.1f) ?: 1.1f }
+        )
+    }
+
+    /** Coeficientes [b0, b1, b2, a1, a2] de un filtro, con la misma fórmula que usa el audio. */
+    fun coefficients(type: Int, rate: Int, freq: Double, gainDb: Double, q: Double): DoubleArray {
+        val b = Biquad()
+        applyBand(b, rate, type, freq, gainDb, q)
+        return doubleArrayOf(b.b0, b.b1, b.b2, b.a1, b.a2)
     }
 
     private fun changed(key: String, v: Float) {
@@ -319,6 +356,7 @@ internal class FxEngine {
         val rev = FidelidacFx.reverb
         val st = FidelidacFx.stereo
         val eq = FidelidacFx.eqDb
+        val pre = FidelidacFx.preampDb
         var eqMax = 0f
         var eqFlat = true
         for (i in eq.indices) {
@@ -330,13 +368,13 @@ internal class FxEngine {
         musicG = FidelidacFx.musicGain
         monoOn = FidelidacFx.mono
         bypass = !FidelidacFx.enabled || abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
-            voiceG == 1f && musicG == 1f && !monoOn
+            voiceG == 1f && musicG == 1f && !monoOn && abs(pre) < 0.05f
         setShelf(bassL, rate, 120.0, bass.toDouble(), false)
         setShelf(bassR, rate, 120.0, bass.toDouble(), false)
         setShelf(trebL, rate, 6000.0, treble.toDouble(), true)
         setShelf(trebR, rate, 6000.0, treble.toDouble(), true)
         for (i in 0 until FidelidacFx.EQ_BANDS) {
-            val f = FidelidacFx.EQ_FREQS[i].toDouble()
+            val f = FidelidacFx.eqFreq[i].toDouble()
             val g = eq[i].toDouble()
             val q = FidelidacFx.eqQ[i].toDouble()
             val t = FidelidacFx.eqType[i]
@@ -347,7 +385,7 @@ internal class FxEngine {
         wetGain = 0.5f * rev
         // Margen para que subir graves, agudos o bandas no sature
         val boost = max(0f, max(max(bass, treble), eqMax))
-        outGain = 10.0.pow(-0.45 * boost / 20.0).toFloat() / (1f + 0.2f * st)
+        outGain = 10.0.pow(((pre - 0.45f * boost) / 20f).toDouble()).toFloat() / (1f + 0.2f * st)
     }
 
     /** Procesa un cuadro (izquierda y derecha); el resultado queda en [outL] y [outR]. */
@@ -442,6 +480,21 @@ class FxAudioProcessor : BaseAudioProcessor() {
         out.flip()
     }
 
+    // Dithering TPDF: ruido de ±1 LSB que evita la distorsión de cuantización al bajar a 16 bits
+    private var seed = 0x2545F491
+    private fun nextRand(): Int {
+        var x = seed
+        x = x xor (x shl 13)
+        x = x xor (x ushr 17)
+        x = x xor (x shl 5)
+        seed = x
+        return x
+    }
+    private fun toPcm16(x: Float): Short {
+        val d = ((nextRand() and 0xFFFF) - (nextRand() and 0xFFFF)) / 65536f
+        return (x * 32767f + d).roundToInt().coerceIn(-32768, 32767).toShort()
+    }
+
     private fun process(inp: ByteBuffer, out: ByteBuffer) {
         val stereoIn = channels == 2
         val frameBytes = channels * (if (isFloat) 4 else 2)
@@ -461,8 +514,8 @@ class FxAudioProcessor : BaseAudioProcessor() {
                 out.putFloat(engine.outL)
                 if (stereoIn) out.putFloat(engine.outR)
             } else {
-                out.putShort((engine.outL * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
-                if (stereoIn) out.putShort((engine.outR * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
+                out.putShort(toPcm16(engine.outL))
+                if (stereoIn) out.putShort(toPcm16(engine.outR))
             }
         }
         // Por seguridad: si quedara algún byte suelto, se copia sin tocar

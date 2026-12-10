@@ -7,7 +7,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,21 +26,21 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,20 +52,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.input.pointer.awaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.parraanimation.parraamp.AutoEqLibrary
+import com.parraanimation.parraamp.AutoEqPreset
+import com.parraanimation.parraamp.FidelidacFx
+import com.parraanimation.parraamp.biquadMagnitudeDb
 import kotlin.math.cos
-import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -73,27 +87,108 @@ private val AccentOff = Color(0xFF5A5A5A)
 private val Muted = Color(0xFF8A8A8A)
 private val SwitchOn = Color(0xFF2E8BE6)
 private val SwitchOff = Color(0xFF3A3A3A)
+private val LedCyan = Color(0xFF00E5FF)
+private val LedBlue = Color(0xFF2E8BE6)
+private val LedOff = Color(0xFF2A2A2A)
 
 private const val BANNER_RATIO = 2560f / 946f // proporción original de la imagen, sin estirar
 
 private val Presets = listOf("FLAT", "BASS", "ROCK", "POP", "JAZZ", "VOCAL")
+
+// Ganancias (dB) de cada preset de las 10 bandas. Son valores de ejemplo; se ajustan a tu gusto.
+private val PresetGains = listOf(
+    FloatArray(10),
+    floatArrayOf(6f, 5f, 3f, 1f, 0f, 0f, 0f, 0f, 0f, 0f),
+    floatArrayOf(5f, 4f, 2f, -1f, -2f, 0f, 2f, 3f, 4f, 4f),
+    floatArrayOf(-1f, 1f, 3f, 4f, 3f, 0f, -1f, -1f, 1f, 2f),
+    floatArrayOf(3f, 2f, 1f, 2f, -2f, -2f, 0f, 1f, 2f, 3f),
+    floatArrayOf(-3f, -2f, -1f, 1f, 3f, 4f, 3f, 2f, 0f, -1f)
+)
+
 private val FilterTypes = listOf("BELL", "LOW SHELF", "HIGH SHELF", "LOW PASS", "HIGH PASS")
+private val FilterCodes = intArrayOf(
+    FidelidacFx.TYPE_PEAK,
+    FidelidacFx.TYPE_LOW_SHELF,
+    FidelidacFx.TYPE_HIGH_SHELF,
+    FidelidacFx.TYPE_LOW_PASS,
+    FidelidacFx.TYPE_HIGH_PASS
+)
 private val BandLabels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
-    var enabled by remember { mutableStateOf(true) }
+    val ctx = LocalContext.current.applicationContext
+    // Carga los ajustes guardados del motor (es seguro llamarlo varias veces)
+    remember(ctx) { FidelidacFx.init(ctx) }
+
+    var enabled by remember { mutableStateOf(FidelidacFx.enabled) }
     var presetIndex by remember { mutableIntStateOf(0) }
-    var filterIndex by remember { mutableIntStateOf(0) }
-    val gains = remember { mutableStateListOf<Float>().apply { repeat(10) { add(0f) } } }
-    var bass by remember { mutableFloatStateOf(0f) }
-    var treble by remember { mutableFloatStateOf(0f) }
-    var reverb by remember { mutableFloatStateOf(0f) }
-    var atmos by remember { mutableFloatStateOf(0f) }
+    var selectedBand by remember { mutableIntStateOf(0) }
+    var filterIndex by remember {
+        mutableIntStateOf(FilterCodes.indexOf(FidelidacFx.eqType[0]).coerceAtLeast(0))
+    }
+    val gains = remember { mutableStateListOf<Float>().apply { FidelidacFx.eqDb.forEach { add(it) } } }
+    var bass by remember { mutableFloatStateOf(FidelidacFx.bassDb) }
+    var treble by remember { mutableFloatStateOf(FidelidacFx.trebleDb) }
+    var reverb by remember { mutableFloatStateOf(FidelidacFx.reverb * 10f) }
+    var atmos by remember { mutableFloatStateOf(FidelidacFx.stereo * 10f) }
+    var vocal by remember { mutableFloatStateOf(FidelidacFx.voiceGain.coerceIn(0f, 1f)) }
+    var autoEqName by remember { mutableStateOf<String?>(null) }
+    var showSheet by remember { mutableStateOf(false) }
+    var presets by remember { mutableStateOf<List<AutoEqPreset>?>(null) }
+    // Sube en cada cambio para repintar la curva
+    var tick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(showSheet) {
+        if (showSheet && presets == null) presets = AutoEqLibrary.load(ctx)
+    }
 
     // t = 1 encendido, 0 apagado. Controla color, gris y opacidad de todo el ecualizador.
     val t by animateFloatAsState(if (enabled) 1f else 0f, tween(450), label = "eqMaster")
     val accent = lerp(AccentOff, Accent, t)
+    // Con AutoEQ activo, las bandas siguen al perfil y no se tocan a mano
+    val locked = autoEqName != null
+
+    fun reloadGains() {
+        gains.clear()
+        FidelidacFx.eqDb.forEach { gains.add(it) }
+    }
+
+    fun setBand(i: Int, v: Float) {
+        gains[i] = v
+        FidelidacFx.setEq(i, v)
+        tick++
+    }
+
+    fun clearAuto() {
+        if (autoEqName == null) return
+        FidelidacFx.clearAutoEq()
+        autoEqName = null
+        reloadGains()
+        filterIndex = FilterCodes.indexOf(FidelidacFx.eqType[selectedBand]).coerceAtLeast(0)
+        tick++
+    }
+
+    fun applyPreset(i: Int) {
+        presetIndex = i
+        clearAuto()
+        PresetGains[i].forEachIndexed { band, v -> setBand(band, v) }
+    }
+
+    fun selectBand(i: Int) {
+        selectedBand = i
+        filterIndex = FilterCodes.indexOf(FidelidacFx.eqType[i]).coerceAtLeast(0)
+    }
+
+    fun pickFilter(i: Int) {
+        if (locked) return
+        filterIndex = i
+        FidelidacFx.setBandType(selectedBand, FilterCodes[i])
+        tick++
+    }
+
+    val curve = remember(tick, gains.toList(), bass, treble, autoEqName) { buildResponseCurve() }
 
     Column(
         modifier = modifier
@@ -107,7 +202,11 @@ fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
             painter = bannerPainter,
             saturation = t,
             enabled = enabled,
-            onToggle = { enabled = !enabled }
+            onToggle = {
+                enabled = !enabled
+                FidelidacFx.setEnabled(enabled)
+                tick++
+            }
         )
 
         Column(
@@ -124,12 +223,12 @@ fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Presets.forEachIndexed { i, name ->
-                    PillChip(name, selected = i == presetIndex, accent = accent) { presetIndex = i }
+                    PillChip(name, selected = i == presetIndex, accent = accent) { applyPreset(i) }
                 }
             }
 
             SectionLabel("RESPONSE")
-            ResponseCurve(gains = gains, accent = accent)
+            ResponseCurve(curve = curve, accent = accent)
 
             SectionLabel("BANDS")
             Row(
@@ -141,7 +240,10 @@ fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
                         label = label,
                         value = gains[i],
                         accent = accent,
-                        onChange = { gains[i] = it }
+                        selected = i == selectedBand,
+                        editable = !locked,
+                        onSelect = { selectBand(i) },
+                        onChange = { setBand(i, it) }
                     )
                 }
             }
@@ -153,19 +255,102 @@ fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterTypes.forEachIndexed { i, name ->
-                    PillChip(name, selected = i == filterIndex, accent = accent) { filterIndex = i }
+                    PillChip(name, selected = i == filterIndex, accent = accent) { pickFilter(i) }
                 }
             }
 
+            Row(Modifier.fillMaxWidth(), Arrangement.Center) {
+                AutoEqButton(
+                    label = autoEqName ?: "AutoEQ",
+                    active = locked,
+                    accent = accent,
+                    onClick = { showSheet = true }
+                )
+            }
+
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                Knob("Bass", bass, accent) { bass = it }
-                Knob("Treble", treble, accent) { treble = it }
+                Knob("Bass", bass, -10f, 10f, accent) {
+                    bass = it
+                    FidelidacFx.setBass(it)
+                    tick++
+                }
+                Knob("Treble", treble, -10f, 10f, accent) {
+                    treble = it
+                    FidelidacFx.setTreble(it)
+                    tick++
+                }
             }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                Knob("Reverb", reverb, accent) { reverb = it }
-                Knob("Atmos", atmos, accent) { atmos = it }
+                Knob("Reverb", reverb, 0f, 10f, accent) {
+                    reverb = it
+                    FidelidacFx.setReverb(it / 10f)
+                    tick++
+                }
+                Knob("Atmos", atmos, 0f, 10f, accent) {
+                    atmos = it
+                    FidelidacFx.setStereo(it / 10f)
+                    tick++
+                }
             }
+
+            VocalBar(
+                value = vocal,
+                accent = accent,
+                onChange = {
+                    vocal = it
+                    FidelidacFx.setVoice(it)
+                    tick++
+                }
+            )
         }
+    }
+
+    if (showSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSheet = false },
+            sheetState = sheetState,
+            containerColor = Surface
+        ) {
+            AutoEqSheet(
+                presets = presets,
+                activeName = autoEqName,
+                onPick = { p ->
+                    p.activate()
+                    autoEqName = p.name
+                    reloadGains()
+                    tick++
+                    showSheet = false
+                },
+                onClear = {
+                    clearAuto()
+                    showSheet = false
+                }
+            )
+        }
+    }
+}
+
+// Curva total del ecualizador: graves, agudos y las 10 bandas, en dB.
+private fun buildResponseCurve(points: Int = 120): FloatArray {
+    val rate = 48000
+    val coefs = ArrayList<DoubleArray>(12)
+    coefs += FidelidacFx.coefficients(FidelidacFx.TYPE_LOW_SHELF, rate, 120.0, FidelidacFx.bassDb.toDouble(), 1.0)
+    coefs += FidelidacFx.coefficients(FidelidacFx.TYPE_HIGH_SHELF, rate, 6000.0, FidelidacFx.trebleDb.toDouble(), 1.0)
+    for (i in 0 until FidelidacFx.EQ_BANDS) {
+        coefs += FidelidacFx.coefficients(
+            FidelidacFx.eqType[i],
+            rate,
+            FidelidacFx.eqFreq[i].toDouble(),
+            FidelidacFx.eqDb[i].toDouble(),
+            FidelidacFx.eqQ[i].toDouble()
+        )
+    }
+    return FloatArray(points) { k ->
+        val hz = 20.0 * 1000.0.pow(k / (points - 1.0))
+        var sum = 0.0
+        for (c in coefs) sum += biquadMagnitudeDb(c, hz, rate)
+        sum.toFloat()
     }
 }
 
@@ -255,7 +440,29 @@ private fun PillChip(label: String, selected: Boolean, accent: Color, onClick: (
 }
 
 @Composable
-private fun ResponseCurve(gains: List<Float>, accent: Color) {
+private fun AutoEqButton(label: String, active: Boolean, accent: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(Surface)
+            .border(1.dp, if (active) accent else Color(0xFF3A3A3A), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 12.dp)
+    ) {
+        Text(
+            label,
+            color = if (active) accent else Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ResponseCurve(curve: FloatArray, accent: Color) {
     Canvas(Modifier.fillMaxWidth().height(120.dp)) {
         val w = size.width
         val h = size.height
@@ -264,12 +471,11 @@ private fun ResponseCurve(gains: List<Float>, accent: Color) {
             drawLine(Color(0xFF1E1E1E), Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
         }
         val path = Path()
-        val steps = 120
-        for (s in 0..steps) {
-            val u = s / steps.toFloat()
-            val x = w * u
-            val y = h / 2f - (curveGain(gains, u) / 12f) * (h / 2f) * 0.9f
-            if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        for (i in curve.indices) {
+            val x = w * i / (curve.size - 1f)
+            val db = curve[i].coerceIn(-12f, 12f)
+            val y = h / 2f - (db / 12f) * (h / 2f) * 0.9f
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         drawPath(
             path = path,
@@ -279,17 +485,16 @@ private fun ResponseCurve(gains: List<Float>, accent: Color) {
     }
 }
 
-// Interpolación suave entre bandas para dibujar la curva.
-private fun curveGain(gains: List<Float>, u: Float): Float {
-    val pos = u * (gains.size - 1)
-    val i = floor(pos).toInt().coerceIn(0, gains.size - 2)
-    val f = pos - i
-    val smooth = f * f * (3f - 2f * f)
-    return gains[i] + (gains[i + 1] - gains[i]) * smooth
-}
-
 @Composable
-private fun BandSlider(label: String, value: Float, accent: Color, onChange: (Float) -> Unit) {
+private fun BandSlider(
+    label: String,
+    value: Float,
+    accent: Color,
+    selected: Boolean,
+    editable: Boolean,
+    onSelect: () -> Unit,
+    onChange: (Float) -> Unit
+) {
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onChange)
     var heightPx by remember { mutableFloatStateOf(1f) }
@@ -298,17 +503,24 @@ private fun BandSlider(label: String, value: Float, accent: Color, onChange: (Fl
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f),
         label = "band"
     )
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(String.format("%+.1f", value), color = accent, fontSize = 9.sp)
+    val tint = if (editable) accent else AccentOff
+    Column(
+        modifier = Modifier.clickable(onClick = onSelect),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(String.format("%+.1f", value), color = tint, fontSize = 9.sp)
         Canvas(
             Modifier
                 .width(28.dp)
                 .height(180.dp)
                 .onSizeChanged { heightPx = it.height.toFloat() }
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures { change, drag ->
-                        change.consume()
-                        currentOnChange((currentValue - drag / heightPx * 24f).coerceIn(-12f, 12f))
+                .pointerInput(editable) {
+                    if (editable) {
+                        detectVerticalDragGestures { change, drag ->
+                            change.consume()
+                            currentOnChange((currentValue - drag / heightPx * 24f).coerceIn(-12f, 12f))
+                        }
                     }
                 }
         ) {
@@ -316,18 +528,89 @@ private fun BandSlider(label: String, value: Float, accent: Color, onChange: (Fl
             drawLine(Color(0xFF2A2A2A), Offset(cx, 0f), Offset(cx, size.height), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
             val y = size.height * (1f - (shown + 12f) / 24f)
             drawRoundRect(
-                color = accent,
+                color = tint,
                 topLeft = Offset(0f, y - 6.dp.toPx()),
                 size = Size(size.width, 12.dp.toPx()),
                 cornerRadius = CornerRadius(6.dp.toPx())
             )
         }
-        Text(label, color = Muted, fontSize = 10.sp)
+        Text(label, color = if (selected) accent else Muted, fontSize = 10.sp)
+    }
+}
+
+// Barra deslizante de vocales: a la derecha la voz suena normal; al deslizar a la izquierda se va quitando.
+@Composable
+private fun VocalBar(value: Float, accent: Color, onChange: (Float) -> Unit) {
+    val currentValue by rememberUpdatedState(value)
+    val currentOnChange by rememberUpdatedState(onChange)
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .onSizeChanged { widthPx = it.width.toFloat() }
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { o -> currentOnChange((o.x / widthPx).coerceIn(0f, 1f)) })
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { change, drag ->
+                        change.consume()
+                        currentOnChange((currentValue + drag / widthPx).coerceIn(0f, 1f))
+                    }
+                }
+        ) {
+            val segs = 40
+            val gap = 3.dp.toPx()
+            val segW = (size.width - gap * (segs - 1)) / segs
+            val barH = 22.dp.toPx()
+            val top = size.height / 2f - barH / 2f
+            val inset = 4.dp.toPx()
+            // Fondo de la barra
+            drawRoundRect(
+                color = Color(0xFF141414),
+                topLeft = Offset(0f, top),
+                size = Size(size.width, barH),
+                cornerRadius = CornerRadius(barH / 2f)
+            )
+            // Segmentos LED: se encienden hasta la posición del deslizador
+            for (i in 0 until segs) {
+                val x = i * (segW + gap)
+                val lit = (i + 0.5f) / segs <= value
+                drawRoundRect(
+                    color = if (lit) lerp(LedCyan, LedBlue, i / segs.toFloat()) else LedOff,
+                    topLeft = Offset(x, top + inset),
+                    size = Size(segW, barH - inset * 2),
+                    cornerRadius = CornerRadius(2.dp.toPx())
+                )
+            }
+            // Perilla
+            val thumbX = (value * size.width).coerceIn(0f, size.width)
+            drawCircle(color = Color.White, radius = 10.dp.toPx(), center = Offset(thumbX, size.height / 2f))
+            drawCircle(
+                color = LedCyan,
+                radius = 10.dp.toPx(),
+                center = Offset(thumbX, size.height / 2f),
+                style = Stroke(width = 2.dp.toPx())
+            )
+        }
+        Text("vocals", color = if (value < 1f) accent else Muted, fontSize = 13.sp)
     }
 }
 
 @Composable
-private fun Knob(name: String, value: Float, accent: Color, onChange: (Float) -> Unit) {
+private fun Knob(
+    name: String,
+    value: Float,
+    min: Float,
+    max: Float,
+    accent: Color,
+    onChange: (Float) -> Unit
+) {
     val currentValue by rememberUpdatedState(value)
     val currentOnChange by rememberUpdatedState(onChange)
     val shown by animateFloatAsState(
@@ -339,10 +622,10 @@ private fun Knob(name: String, value: Float, accent: Color, onChange: (Float) ->
         Canvas(
             Modifier
                 .size(110.dp)
-                .pointerInput(Unit) {
+                .pointerInput(min, max) {
                     detectVerticalDragGestures { change, drag ->
                         change.consume()
-                        currentOnChange((currentValue - drag / 3f).coerceIn(-10f, 10f))
+                        currentOnChange((currentValue - drag * (max - min) / 60f).coerceIn(min, max))
                     }
                 }
         ) {
@@ -350,8 +633,9 @@ private fun Knob(name: String, value: Float, accent: Color, onChange: (Float) ->
             val c = Offset(size.width / 2f, size.height / 2f)
             drawCircle(color = Color(0xFF0E0E0E), radius = r, center = c)
             drawCircle(color = Color(0xFF2E2E2E), radius = r * 0.82f, center = c)
-            // -135° a +135°, 0 apunta arriba
-            val angle = Math.toRadians((-135.0 + (shown + 10.0) / 20.0 * 270.0) - 90.0)
+            // -135° a +135°, el mínimo apunta abajo a la izquierda
+            val fraction = ((shown - min) / (max - min)).toDouble()
+            val angle = Math.toRadians(-135.0 + fraction * 270.0 - 90.0)
             val dx = cos(angle).toFloat()
             val dy = sin(angle).toFloat()
             drawLine(
@@ -362,12 +646,123 @@ private fun Knob(name: String, value: Float, accent: Color, onChange: (Float) ->
                 cap = StrokeCap.Round
             )
         }
+        val v = value.roundToInt()
         Text(
-            if (value.roundToInt() == 0) "0" else String.format("%+d", value.roundToInt()),
+            if (min < 0f && v > 0) "+$v" else "$v",
             color = Color.White,
             fontSize = 12.sp
         )
         Text(name, color = Muted, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun AutoEqSheet(
+    presets: List<AutoEqPreset>?,
+    activeName: String?,
+    onPick: (AutoEqPreset) -> Unit,
+    onClear: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(presets, query) {
+        presets?.let { list ->
+            if (query.isBlank()) list else list.filter { it.name.contains(query.trim(), ignoreCase = true) }
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.9f)
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("AutoEQ", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        BasicTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+            cursorBrush = SolidColor(Accent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF1E1E1E))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            decorationBox = { inner ->
+                Box {
+                    if (query.isEmpty()) Text("Buscar audífono", color = Muted, fontSize = 16.sp)
+                    inner()
+                }
+            }
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (filtered == null) "Cargando…" else "${filtered.size} audífonos",
+                color = Muted,
+                fontSize = 12.sp
+            )
+            if (activeName != null) {
+                Text(
+                    "Quitar AutoEQ",
+                    color = Accent,
+                    fontSize = 13.sp,
+                    modifier = Modifier.clickable(onClick = onClear).padding(4.dp)
+                )
+            }
+        }
+        if (filtered == null) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Accent)
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().fillMaxHeight()) {
+                items(filtered, key = { it.id }) { preset ->
+                    AutoEqRow(preset = preset, active = preset.name == activeName) { onPick(preset) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoEqRow(preset: AutoEqPreset, active: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Canvas(Modifier.width(72.dp).height(28.dp)) {
+            val c = preset.curve
+            val w = size.width
+            val h = size.height
+            drawLine(Color(0xFF3A3A3A), Offset(0f, h / 2f), Offset(w, h / 2f), strokeWidth = 1.dp.toPx())
+            val path = Path()
+            for (i in c.indices) {
+                val x = w * i / (c.size - 1f)
+                val y = h / 2f - (c[i] / 12f).coerceIn(-1f, 1f) * h / 2f * 0.9f
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(
+                path = path,
+                color = if (active) Accent else Color(0xFFBDBDBD),
+                style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+        Text(
+            preset.name,
+            color = if (active) Accent else Color.White,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

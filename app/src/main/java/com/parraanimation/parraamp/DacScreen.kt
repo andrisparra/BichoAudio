@@ -129,6 +129,22 @@ fun DacScreen() {
             BasicText(linea, style = TextStyle(color = GREY, fontSize = 12.sp))
         }
         Box(Modifier.height(16.dp))
+        var usbResultado by remember { mutableStateOf("") }
+        Box(
+            Modifier.padding(top = 8.dp)
+                .background(GOLD, RoundedCornerShape(12.dp))
+                .clickable {
+                    usbResultado = "consultando..."
+                    UsbAudioPermiso.probar(ctx) { usbResultado = it }
+                }
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            BasicText("Probar USB directo", style = TextStyle(color = Color.Black, fontSize = 14.sp))
+        }
+        if (usbResultado.isNotEmpty()) {
+            BasicText(usbResultado, style = TextStyle(color = Color.White, fontSize = 13.sp))
+        }
+        Box(Modifier.height(16.dp))
         BasicText("Reproducción", style = TextStyle(color = GOLD, fontSize = 14.sp))
         Interruptor(
             titulo = "BitPerfect",

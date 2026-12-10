@@ -145,6 +145,19 @@ fun DacScreen() {
             BasicText(usbResultado, style = TextStyle(color = Color.White, fontSize = 13.sp))
         }
         Box(Modifier.height(16.dp))
+        var formatosUsb by remember { mutableStateOf(listOf<String>()) }
+        Box(
+            Modifier.padding(top = 8.dp)
+                .background(GOLD, RoundedCornerShape(12.dp))
+                .clickable { formatosUsb = UsbFormatos.leer(ctx) }
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            BasicText("Leer formatos USB", style = TextStyle(color = Color.Black, fontSize = 14.sp))
+        }
+        formatosUsb.forEach { linea ->
+            BasicText(linea, style = TextStyle(color = GREY, fontSize = 12.sp))
+        }
+        Box(Modifier.height(16.dp))
         BasicText("Reproducción", style = TextStyle(color = GOLD, fontSize = 14.sp))
         Interruptor(
             titulo = "BitPerfect",

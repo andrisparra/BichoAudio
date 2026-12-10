@@ -198,6 +198,16 @@ struct Stream {
     std::atomic<long> bloques{0};
     std::atomic<long> silencios{0};
     std::atomic<long> errores{0};
+    std::atomic<long> dCero{0};
+    std::atomic<long> dUno{0};
+    std::atomic<long> dOcho{0};
+    std::atomic<long> dOtro{0};
+    std::atomic<long> bytesReales{0};
+    std::atomic<long> paqMalos{0};
+    std::atomic<unsigned int> ultimoFrame{0};
+    std::atomic<bool> hayUltimo{false};
+    unsigned int primeros[6] = {0, 0, 0, 0, 0, 0};
+    int nPrim = 0;
 };
 
 Stream gStream;
@@ -213,6 +223,19 @@ void llenarDesdeAnillo(Urb& x) {
     gStream.usados -= leer;
     for (size_t i = leer; i < n; ++i) x.datos[i] = 0;
     if (leer < n) gStream.silencios++;
+}
+
+std::string estadisticasFrames() {
+    std::string r = "cuadros: d0=" + std::to_string(gStream.dCero.load()) +
+        " d1=" + std::to_string(gStream.dUno.load()) +
+        " d8=" + std::to_string(gStream.dOcho.load()) +
+        " otro=" + std::to_string(gStream.dOtro.load()) +
+        " · bytes reales=" + std::to_string(gStream.bytesReales.load()) +
+        " · paquetes malos=" + std::to_string(gStream.paqMalos.load()) + " · primeros:";
+    for (int k = 0; k < gStream.nPrim; ++k) {
+        r += " " + std::to_string(gStream.primeros[k]);
+    }
+    return r;
 }
 
 void hiloStream() {
@@ -238,12 +261,37 @@ void hiloStream() {
         enVuelo--;
         gStream.bloques++;
         if (hecha->status != 0) gStream.errores++;
-        if (!gStream.activo) break;
-        // El siguiente bloque va kPaquetes cuadros USB después del que acaba de terminar.
-        const int siguiente = hecha->start_frame + 1;
         auto* x = static_cast<Urb*>(hecha->usercontext);
+
+        const unsigned int f = static_cast<unsigned int>(hecha->start_frame);
+        if (gStream.nPrim < 6) {
+            gStream.primeros[gStream.nPrim++] = f;
+        }
+        if (gStream.hayUltimo) {
+            const unsigned int d = f - gStream.ultimoFrame;
+            if (d == 0) {
+                gStream.dCero++;
+            } else if (d == 1) {
+                gStream.dUno++;
+            } else if (d == 8) {
+                gStream.dOcho++;
+            } else {
+                gStream.dOtro++;
+            }
+        }
+        gStream.ultimoFrame = f;
+        gStream.hayUltimo = true;
+
+        auto* desc = reinterpret_cast<usbdevfs_iso_packet_desc*>(
+            x->mem.data() + offsetof(usbdevfs_urb, iso_frame_desc));
+        for (int k = 0; k < kPaquetes; ++k) {
+            gStream.bytesReales += desc[k].actual_length;
+            if (desc[k].status != 0) gStream.paqMalos++;
+        }
+
+        if (!gStream.activo) break;
         llenarDesdeAnillo(*x);
-        if (enviar(gStream.fd, *x, siguiente)) {
+        if (enviar(gStream.fd, *x)) {
             enVuelo++;
         } else {
             gStream.errores++;
@@ -268,6 +316,14 @@ std::string iniciarStream(int fd, int tasa) {
     gStream.bloques = 0;
     gStream.silencios = 0;
     gStream.errores = 0;
+    gStream.dCero = 0;
+    gStream.dUno = 0;
+    gStream.dOcho = 0;
+    gStream.dOtro = 0;
+    gStream.bytesReales = 0;
+    gStream.paqMalos = 0;
+    gStream.hayUltimo = false;
+    gStream.nPrim = 0;
     gStream.activo = true;
     gStream.hilo = std::thread(hiloStream);
     return "stream iniciado";
@@ -296,7 +352,8 @@ std::string detenerStream() {
     if (gStream.hilo.joinable()) gStream.hilo.join();
     return "stream detenido · bloques " + std::to_string(gStream.bloques.load()) +
            " · silencios " + std::to_string(gStream.silencios.load()) +
-           " · errores de paquete " + std::to_string(gStream.errores.load());
+           " · errores de paquete " + std::to_string(gStream.errores.load()) +
+           " · " + estadisticasFrames();
 }
 
 }  // namespace

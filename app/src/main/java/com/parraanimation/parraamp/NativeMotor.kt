@@ -11,6 +11,7 @@ object NativeMotor {
 
     external fun versionNativa(): String
     external fun probarSalida(tasa: Int): String
+    external fun tonoUsb(fd: Int, segundos: Int): String
 
     fun versionSegura(): String {
         if (!cargada) return "no cargó"

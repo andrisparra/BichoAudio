@@ -240,7 +240,7 @@ void hiloStream() {
         if (hecha->status != 0) gStream.errores++;
         if (!gStream.activo) break;
         // El siguiente bloque va kPaquetes cuadros USB después del que acaba de terminar.
-        const int siguiente = hecha->start_frame + kPaquetes;
+        const int siguiente = hecha->start_frame + 1;
         auto* x = static_cast<Urb*>(hecha->usercontext);
         llenarDesdeAnillo(*x);
         if (enviar(gStream.fd, *x, siguiente)) {

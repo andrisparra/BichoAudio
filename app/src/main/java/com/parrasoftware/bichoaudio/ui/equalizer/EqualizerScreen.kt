@@ -68,9 +68,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import android.graphics.BitmapFactory
 import androidx.compose.ui.window.Dialog
-import com.parrasoftware.bichoaudio.R
 import com.parraanimation.parraamp.AutoEqLibrary
 import com.parraanimation.parraamp.AutoEqPreset
 import com.parraanimation.parraamp.FidelidacFx
@@ -120,8 +121,11 @@ private val BandLabels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k
 @Composable
 fun EqualizerScreen(bannerPainter: Painter? = null, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current.applicationContext
-    val fallbackBanner = painterResource(id = R.drawable.eq_banner)
-    val banner = bannerPainter ?: fallbackBanner
+    // Banner incluido en assets/eq_banner.jpg (no depende de R)
+    val bannerBitmap = remember(ctx) {
+        ctx.assets.open("eq_banner.jpg").use { BitmapFactory.decodeStream(it) }.asImageBitmap()
+    }
+    val banner = bannerPainter ?: remember(bannerBitmap) { BitmapPainter(bannerBitmap) }
     // Carga los ajustes guardados del motor (es seguro llamarlo varias veces)
     remember(ctx) { FidelidacFx.init(ctx) }
 

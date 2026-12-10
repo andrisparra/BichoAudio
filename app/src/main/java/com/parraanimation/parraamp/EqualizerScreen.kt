@@ -1,5 +1,6 @@
 package com.parraanimation.parraamp
 
+import com.parrasoftware.bichoaudio.ui.equalizer.EqualizerScreen as BichoEqualizerScreen
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.aspectRatio
@@ -240,7 +241,7 @@ fun EqualizerOverlay(state: PlayerState, drawer: EqualizerDrawer) {
             SpectrumView(style = VizLive.style, isPlaying = VizLive.playing, color = VizLive.color, modifier = Modifier.fillMaxSize())
         }
         Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
-        EqualizerScreen(state, drawer)
+        BichoEqualizerScreen()
     }
 }
 

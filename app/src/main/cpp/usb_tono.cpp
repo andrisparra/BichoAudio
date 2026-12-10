@@ -46,13 +46,14 @@ void llenar(Urb& x, int frames, double& fase, double paso) {
     }
 }
 
-bool enviar(int fd, Urb& x) {
+bool enviar(int fd, Urb& x, int inicioFrame = -1) {
     const size_t cab = offsetof(usbdevfs_urb, iso_frame_desc);
     usbdevfs_urb* u = x.u;
     std::memset(u, 0, cab);
     u->type = USBDEVFS_URB_TYPE_ISO;
     u->endpoint = kEndpoint;
-    u->flags = USBDEVFS_URB_ISO_ASAP;
+    u->flags = inicioFrame < 0 ? USBDEVFS_URB_ISO_ASAP : 0;
+    if (inicioFrame >= 0) u->start_frame = inicioFrame;
     u->buffer = x.datos.data();
     u->buffer_length = static_cast<int>(x.datos.size());
     u->number_of_packets = kPaquetes;
@@ -215,20 +216,16 @@ void llenarDesdeAnillo(Urb& x) {
 }
 
 void hiloStream() {
-    using reloj = std::chrono::steady_clock;
-    const auto periodo = std::chrono::microseconds(kPaquetes * 1000);
     Urb a, b;
     preparar(a, gStream.frames);
     preparar(b, gStream.frames);
     int enVuelo = 0;
-    auto proximo = reloj::now();
     llenarDesdeAnillo(a);
     if (enviar(gStream.fd, a)) {
         enVuelo++;
     } else {
         gStream.errores++;
     }
-    proximo += periodo;
     llenarDesdeAnillo(b);
     if (enviar(gStream.fd, b)) {
         enVuelo++;
@@ -242,11 +239,11 @@ void hiloStream() {
         gStream.bloques++;
         if (hecha->status != 0) gStream.errores++;
         if (!gStream.activo) break;
-        std::this_thread::sleep_until(proximo);
-        proximo += periodo;
+        // El siguiente bloque va kPaquetes cuadros USB después del que acaba de terminar.
+        const int siguiente = hecha->start_frame + kPaquetes;
         auto* x = static_cast<Urb*>(hecha->usercontext);
         llenarDesdeAnillo(*x);
-        if (enviar(gStream.fd, *x)) {
+        if (enviar(gStream.fd, *x, siguiente)) {
             enVuelo++;
         } else {
             gStream.errores++;

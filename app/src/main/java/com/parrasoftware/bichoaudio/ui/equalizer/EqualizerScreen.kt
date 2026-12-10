@@ -67,6 +67,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.window.Dialog
+import com.parrasoftware.bichoaudio.R
 import com.parraanimation.parraamp.AutoEqLibrary
 import com.parraanimation.parraamp.AutoEqPreset
 import com.parraanimation.parraamp.FidelidacFx
@@ -88,7 +92,7 @@ private val LedCyan = Color(0xFF00E5FF)
 private val LedBlue = Color(0xFF2E8BE6)
 private val LedOff = Color(0xFF2A2A2A)
 
-private const val BANNER_RATIO = 2560f / 946f // proporción original de la imagen, sin estirar
+private const val BANNER_RATIO = 1920f / 822f // proporción original de la imagen, sin estirar
 
 private val Presets = listOf("FLAT", "BASS", "ROCK", "POP", "JAZZ", "VOCAL")
 
@@ -114,8 +118,10 @@ private val BandLabels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
+fun EqualizerScreen(bannerPainter: Painter? = null, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current.applicationContext
+    val fallbackBanner = painterResource(id = R.drawable.eq_banner)
+    val banner = bannerPainter ?: fallbackBanner
     // Carga los ajustes guardados del motor (es seguro llamarlo varias veces)
     remember(ctx) { FidelidacFx.init(ctx) }
 
@@ -133,6 +139,8 @@ fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
     var vocal by remember { mutableFloatStateOf(FidelidacFx.voiceGain.coerceIn(0f, 1f)) }
     var autoEqName by remember { mutableStateOf<String?>(null) }
     var showSheet by remember { mutableStateOf(false) }
+    var reverbName by remember { mutableStateOf<String?>(null) }
+    var showReverb by remember { mutableStateOf(false) }
     var presets by remember { mutableStateOf<List<AutoEqPreset>?>(null) }
     // Sube en cada cambio para repintar la curva
     var tick by remember { mutableIntStateOf(0) }
@@ -167,6 +175,13 @@ fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
         tick++
     }
 
+    fun applyReverb(p: ReverbPreset) {
+        FidelidacFx.setReverbPreset(p.room, p.damp, p.wet)
+        reverbName = p.name
+        reverb = p.wet * 10f
+        tick++
+    }
+
     fun applyPreset(i: Int) {
         presetIndex = i
         clearAuto()
@@ -196,7 +211,7 @@ fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Banner(
-            painter = bannerPainter,
+            painter = banner,
             saturation = t,
             enabled = enabled,
             onToggle = {
@@ -256,12 +271,18 @@ fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
                 }
             }
 
-            Row(Modifier.fillMaxWidth(), Arrangement.Center) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                 AutoEqButton(
                     label = autoEqName ?: "AutoEQ",
                     active = locked,
                     accent = accent,
                     onClick = { showSheet = true }
+                )
+                AutoEqButton(
+                    label = reverbName ?: "AutoReverb",
+                    active = reverbName != null,
+                    accent = accent,
+                    onClick = { showReverb = true }
                 )
             }
 
@@ -324,6 +345,64 @@ fun EqualizerScreen(bannerPainter: Painter, modifier: Modifier = Modifier) {
                     showSheet = false
                 }
             )
+        }
+    }
+
+    if (showReverb) {
+        ReverbDialog(
+            onPick = { p ->
+                applyReverb(p)
+                showReverb = false
+            },
+            onDismiss = { showReverb = false }
+        )
+    }
+}
+
+private class ReverbPreset(val name: String, val room: Float, val damp: Float, val wet: Float)
+
+// Valores aproximados de cada ambiente: tamaño de sala, amortiguación y mezcla. Se pueden afinar al oído.
+private val ReverbPresets = listOf(
+    ReverbPreset("Auditorio", 0.90f, 0.35f, 0.45f),
+    ReverbPreset("Eco", 0.80f, 0.10f, 0.40f),
+    ReverbPreset("Escenario", 0.86f, 0.25f, 0.35f),
+    ReverbPreset("Estadio", 0.93f, 0.15f, 0.55f),
+    ReverbPreset("Estudio", 0.60f, 0.50f, 0.20f),
+    ReverbPreset("Gran salón", 0.88f, 0.30f, 0.40f),
+    ReverbPreset("Ligera reverberación", 0.70f, 0.40f, 0.15f),
+    ReverbPreset("Sala pequeña", 0.65f, 0.45f, 0.25f)
+)
+
+@Composable
+private fun ReverbDialog(onPick: (ReverbPreset) -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF222222))
+                .padding(vertical = 12.dp)
+        ) {
+            ReverbPresets.forEach { p ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPick(p) }
+                        .padding(horizontal = 24.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Canvas(Modifier.size(28.dp)) {
+                        drawCircle(
+                            color = Color.White,
+                            radius = size.minDimension / 2f * 0.85f,
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                        drawCircle(color = Color.White, radius = size.minDimension / 6f)
+                    }
+                    Spacer(Modifier.width(20.dp))
+                    Text(p.name, color = Color.White, fontSize = 17.sp)
+                }
+            }
         }
     }
 }
@@ -535,7 +614,7 @@ private fun BandSlider(
     }
 }
 
-// Barra deslizante de vocales: a la derecha la voz suena normal; al deslizar a la izquierda se va quitando.
+// Barra horizontal plana para vocales: sin brillos ni LEDs, igual estilo que las bandas.
 @Composable
 private fun VocalBar(value: Float, accent: Color, onChange: (Float) -> Unit) {
     val currentValue by rememberUpdatedState(value)
@@ -549,7 +628,7 @@ private fun VocalBar(value: Float, accent: Color, onChange: (Float) -> Unit) {
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(36.dp)
+                .height(28.dp)
                 .onSizeChanged { widthPx = it.width.toFloat() }
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = { o -> currentOnChange((o.x / widthPx).coerceIn(0f, 1f)) })
@@ -561,41 +640,32 @@ private fun VocalBar(value: Float, accent: Color, onChange: (Float) -> Unit) {
                     }
                 }
         ) {
-            val segs = 40
-            val gap = 3.dp.toPx()
-            val segW = (size.width - gap * (segs - 1)) / segs
-            val barH = 22.dp.toPx()
-            val top = size.height / 2f - barH / 2f
-            val inset = 4.dp.toPx()
-            // Fondo de la barra
+            val track = 6.dp.toPx()
+            val cy = size.height / 2f
+            val x = (value * size.width).coerceIn(0f, size.width)
+            // Pista gris
             drawRoundRect(
-                color = Color(0xFF141414),
-                topLeft = Offset(0f, top),
-                size = Size(size.width, barH),
-                cornerRadius = CornerRadius(barH / 2f)
+                color = Color(0xFF3A3A3A),
+                topLeft = Offset(0f, cy - track / 2f),
+                size = Size(size.width, track),
+                cornerRadius = CornerRadius(track / 2f)
             )
-            // Segmentos LED: se encienden hasta la posición del deslizador
-            for (i in 0 until segs) {
-                val x = i * (segW + gap)
-                val lit = (i + 0.5f) / segs <= value
-                drawRoundRect(
-                    color = if (lit) lerp(LedCyan, LedBlue, i / segs.toFloat()) else LedOff,
-                    topLeft = Offset(x, top + inset),
-                    size = Size(segW, barH - inset * 2),
-                    cornerRadius = CornerRadius(2.dp.toPx())
-                )
-            }
-            // Perilla
-            val thumbX = (value * size.width).coerceIn(0f, size.width)
-            drawCircle(color = Color.White, radius = 10.dp.toPx(), center = Offset(thumbX, size.height / 2f))
-            drawCircle(
-                color = LedCyan,
-                radius = 10.dp.toPx(),
-                center = Offset(thumbX, size.height / 2f),
-                style = Stroke(width = 2.dp.toPx())
+            // Parte activa
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(0f, cy - track / 2f),
+                size = Size(x, track),
+                cornerRadius = CornerRadius(track / 2f)
+            )
+            // Manija plana, en pastilla vertical
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(x - 4.dp.toPx(), cy - 11.dp.toPx()),
+                size = Size(8.dp.toPx(), 22.dp.toPx()),
+                cornerRadius = CornerRadius(4.dp.toPx())
             )
         }
-        Text("vocals", color = if (value < 1f) accent else Muted, fontSize = 13.sp)
+        Text("vocals", color = Muted, fontSize = 13.sp)
     }
 }
 

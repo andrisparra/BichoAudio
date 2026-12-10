@@ -36,6 +36,11 @@ object FidelidacFx {
         private set
     @Volatile var reverb: Float = 0f
         private set
+    // Tamaño de sala (retroalimentación) y amortiguación de la reverb
+    @Volatile var reverbRoom: Float = 0.84f
+        private set
+    @Volatile var reverbDamp: Float = 0.2f
+        private set
     @Volatile var stereo: Float = 0f
         private set
     @Volatile var hiResFloat: Boolean = false
@@ -76,6 +81,8 @@ object FidelidacFx {
         bassDb = p.getFloat("bass", 0f)
         trebleDb = p.getFloat("treble", 0f)
         reverb = p.getFloat("reverb", 0f)
+        reverbRoom = p.getFloat("reverb_room", 0.84f)
+        reverbDamp = p.getFloat("reverb_damp", 0.2f)
         stereo = p.getFloat("stereo", 0f)
         hiResFloat = p.getBoolean("hirez_float", false)
         voiceGain = p.getFloat("voice", 1f)
@@ -91,6 +98,19 @@ object FidelidacFx {
     fun setBass(v: Float) { bassDb = v.coerceIn(-10f, 10f); changed("bass", bassDb) }
     fun setTreble(v: Float) { trebleDb = v.coerceIn(-10f, 10f); changed("treble", trebleDb) }
     fun setReverb(v: Float) { reverb = v.coerceIn(0f, 1f); changed("reverb", reverb) }
+
+    /** Preset de reverb: tamaño de sala (0.5 a 0.95), amortiguación (0 a 0.9) y mezcla (0 a 1). */
+    fun setReverbPreset(room: Float, damp: Float, wet: Float) {
+        reverbRoom = room.coerceIn(0.5f, 0.95f)
+        reverbDamp = damp.coerceIn(0f, 0.9f)
+        val e = prefs?.edit()
+        if (e != null) {
+            e.putFloat("reverb_room", reverbRoom)
+            e.putFloat("reverb_damp", reverbDamp)
+            e.apply()
+        }
+        setReverb(wet)
+    }
     fun setStereo(v: Float) { stereo = v.coerceIn(0f, 1f); changed("stereo", stereo) }
     fun setVoice(v: Float) { voiceGain = v.coerceIn(0f, 1.5f); changed("voice", voiceGain) }
     fun setMusic(v: Float) { musicGain = v.coerceIn(0f, 1.5f); changed("music", musicGain) }
@@ -123,6 +143,7 @@ object FidelidacFx {
     /** Deja todo en cero: el audio vuelve a pasar sin tocarse. */
     fun resetAll() {
         bassDb = 0f; trebleDb = 0f; reverb = 0f; stereo = 0f
+        reverbRoom = 0.84f; reverbDamp = 0.2f
         voiceGain = 1f; musicGain = 1f; mono = false
         eqDb = FloatArray(EQ_BANDS)
         eqType = IntArray(EQ_BANDS) { TYPE_PEAK }
@@ -132,7 +153,7 @@ object FidelidacFx {
         enabled = true
         version += 1
         prefs?.edit()?.apply {
-            putFloat("bass", 0f); putFloat("treble", 0f); putFloat("reverb", 0f); putFloat("stereo", 0f)
+            putFloat("bass", 0f); putFloat("treble", 0f); putFloat("reverb", 0f); putFloat("stereo", 0f); putFloat("reverb_room", 0.84f); putFloat("reverb_damp", 0.2f)
             putFloat("voice", 1f); putFloat("music", 1f); putBoolean("mono", false)
             for (i in 0 until EQ_BANDS) {
                 putFloat("eqv2_$i", 0f); putInt("type$i", TYPE_PEAK); putFloat("q$i", 1.1f)
@@ -303,6 +324,8 @@ internal class FxEngine {
     private var outGain = 1f
     private var width = 1f
     private var wetGain = 0f
+    private var feedback = 0.84f
+    private var damp = 0.2f
     private var voiceG = 1f
     private var musicG = 1f
     private var monoOn = false
@@ -354,6 +377,8 @@ internal class FxEngine {
         val bass = FidelidacFx.bassDb
         val treble = FidelidacFx.trebleDb
         val rev = FidelidacFx.reverb
+        feedback = FidelidacFx.reverbRoom
+        damp = FidelidacFx.reverbDamp
         val st = FidelidacFx.stereo
         val eq = FidelidacFx.eqDb
         val pre = FidelidacFx.preampDb
@@ -428,8 +453,8 @@ internal class FxEngine {
             val x = (l + r) * 0.015f
             var wl = 0f
             var wr = 0f
-            for (c in combsL) wl += c.process(x, FEEDBACK, DAMP)
-            for (c in combsR) wr += c.process(x, FEEDBACK, DAMP)
+            for (c in combsL) wl += c.process(x, feedback, damp)
+            for (c in combsR) wr += c.process(x, feedback, damp)
             for (a in apL) wl = a.process(wl)
             for (a in apR) wr = a.process(wr)
             l += wl * wetGain

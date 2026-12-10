@@ -11,9 +11,7 @@
 
 namespace {
 
-constexpr int kPaquetes = 8;
-constexpr int kFrames = 48;
-constexpr int kBytesPaquete = kFrames * 2 * 4;
+constexpr int kPaquetes = 8;     // 8 paquetes por URB
 constexpr double kPi2 = 6.283185307179586;
 constexpr unsigned char kEndpoint = 0x07;
 
@@ -21,18 +19,20 @@ struct Urb {
     std::vector<unsigned char> mem;
     std::vector<unsigned char> datos;
     usbdevfs_urb* u = nullptr;
+    int bytesPaquete = 0;
 };
 
-void preparar(Urb& x) {
+void preparar(Urb& x, int frames) {
     const size_t cab = offsetof(usbdevfs_urb, iso_frame_desc);
+    x.bytesPaquete = frames * 2 * 4;   // estéreo, 32 bits
     x.mem.assign(cab + kPaquetes * sizeof(usbdevfs_iso_packet_desc), 0);
     x.u = reinterpret_cast<usbdevfs_urb*>(x.mem.data());
-    x.datos.assign(kPaquetes * kBytesPaquete, 0);
+    x.datos.assign(kPaquetes * x.bytesPaquete, 0);
 }
 
-void llenar(Urb& x, double& fase, double paso) {
+void llenar(Urb& x, int frames, double& fase, double paso) {
     auto* s = reinterpret_cast<int32_t*>(x.datos.data());
-    for (int i = 0; i < kPaquetes * kFrames; ++i) {
+    for (int i = 0; i < kPaquetes * frames; ++i) {
         const auto m = static_cast<int32_t>(0.2 * std::sin(fase) * 2147483647.0);
         s[i * 2] = m;
         s[i * 2 + 1] = m;
@@ -54,7 +54,7 @@ bool enviar(int fd, Urb& x) {
     u->usercontext = &x;
     auto* desc = reinterpret_cast<usbdevfs_iso_packet_desc*>(x.mem.data() + cab);
     for (int k = 0; k < kPaquetes; ++k) {
-        desc[k].length = kBytesPaquete;
+        desc[k].length = x.bytesPaquete;
         desc[k].actual_length = 0;
         desc[k].status = 0;
     }
@@ -65,7 +65,6 @@ std::string error(const char* paso) {
     return std::string(paso) + " errno " + std::to_string(errno);
 }
 
-// Toma la interfaz (quitando el driver de Android si hace falta), fija el reloj y la configuración.
 std::string configurar(int fd, int reloj, int tasa, int iface, int alt) {
     std::string r;
     usbdevfs_disconnect_claim c0{};
@@ -76,6 +75,7 @@ std::string configurar(int fd, int reloj, int tasa, int iface, int alt) {
     } else {
         r += "claim control ok · ";
     }
+
     usbdevfs_disconnect_claim dc{};
     dc.interface = static_cast<unsigned int>(iface);
     dc.flags = 0;
@@ -103,7 +103,7 @@ std::string configurar(int fd, int reloj, int tasa, int iface, int alt) {
     if (n < 0) {
         r += error("reloj") + " · ";
     } else {
-        r += "reloj ok (" + std::to_string(n) + " bytes) · ";
+        r += "reloj " + std::to_string(tasa) + " ok · ";
     }
 
     usbdevfs_setinterface si{};
@@ -136,15 +136,17 @@ std::string liberar(int fd, int iface) {
     return r;
 }
 
-std::string tono(int fd, int segundos) {
+std::string tono(int fd, int segundos, int tasa) {
+    const int frames = tasa / 1000;              // muestras por milisegundo
     Urb a, b;
-    preparar(a);
-    preparar(b);
+    preparar(a, frames);
+    preparar(b, frames);
     double fase = 0.0;
-    const double paso = kPi2 * 1000.0 / 48000.0;
-    const int total = segundos * 1000 / 8;
-    llenar(a, fase, paso);
-    llenar(b, fase, paso);
+    const double paso = kPi2 * 1000.0 / tasa;
+    const int total = segundos * 1000 / kPaquetes;
+
+    llenar(a, frames, fase, paso);
+    llenar(b, frames, fase, paso);
 
     int enviadas = 0;
     int completadas = 0;
@@ -165,7 +167,7 @@ std::string tono(int fd, int segundos) {
         if (hecha->status != 0) errores++;
         auto* x = static_cast<Urb*>(hecha->usercontext);
         if (enviadas < total) {
-            llenar(*x, fase, paso);
+            llenar(*x, frames, fase, paso);
             if (!enviar(fd, *x)) {
                 errores++;
                 break;
@@ -192,7 +194,8 @@ Java_com_parraanimation_parraamp_NativeMotor_liberarUsb(JNIEnv* env, jobject, ji
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_parraanimation_parraamp_NativeMotor_tonoUsb(JNIEnv* env, jobject, jint fd, jint segundos) {
-    const std::string r = tono(fd, segundos);
+Java_com_parraanimation_parraamp_NativeMotor_tonoUsb(
+        JNIEnv* env, jobject, jint fd, jint segundos, jint tasa) {
+    const std::string r = tono(fd, segundos, tasa);
     return env->NewStringUTF(r.c_str());
 }

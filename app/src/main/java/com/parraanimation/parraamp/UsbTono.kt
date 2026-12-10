@@ -4,7 +4,7 @@ import android.content.Context
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbManager
 
-// Etapa C1b: configuración y tono por USB en código nativo, con errno exacto.
+// Etapa C2: tono USB a 96 kHz (configuración 3, 32 bits).
 object UsbTono {
     fun reproducir(ctx: Context): String {
         val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -15,14 +15,14 @@ object UsbTono {
         val con = um.openDevice(d) ?: return "No se pudo abrir el DAC."
         try {
             val fd = con.fileDescriptor
-            // Reloj 9 a 48 000 Hz, interfaz 1, configuración 3 (32 bits)
+            val tasa = 96000
             val cfg = try {
-                NativeMotor.configurarUsb(fd, 9, 48000, 1, 3)
+                NativeMotor.configurarUsb(fd, 9, tasa, 1, 3)
             } catch (e: Throwable) {
                 "error nativo: " + e.message
             }
             val tono = try {
-                NativeMotor.tonoUsb(fd, 3)
+                NativeMotor.tonoUsb(fd, 3, tasa)
             } catch (e: Throwable) {
                 "error nativo: " + e.message
             }

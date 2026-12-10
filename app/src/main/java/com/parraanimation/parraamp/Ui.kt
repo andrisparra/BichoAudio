@@ -1684,8 +1684,8 @@ private fun PlayerIconRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         PremiumIcon(R.drawable.ic_player_search, browseOn, onSearch)
-        PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
         PremiumIcon(R.drawable.ic_player_viz, false, onViz, press = false)
+        PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
         PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat, badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null)
         PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)
     }

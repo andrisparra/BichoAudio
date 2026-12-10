@@ -621,7 +621,7 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
         FidelidacFx.setEnabled(on)
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .fillMaxSize()

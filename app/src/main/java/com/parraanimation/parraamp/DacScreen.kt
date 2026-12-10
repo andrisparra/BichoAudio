@@ -51,6 +51,15 @@ fun DacScreen() {
     val salidas = remember { salidasDeAudio(ctx) }
     var bitPerfect by remember { mutableStateOf(FidelidacFx.bitPerfect) }
     var hiRes by remember { mutableStateOf(FidelidacFx.hiResFloat) }
+    val perfiles = ctx.getSharedPreferences("dac_perfiles", android.content.Context.MODE_PRIVATE)
+    val dacActual = salidas.firstOrNull { it.nombre.contains("USB", true) || it.detalle.contains("USB", true) }?.nombre ?: ""
+    androidx.compose.runtime.LaunchedEffect(dacActual) {
+        if (dacActual.isNotEmpty() && perfiles.contains("hires_" + dacActual)) {
+            val v = perfiles.getBoolean("hires_" + dacActual, false)
+            hiRes = v
+            FidelidacFx.setHiResFloat(v)
+        }
+    }
 
     Column(
         Modifier.fillMaxSize()
@@ -209,7 +218,11 @@ fun DacScreen() {
             detalle = "Usa salida en punto flotante para archivos de 24 y 32 bits. Con esto activo, los archivos de 16 bits " +
                 "no reciben efectos. Se aplica al reiniciar la app.",
             activo = hiRes,
-            onChange = { v -> hiRes = v; FidelidacFx.setHiResFloat(v) }
+            onChange = { v ->
+                hiRes = v
+                FidelidacFx.setHiResFloat(v)
+                if (dacActual.isNotEmpty()) perfiles.edit().putBoolean("hires_" + dacActual, v).apply()
+            }
         )
     }
 }
@@ -240,7 +253,10 @@ private class Salida(val nombre: String, val detalle: String)
 private fun salidasDeAudio(ctx: Context): List<Salida> {
     if (Build.VERSION.SDK_INT < 23) return emptyList()
     val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { d ->
+    return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        .filter { d -> d.sampleRates.none { it in 1 until 40000 } || d.type == 11 || d.type == 22 }
+        .distinctBy { d -> d.type.toString() + "|" + (d.productName?.toString() ?: "") }
+        .map { d ->
         val nombre = d.productName?.toString()?.takeIf { it.isNotBlank() } ?: tipoSalida(d.type)
         val frecuencias = if (d.sampleRates.isEmpty()) "frecuencias no informadas"
             else d.sampleRates.joinToString(" / ") { kHz(it) }

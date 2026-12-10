@@ -25,24 +25,24 @@ import kotlinx.coroutines.delay
 
 // Nombre que se muestra para cada visualizador
 internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
-    SpectrumStyle.LED_GRID -> "Rejilla LED"
-    SpectrumStyle.LED_MIRROR -> "Rejilla espejo"
-    SpectrumStyle.LED_PEAKS -> "Picos LED"
-    SpectrumStyle.LED_DOTS -> "Puntos LED"
-    SpectrumStyle.LED_WAVE -> "Ola LED"
-    SpectrumStyle.LED_RADIAL -> "Radial LED"
-    SpectrumStyle.LED_STAIRS -> "Escalera LED"
-    SpectrumStyle.LED_SPLIT -> "Partida LED"
-    SpectrumStyle.LED_GRADIENT -> "Degradado LED"
-    SpectrumStyle.LED_CHECKER -> "Tablero LED"
-    SpectrumStyle.LED_TOPDOWN -> "Cascada LED"
-    SpectrumStyle.LED_BLOOM -> "Florecer LED"
-    SpectrumStyle.LED_AURORA -> "Aurora LED"
-    SpectrumStyle.LED_PULSE -> "Pulso LED"
-    SpectrumStyle.LED_SPARK -> "Chispa LED"
-    SpectrumStyle.LED_TWIN -> "Doble tono LED"
-    SpectrumStyle.OFF -> "Apagado"
-    SpectrumStyle.OFF_BLUR -> "Apagado con fondo"
+    SpectrumStyle.LED_GRID -> "LED Grid"
+    SpectrumStyle.LED_MIRROR -> "Mirror Grid"
+    SpectrumStyle.LED_PEAKS -> "LED Peaks"
+    SpectrumStyle.LED_DOTS -> "LED Dots"
+    SpectrumStyle.LED_WAVE -> "LED Wave"
+    SpectrumStyle.LED_RADIAL -> "LED Radial"
+    SpectrumStyle.LED_STAIRS -> "LED Stairs"
+    SpectrumStyle.LED_SPLIT -> "LED Split"
+    SpectrumStyle.LED_GRADIENT -> "LED Gradient"
+    SpectrumStyle.LED_CHECKER -> "LED Checker"
+    SpectrumStyle.LED_TOPDOWN -> "LED Cascade"
+    SpectrumStyle.LED_BLOOM -> "LED Bloom"
+    SpectrumStyle.LED_AURORA -> "LED Aurora"
+    SpectrumStyle.LED_PULSE -> "LED Pulse"
+    SpectrumStyle.LED_SPARK -> "LED Spark"
+    SpectrumStyle.LED_TWIN -> "LED Twin"
+    SpectrumStyle.OFF -> "Off"
+    SpectrumStyle.OFF_BLUR -> "Off · blurred background"
     else -> s.name
 }
 
@@ -79,4 +79,12 @@ internal fun VizNameBanner(style: SpectrumStyle, changed: Int, modifier: Modifie
             )
         }
     }
+}
+
+// Estado compartido del visualizador: lo leen el ecualizador (fondo) y el nombre en pantalla.
+object VizLive {
+    var style by mutableStateOf(SpectrumStyle.LED_GRID)
+    var changed by mutableStateOf(0)
+    var color by mutableStateOf(Color.White)
+    var playing by mutableStateOf(false)
 }

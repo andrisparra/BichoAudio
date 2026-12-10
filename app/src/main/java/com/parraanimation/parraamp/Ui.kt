@@ -277,7 +277,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     Column(Modifier.fillMaxSize().background(Bg)) {
         Box(Modifier.weight(1f)) {
             // La pantalla actual se desliza a la izquierda mientras entra el ecualizador por la derecha
-            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -eqDrawer.progress * size.width }) {
+            Box(Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
@@ -314,6 +314,11 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
             // Ecualizador: página que entra desde la derecha, pegada a la pantalla actual
             if (eqVisible) EqualizerOverlay(state, eqDrawer)
             if (DacState.visible) DacScreen()
+            VizNameBanner(
+                style = VizLive.style,
+                changed = VizLive.changed,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp)
+            )
         }
     }
 }
@@ -476,6 +481,12 @@ private fun PlayerScreen(
         value = vizArt?.let { kotlinx.coroutines.withContext(Dispatchers.Default) { vividColorOf(it) } } ?: Color.White
     }
     val vizColor by androidx.compose.animation.animateColorAsState(vizTarget, tween(700), label = "vizColor")
+    androidx.compose.runtime.LaunchedEffect(viz.style, viz.changed, vizColor, state.isPlaying) {
+        VizLive.style = viz.style
+        VizLive.changed = viz.changed
+        VizLive.color = vizColor
+        VizLive.playing = state.isPlaying
+    }
 
     // Calidad del archivo
     val probed = rememberAudioInfo(state.item?.mediaId?.toLongOrNull(), null)
@@ -860,7 +871,6 @@ private fun PlayerScreen(
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
-                onDac = { DacState.visible = true },
                 onViz = { viz.step(1) },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
@@ -1494,9 +1504,6 @@ private fun StyleTwoInfo(
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         Column(Modifier.fillMaxWidth().padding(end = 56.dp)) {
-            Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.Center) {
-                VizNameBanner(style = vizStyle, changed = vizChanged, modifier = Modifier)
-            }
             QualityInfo(info)
             AnimatedContent(
                 targetState = text,
@@ -1666,7 +1673,6 @@ private fun PlayerIconRow(
     repeatMode: Int,
     onSearch: () -> Unit,
     onEqualizer: () -> Unit,
-    onDac: () -> Unit,
     onViz: () -> Unit,
     onRepeat: () -> Unit,
     onShuffle: () -> Unit,
@@ -1679,7 +1685,6 @@ private fun PlayerIconRow(
     ) {
         PremiumIcon(R.drawable.ic_player_search, browseOn, onSearch)
         PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
-        PremiumIcon(R.drawable.ic_player_dac, false, onDac)
         PremiumIcon(R.drawable.ic_player_viz, false, onViz, press = false)
         PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat, badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null)
         PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)

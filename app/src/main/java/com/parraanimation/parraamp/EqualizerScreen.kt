@@ -226,10 +226,20 @@ fun EqualizerOverlay(state: PlayerState, drawer: EqualizerDrawer) {
     Box(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { translationX = (1f - drawer.progress) * size.width }
+            .graphicsLayer {
+                alpha = drawer.progress
+                val s = 0.97f + 0.03f * drawer.progress
+                scaleX = s
+                scaleY = s
+            }
             .background(Color.Black)
             .pointerInput(Unit) { detectTapGestures { } } // absorbe los toques para que no lleguen a la pantalla de atrás
     ) {
+        // Fondo: el visualizador activo a pantalla completa, atenuado para que el ecualizador se lea
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f }) {
+            SpectrumView(style = VizLive.style, isPlaying = VizLive.playing, color = VizLive.color, modifier = Modifier.fillMaxSize())
+        }
+        Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
         EqualizerScreen(state, drawer)
     }
 }

@@ -38,8 +38,6 @@ object FidelidacFx {
         private set
     @Volatile var stereo: Float = 0f
         private set
-    @Volatile var bitPerfect: Boolean = false
-        private set
     @Volatile var hiResFloat: Boolean = false
         private set
     // Voz (centro) y música (lados): 1 = normal, 0 = silencio, 1.5 = más fuerte.
@@ -73,7 +71,6 @@ object FidelidacFx {
         trebleDb = p.getFloat("treble", 0f)
         reverb = p.getFloat("reverb", 0f)
         stereo = p.getFloat("stereo", 0f)
-        bitPerfect = p.getBoolean("bitperfect", false)
         hiResFloat = p.getBoolean("hirez_float", false)
         voiceGain = p.getFloat("voice", 1f)
         musicGain = p.getFloat("music", 1f)
@@ -104,12 +101,6 @@ object FidelidacFx {
         version += 1
         prefs?.edit()?.putBoolean("enabled", v)?.apply()
     }
-    fun setBitPerfect(v: Boolean) {
-        bitPerfect = v
-        version += 1
-        prefs?.edit()?.putBoolean("bitperfect", v)?.apply()
-    }
-
     fun setHiResFloat(v: Boolean) {
         hiResFloat = v
         prefs?.edit()?.putBoolean("hirez_float", v)?.apply()
@@ -338,7 +329,7 @@ internal class FxEngine {
         voiceG = FidelidacFx.voiceGain
         musicG = FidelidacFx.musicGain
         monoOn = FidelidacFx.mono
-        bypass = FidelidacFx.bitPerfect || !FidelidacFx.enabled || abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
+        bypass = !FidelidacFx.enabled || abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
             voiceG == 1f && musicG == 1f && !monoOn
         setShelf(bassL, rate, 120.0, bass.toDouble(), false)
         setShelf(bassR, rate, 120.0, bass.toDouble(), false)

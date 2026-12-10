@@ -32,10 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // Estado de la pantalla de salida de audio. Se abre desde el botón DAC.
 object DacState {
@@ -45,14 +41,55 @@ object DacState {
 private val GOLD = Color(0xFFD4AF37)
 private val GREY = Color(0xFF9A9AA6)
 
+private class Salida(val nombre: String, val detalle: String, val usb: Boolean)
+
+private fun salidasDeAudio(ctx: Context): List<Salida> {
+    if (Build.VERSION.SDK_INT < 23) return emptyList()
+    val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        .filter { d -> d.sampleRates.none { it in 1 until 40000 } || d.type == 11 || d.type == 22 }
+        .distinctBy { d -> d.type.toString() + "|" + (d.productName?.toString() ?: "") }
+        .map { d ->
+            val nombre = d.productName?.toString()?.takeIf { it.isNotBlank() } ?: tipoSalida(d.type)
+            val frecuencias = if (d.sampleRates.isEmpty()) "frecuencias no informadas"
+                else d.sampleRates.joinToString(" / ") { kHz(it) }
+            val formatos = d.encodings.map { formato(it) }.distinct().joinToString(", ")
+                .ifEmpty { "formatos no informados" }
+            Salida(nombre, tipoSalida(d.type) + " · " + frecuencias + " · " + formatos, d.type == 11 || d.type == 22)
+        }
+}
+
+private fun tipoSalida(type: Int): String = when (type) {
+    2 -> "Bocina del celular"
+    3, 4 -> "Audífonos con cable"
+    8 -> "Bluetooth"
+    9 -> "HDMI"
+    11, 22 -> "DAC / audífonos USB"
+    else -> "Otra salida"
+}
+
+private fun formato(e: Int): String = when (e) {
+    2 -> "16 bits"
+    3 -> "8 bits"
+    4 -> "float"
+    21 -> "24 bits"
+    22 -> "32 bits"
+    else -> "otro"
+}
+
+private fun kHz(hz: Int): String {
+    val k = hz / 1000.0
+    return (if (k % 1.0 == 0.0) k.toInt().toString() else k.toString()) + " kHz"
+}
+
 @Composable
 fun DacScreen() {
     val ctx = LocalContext.current
     val salidas = remember { salidasDeAudio(ctx) }
-    var bitPerfect by remember { mutableStateOf(FidelidacFx.bitPerfect) }
     var hiRes by remember { mutableStateOf(FidelidacFx.hiResFloat) }
-    val perfiles = ctx.getSharedPreferences("dac_perfiles", android.content.Context.MODE_PRIVATE)
-    val dacActual = salidas.firstOrNull { it.nombre.contains("USB", true) || it.detalle.contains("USB", true) }?.nombre ?: ""
+    val perfiles = ctx.getSharedPreferences("dac_perfiles", Context.MODE_PRIVATE)
+    val dacActual = salidas.firstOrNull { it.usb }?.nombre ?: ""
+
     androidx.compose.runtime.LaunchedEffect(dacActual) {
         if (dacActual.isNotEmpty() && perfiles.contains("hires_" + dacActual)) {
             val v = perfiles.getBoolean("hires_" + dacActual, false)
@@ -72,47 +109,6 @@ fun DacScreen() {
             BasicText("← Volver", style = TextStyle(color = GOLD, fontSize = 16.sp))
         }
         BasicText("Salida de audio", style = TextStyle(color = Color.White, fontSize = 26.sp))
-        BasicText("Motor nativo: " + NativeMotor.versionSegura(), style = TextStyle(color = Color(0xFF9A9AA6), fontSize = 12.sp))
-        val scope = rememberCoroutineScope()
-        var resultado by remember { mutableStateOf("") }
-        var tasaElegida by remember { mutableStateOf(96000) }
-        Row(Modifier.padding(top = 12.dp)) {
-            listOf(48000, 96000, 176400, 192000, 384000).forEach { t ->
-                Box(
-                    Modifier.padding(end = 8.dp)
-                        .background(
-                            if (tasaElegida == t) GOLD else Color(0xFF3A3A44),
-                            RoundedCornerShape(12.dp)
-                        )
-                        .clickable { tasaElegida = t }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    BasicText(
-                        kHz(t),
-                        style = TextStyle(
-                            color = if (tasaElegida == t) Color.Black else Color.White,
-                            fontSize = 13.sp
-                        )
-                    )
-                }
-            }
-        }
-        Box(
-            Modifier.padding(top = 8.dp)
-                .background(GOLD, RoundedCornerShape(12.dp))
-                .clickable {
-                    scope.launch {
-                        resultado = "probando..."
-                        resultado = withContext(Dispatchers.IO) { NativeMotor.probarSeguro(tasaElegida) }
-                    }
-                }
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            BasicText("Probar salida a " + kHz(tasaElegida), style = TextStyle(color = Color.Black, fontSize = 14.sp))
-        }
-        if (resultado.isNotEmpty()) {
-            BasicText(resultado, style = TextStyle(color = Color.White, fontSize = 13.sp))
-        }
         Box(Modifier.height(18.dp))
 
         BasicText("Dispositivos conectados", style = TextStyle(color = GOLD, fontSize = 14.sp))
@@ -126,97 +122,13 @@ fun DacScreen() {
                 BasicText(s.detalle, style = TextStyle(color = GREY, fontSize = 13.sp))
             }
         }
-        BasicText(
-            "Si tu DAC USB no aparece, conéctalo antes de abrir esta pantalla.",
-            style = TextStyle(color = GREY, fontSize = 12.sp)
-        )
         Box(Modifier.height(24.dp))
 
-        val usbLineas = remember { UsbAudioInfo.resumen(ctx) }
-        BasicText("USB directo (lectura)", style = TextStyle(color = GOLD, fontSize = 14.sp))
-        usbLineas.forEach { linea ->
-            BasicText(linea, style = TextStyle(color = GREY, fontSize = 12.sp))
-        }
-        Box(Modifier.height(16.dp))
-        var usbResultado by remember { mutableStateOf("") }
-        Box(
-            Modifier.padding(top = 8.dp)
-                .background(GOLD, RoundedCornerShape(12.dp))
-                .clickable {
-                    usbResultado = "consultando..."
-                    UsbAudioPermiso.probar(ctx) { usbResultado = it }
-                }
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            BasicText("Probar USB directo", style = TextStyle(color = Color.Black, fontSize = 14.sp))
-        }
-        if (usbResultado.isNotEmpty()) {
-            BasicText(usbResultado, style = TextStyle(color = Color.White, fontSize = 13.sp))
-        }
-        Box(Modifier.height(16.dp))
-        var formatosUsb by remember { mutableStateOf(listOf<String>()) }
-        Box(
-            Modifier.padding(top = 8.dp)
-                .background(GOLD, RoundedCornerShape(12.dp))
-                .clickable { formatosUsb = UsbFormatos.leer(ctx) }
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            BasicText("Leer formatos USB", style = TextStyle(color = Color.Black, fontSize = 14.sp))
-        }
-        formatosUsb.forEach { linea ->
-            BasicText(linea, style = TextStyle(color = GREY, fontSize = 12.sp))
-        }
-        Box(Modifier.height(16.dp))
-        val tonoScope = rememberCoroutineScope()
-        var tonoResultado by remember { mutableStateOf("") }
-        Box(
-            Modifier.padding(top = 8.dp)
-                .background(GOLD, RoundedCornerShape(12.dp))
-                .clickable {
-                    tonoResultado = "enviando tono..."
-                    tonoScope.launch {
-                        tonoResultado = withContext(Dispatchers.IO) { UsbTono.reproducir(ctx) }
-                    }
-                }
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            BasicText("Tono USB 48 kHz (3 s)", style = TextStyle(color = Color.Black, fontSize = 14.sp))
-        }
-        if (tonoResultado.isNotEmpty()) {
-            BasicText(tonoResultado, style = TextStyle(color = Color.White, fontSize = 13.sp))
-        }
-        Box(Modifier.height(16.dp))
-        val streamScope = rememberCoroutineScope()
-        var streamResultado by remember { mutableStateOf("") }
-        Box(
-            Modifier.padding(top = 8.dp)
-                .background(GOLD, RoundedCornerShape(12.dp))
-                .clickable {
-                    streamResultado = "transmitiendo..."
-                    streamScope.launch {
-                        streamResultado = withContext(Dispatchers.IO) { UsbTono.streamPrueba(ctx) }
-                    }
-                }
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            BasicText("Stream USB 96 kHz (3 s)", style = TextStyle(color = Color.Black, fontSize = 14.sp))
-        }
-        if (streamResultado.isNotEmpty()) {
-            BasicText(streamResultado, style = TextStyle(color = Color.White, fontSize = 13.sp))
-        }
-        Box(Modifier.height(16.dp))
         BasicText("Reproducción", style = TextStyle(color = GOLD, fontSize = 14.sp))
         Interruptor(
-            titulo = "BitPerfect",
-            detalle = "Desactiva ecualizador, graves, agudos, reverb y estéreo para que el audio pase sin procesar. " +
-                "Android puede seguir remuestreando la salida.",
-            activo = bitPerfect,
-            onChange = { v -> bitPerfect = v; FidelidacFx.setBitPerfect(v) }
-        )
-        Interruptor(
-            titulo = "Alta resolución (experimental)",
-            detalle = "Usa salida en punto flotante para archivos de 24 y 32 bits. Con esto activo, los archivos de 16 bits " +
-                "no reciben efectos. Se aplica al reiniciar la app.",
+            titulo = "Alta resolución",
+            detalle = "Usa salida en punto flotante para archivos de 24 y 32 bits. " +
+                "Con esto activo, los archivos de 16 bits no reciben efectos. Se aplica al reiniciar la app.",
             activo = hiRes,
             onChange = { v ->
                 hiRes = v
@@ -246,47 +158,4 @@ private fun Interruptor(titulo: String, detalle: String, activo: Boolean, onChan
             Box(Modifier.size(24.dp).background(Color.White, CircleShape))
         }
     }
-}
-
-private class Salida(val nombre: String, val detalle: String)
-
-private fun salidasDeAudio(ctx: Context): List<Salida> {
-    if (Build.VERSION.SDK_INT < 23) return emptyList()
-    val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        .filter { d -> d.sampleRates.none { it in 1 until 40000 } || d.type == 11 || d.type == 22 }
-        .distinctBy { d -> d.type.toString() + "|" + (d.productName?.toString() ?: "") }
-        .map { d ->
-        val nombre = d.productName?.toString()?.takeIf { it.isNotBlank() } ?: tipoSalida(d.type)
-        val frecuencias = if (d.sampleRates.isEmpty()) "frecuencias no informadas"
-            else d.sampleRates.joinToString(" / ") { kHz(it) }
-        val formatos = d.encodings.map { formato(it) }.distinct().joinToString(", ")
-            .ifEmpty { "formatos no informados" }
-        Salida(nombre, tipoSalida(d.type) + " · " + frecuencias + " · " + formatos)
-    }
-}
-
-// Valores de AudioDeviceInfo.TYPE_* (escritos como números para no depender de la versión de Android)
-private fun tipoSalida(type: Int): String = when (type) {
-    2 -> "Bocina del celular"
-    3, 4 -> "Audífonos con cable"
-    8 -> "Bluetooth"
-    9 -> "HDMI"
-    11, 22 -> "DAC / audífonos USB"
-    else -> "Otra salida"
-}
-
-// Valores de AudioFormat.ENCODING_*
-private fun formato(e: Int): String = when (e) {
-    2 -> "16 bits"
-    3 -> "8 bits"
-    4 -> "float"
-    21 -> "24 bits"
-    22 -> "32 bits"
-    else -> "otro"
-}
-
-private fun kHz(hz: Int): String {
-    val k = hz / 1000.0
-    return (if (k % 1.0 == 0.0) k.toInt().toString() else k.toString()) + " kHz"
 }

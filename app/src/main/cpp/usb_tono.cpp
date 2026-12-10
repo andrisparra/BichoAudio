@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -195,6 +196,7 @@ struct Stream {
     std::atomic<bool> activo{false};
     std::atomic<long> bloques{0};
     std::atomic<long> silencios{0};
+    std::atomic<long> errores{0};
 };
 
 Stream gStream;
@@ -213,25 +215,41 @@ void llenarDesdeAnillo(Urb& x) {
 }
 
 void hiloStream() {
+    using reloj = std::chrono::steady_clock;
+    const auto periodo = std::chrono::microseconds(kPaquetes * 1000);
     Urb a, b;
     preparar(a, gStream.frames);
     preparar(b, gStream.frames);
     int enVuelo = 0;
+    auto proximo = reloj::now();
     llenarDesdeAnillo(a);
-    if (enviar(gStream.fd, a)) enVuelo++;
+    if (enviar(gStream.fd, a)) {
+        enVuelo++;
+    } else {
+        gStream.errores++;
+    }
+    proximo += periodo;
     llenarDesdeAnillo(b);
-    if (enviar(gStream.fd, b)) enVuelo++;
+    if (enviar(gStream.fd, b)) {
+        enVuelo++;
+    } else {
+        gStream.errores++;
+    }
     while (true) {
         usbdevfs_urb* hecha = nullptr;
         if (ioctl(gStream.fd, USBDEVFS_REAPURB, &hecha) < 0) break;
         enVuelo--;
         gStream.bloques++;
+        if (hecha->status != 0) gStream.errores++;
         if (!gStream.activo) break;
+        std::this_thread::sleep_until(proximo);
+        proximo += periodo;
         auto* x = static_cast<Urb*>(hecha->usercontext);
         llenarDesdeAnillo(*x);
         if (enviar(gStream.fd, *x)) {
             enVuelo++;
         } else {
+            gStream.errores++;
             break;
         }
     }
@@ -252,6 +270,7 @@ std::string iniciarStream(int fd, int tasa) {
     gStream.usados = 0;
     gStream.bloques = 0;
     gStream.silencios = 0;
+    gStream.errores = 0;
     gStream.activo = true;
     gStream.hilo = std::thread(hiloStream);
     return "stream iniciado";
@@ -279,7 +298,8 @@ std::string detenerStream() {
     gStream.activo = false;
     if (gStream.hilo.joinable()) gStream.hilo.join();
     return "stream detenido · bloques " + std::to_string(gStream.bloques.load()) +
-           " · silencios " + std::to_string(gStream.silencios.load());
+           " · silencios " + std::to_string(gStream.silencios.load()) +
+           " · errores de paquete " + std::to_string(gStream.errores.load());
 }
 
 }  // namespace

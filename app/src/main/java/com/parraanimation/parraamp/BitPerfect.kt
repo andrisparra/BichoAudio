@@ -17,7 +17,8 @@ object BitPerfect {
 
     /** Primer DAC USB conectado, o null si no hay ninguno. */
     fun usbDac(am: AudioManager): AudioDeviceInfo? =
-        am.getDevices(AudioManager.GET_DEVICES_OUTPUT).firstOrNull {
+        // 2 = GET_DEVICES_OUTPUT (solo salidas de audio)
+        am.getDevices(2).firstOrNull {
             it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
         }
 

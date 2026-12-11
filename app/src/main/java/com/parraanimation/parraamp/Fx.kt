@@ -78,6 +78,8 @@ object FidelidacFx {
     val processor = FxAudioProcessor()
 
     fun init(ctx: Context) {
+        CrashLog.install(ctx)
+        CrashLog.paso(ctx, "init Fx")
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences("fx", Context.MODE_PRIVATE)
         prefs = p

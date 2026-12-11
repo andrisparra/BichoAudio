@@ -859,6 +859,7 @@ private fun BitPerfectCard() {
     var on by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Bit-perfect apagado") }
     var rate by remember { mutableIntStateOf(48000) }
+    var usbMode by remember { mutableStateOf(FidelidacFx.loadPref("usb_bp") == "1") }
     val rates = listOf(44100, 48000, 96000, 192000)
 
     Column(
@@ -884,6 +885,15 @@ private fun BitPerfectCard() {
                     accent = Accent
                 ) { rate = r }
             }
+        }
+        AutoEqButton(
+            label = if (usbMode) "DAC USB directo: activo" else "DAC USB directo: apagado",
+            active = usbMode,
+            accent = Accent
+        ) {
+            usbMode = !usbMode
+            FidelidacFx.savePref("usb_bp", if (usbMode) "1" else "0")
+            message = "Cierra la app y vuelve a abrirla para aplicar el modo. En modo DAC USB el EQ no suena."
         }
         AutoEqButton(
             label = "Ver formatos del DAC",

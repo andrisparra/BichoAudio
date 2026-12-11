@@ -1,0 +1,11 @@
+Agregar dentro de dependencies { } en app/build.gradle (o build.gradle.kts):
+
+    implementation(files("libs/decent-usb-audio-driver-release.aar"))
+    implementation(files("libs/decent-usb-audio-wrapper-media3-release.aar"))
+    implementation(files("libs/decent-media3-decoder-flac-release.aar"))
+    implementation("com.jcraft:jsch:0.1.55")
+    implementation("com.google.guava:guava:33.0.0-android")
+
+En defaultConfig { } del mismo archivo, minSdk debe ser 29 o mayor:
+    minSdk = 29      (kts)
+    minSdkVersion 29 (groovy)

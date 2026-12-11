@@ -886,6 +886,14 @@ private fun BitPerfectCard() {
             }
         }
         AutoEqButton(
+            label = "Ver formatos del DAC",
+            active = false,
+            accent = Accent
+        ) {
+            val dev = BitPerfect.usbDac(am)
+            message = if (dev == null) "Conecta el DAC USB" else BitPerfect.describe(am, dev)
+        }
+        AutoEqButton(
             label = if (on) "Desactivar bit-perfect" else "Activar bit-perfect",
             active = on,
             accent = Accent

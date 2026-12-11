@@ -21,23 +21,35 @@ object BitPerfect {
             it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
         }
 
-    /** Pide al sistema salida bit-perfect a la frecuencia indicada. Devuelve un mensaje para la pantalla. */
+    private fun modo(m: AudioMixerAttributes): String =
+        if (m.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) "bit-perfect" else "normal"
+
+    /** Lista de formatos que el DAC reporta, para diagnosticar. */
+    fun describe(am: AudioManager, dev: AudioDeviceInfo): String {
+        if (!supported()) return "Requiere Android 14 o superior"
+        val list = am.getSupportedMixerAttributes(dev).filterNotNull()
+        if (list.isEmpty()) return "El DAC no reporta formatos"
+        return list.joinToString("\n") { m -> "${m.format.sampleRate} Hz · codif ${m.format.encoding} · ${modo(m)}" }
+    }
+
+    /** Pide salida bit-perfect a la frecuencia indicada y confirma leyendo la configuración activa. */
     fun enable(am: AudioManager, dev: AudioDeviceInfo, rate: Int): String {
         if (!supported()) return "Requiere Android 14 o superior"
-        val entry = am.getSupportedMixerAttributes(dev)
-            .filterNotNull()
-            .firstOrNull { it.format.sampleRate == rate }
-            ?: return "El DAC no acepta $rate Hz en bit-perfect"
-        val mixer = AudioMixerAttributes.Builder(entry.format)
+        val list = am.getSupportedMixerAttributes(dev).filterNotNull()
+        val entry = list.firstOrNull {
+            it.format.sampleRate == rate && it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+        } ?: list.firstOrNull { it.format.sampleRate == rate }
+            ?: return "El DAC no acepta $rate Hz. Ofrece: ${list.map { it.format.sampleRate }.distinct()}"
+        val mixer = if (entry.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) entry
+        else AudioMixerAttributes.Builder(entry.format)
             .setMixerBehavior(AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT)
             .build()
         val ok = am.setPreferredMixerAttributes(attrs, dev, mixer)
-        // Se lee de vuelta para confirmar que el sistema lo dejó activo
         val now = am.getPreferredMixerAttributes(attrs, dev)
         return if (ok && now?.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) {
             "Activo: bit-perfect a $rate Hz en ${dev.productName}. Se aplica al reproducir ese formato."
         } else {
-            "El sistema no confirmó bit-perfect (respuesta: $ok)"
+            "No confirmado: respuesta=$ok, activo=${now?.format?.sampleRate ?: "ninguno"} Hz, modo=${now?.let { modo(it) } ?: "ninguno"}"
         }
     }
 

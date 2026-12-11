@@ -71,6 +71,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import android.graphics.BitmapFactory
+import android.content.Context
+import android.media.AudioManager
+import com.parraanimation.parraamp.BitPerfect
 import androidx.compose.ui.window.Dialog
 import com.parraanimation.parraamp.AutoEqLibrary
 import com.parraanimation.parraamp.AutoEqPreset
@@ -332,6 +335,7 @@ fun EqualizerScreen(bannerPainter: Painter? = null, modifier: Modifier = Modifie
                 }
             )
         }
+        BitPerfectCard()
     }
 
     if (showSheet) {
@@ -846,3 +850,63 @@ private fun Modifier.blockInput(blocked: Boolean): Modifier =
             }
         }
     }
+
+// Tarjeta de bit-perfect para probar si el DAC USB lo acepta.
+@Composable
+private fun BitPerfectCard() {
+    val ctx = LocalContext.current
+    val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    var on by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Bit-perfect apagado") }
+    var rate by remember { mutableIntStateOf(48000) }
+    val rates = listOf(44100, 48000, 96000, 192000)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Surface)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("BIT-PERFECT (DAC USB)", color = Muted, fontSize = 11.sp, letterSpacing = 3.sp)
+        Text(message, color = Color.White, fontSize = 13.sp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            rates.forEach { r ->
+                PillChip(
+                    label = String.format("%.1f kHz", r / 1000f),
+                    selected = r == rate,
+                    accent = Accent
+                ) { rate = r }
+            }
+        }
+        AutoEqButton(
+            label = if (on) "Desactivar bit-perfect" else "Activar bit-perfect",
+            active = on,
+            accent = Accent
+        ) {
+            val dev = BitPerfect.usbDac(am)
+            if (on) {
+                if (dev != null) BitPerfect.disable(am, dev)
+                on = false
+                message = "Bit-perfect apagado"
+            } else {
+                message = when {
+                    !BitPerfect.supported() -> "Requiere Android 14 o superior"
+                    dev == null -> "Conecta el DAC USB y vuelve a intentar"
+                    else -> try {
+                        BitPerfect.enable(am, dev, rate)
+                    } catch (e: SecurityException) {
+                        "El sistema no permitió el cambio: ${e.message}"
+                    }
+                }
+                on = message.startsWith("Bit-perfect solicitado")
+            }
+        }
+    }
+}

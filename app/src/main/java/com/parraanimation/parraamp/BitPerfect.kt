@@ -1,5 +1,10 @@
 package com.parraanimation.parraamp
 
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -51,6 +56,22 @@ object BitPerfect {
         } else {
             "No confirmado: respuesta=$ok, activo=${now?.format?.sampleRate ?: "ninguno"} Hz, modo=${now?.let { modo(it) } ?: "ninguno"}"
         }
+    }
+
+
+    private const val ACCION_PERMISO = "com.parraanimation.parraamp.USB_PERMISO"
+
+    /** Pide al sistema permiso para el DAC USB de audio. Sin esto el sink USB no arranca. */
+    fun pedirPermisoDac(ctx: Context): String {
+        val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
+        val dev = um.deviceList.values.firstOrNull { d ->
+            (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == UsbConstants.USB_CLASS_AUDIO }
+        } ?: return "No se encontró un DAC USB de audio conectado"
+        if (um.hasPermission(dev)) return "Permiso USB ya concedido para ${dev.productName}"
+        val intent = Intent(ACCION_PERMISO).setPackage(ctx.packageName)
+        val pi = PendingIntent.getBroadcast(ctx, 0, intent, PendingIntent.FLAG_MUTABLE)
+        um.requestPermission(dev, pi)
+        return "Pidiendo permiso USB para ${dev.productName}. Acéptalo en el cuadro del sistema."
     }
 
     fun disable(am: AudioManager, dev: AudioDeviceInfo) {

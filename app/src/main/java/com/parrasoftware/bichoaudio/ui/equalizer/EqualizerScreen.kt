@@ -896,6 +896,13 @@ private fun BitPerfectCard() {
             message = "Cierra la app y vuelve a abrirla para aplicar el modo. En modo DAC USB el EQ no suena."
         }
         AutoEqButton(
+            label = "Pedir permiso USB al DAC",
+            active = false,
+            accent = Accent
+        ) {
+            message = BitPerfect.pedirPermisoDac(ctx)
+        }
+        AutoEqButton(
             label = "Ver formatos del DAC",
             active = false,
             accent = Accent

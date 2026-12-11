@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -30,6 +32,8 @@ class PlaybackService : MediaSessionService() {
         }
         // Se lee al iniciar el servicio: el cambio de modo se aplica al cerrar y volver a abrir la app
         val usbMode = FidelidacFx.loadPref("usb_bp") == "1"
+        CrashLog.paso(this, "onCreate usbMode=$usbMode")
+        if (usbMode) CrashLog.paso(this, BitPerfect.pedirPermisoDac(this))
 
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -44,6 +48,7 @@ class PlaybackService : MediaSessionService() {
                     .build()
                 if (usbMode) {
                     // Modo DAC USB: el audio sale directo al DAC; el EQ y los efectos no suenan en este modo
+                    CrashLog.paso(context, "creando UsbAudioSink")
                     return UsbAudioSink(delegate, context).also { usbSink = it }
                 }
                 // Modo normal: ecualizador, graves, agudos, reverb y estéreo sin conversión a float
@@ -70,6 +75,16 @@ class PlaybackService : MediaSessionService() {
             )
         }
         val player = builder.build()
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                CrashLog.paso(this@PlaybackService, "estado=$playbackState")
+                CrashLog.exportar(this@PlaybackService, "bichoaudio_log.txt", CrashLog.bitacora(this@PlaybackService))
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                CrashLog.paso(this@PlaybackService, "ERROR ${error.errorCodeName}: ${error.message}")
+                CrashLog.exportar(this@PlaybackService, "bichoaudio_log.txt", CrashLog.bitacora(this@PlaybackService))
+            }
+        })
         usbSink?.attachToPlayer(player)
         session = MediaSession.Builder(this, player).build()
     }

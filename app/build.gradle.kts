@@ -6,11 +6,11 @@ plugins {
 
 android {
     namespace = "com.parraanimation.parraamp"
-    compileSdk = 36
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.parrasoftware.bichoaudio"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
@@ -72,11 +72,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
-    implementation(files("libs/decent-usb-audio-driver-release.aar"))
-    implementation(files("libs/decent-usb-audio-wrapper-media3-release.aar"))
-    implementation(files("libs/decent-media3-decoder-flac-release.aar"))
-    implementation("com.jcraft:jsch:0.1.55")
-    implementation("com.google.guava:guava:33.0.0-android")
     // Instala el perfil de arranque (baseline-prof.txt) para que la app arranque ya "calentada"
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

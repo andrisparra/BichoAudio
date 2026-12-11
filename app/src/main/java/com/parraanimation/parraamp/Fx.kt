@@ -66,6 +66,9 @@ object FidelidacFx {
     // Preamp en dB: AutoEq lo usa para dejar margen y evitar saturación
     @Volatile var preampDb: Float = 0f
         private set
+    // Nombre del preset AutoEq activo (se recuerda al volver a la pantalla)
+    @Volatile var autoEqName: String? = null
+        private set
     @Volatile var enabled: Boolean = true
         private set
     @Volatile var version: Int = 0
@@ -162,6 +165,55 @@ object FidelidacFx {
         }?.apply()
     }
 
+    /** Guarda y guarda en preferencias un valor de interfaz (texto o null para borrarlo). */
+    fun savePref(key: String, v: String?) {
+        val e = prefs?.edit() ?: return
+        if (v == null) e.remove(key) else e.putString(key, v)
+        e.apply()
+    }
+
+    fun loadPref(key: String): String? = prefs?.getString(key, null)
+
+    /** Aplica un perfil de AutoEq y lo guarda para que se recuerde al reiniciar. */
+    fun activateAutoEq(name: String, preamp: Float, freqs: FloatArray, gains: FloatArray, types: IntArray, qs: FloatArray) {
+        applyAutoEq(preamp, freqs, gains, types, qs)
+        autoEqName = name
+        val sb = StringBuilder().append(preamp).append('|')
+        for (i in 0 until EQ_BANDS) {
+            if (i > 0) sb.append(';')
+            sb.append(freqs[i]).append(',').append(gains[i]).append(',').append(types[i]).append(',').append(qs[i])
+        }
+        savePref("autoeq_name", name)
+        savePref("autoeq_data", sb.toString())
+    }
+
+    /** Vuelve a aplicar el perfil AutoEq guardado, si existe. */
+    fun restoreAutoEq() {
+        val name = loadPref("autoeq_name") ?: return
+        val data = loadPref("autoeq_data") ?: return
+        try {
+            val head = data.split('|')
+            val preamp = head[0].toFloat()
+            val bands = head[1].split(';')
+            if (bands.size != EQ_BANDS) return
+            val f = FloatArray(EQ_BANDS)
+            val g = FloatArray(EQ_BANDS)
+            val t = IntArray(EQ_BANDS)
+            val q = FloatArray(EQ_BANDS)
+            for (i in 0 until EQ_BANDS) {
+                val p = bands[i].split(',')
+                f[i] = p[0].toFloat()
+                g[i] = p[1].toFloat()
+                t[i] = p[2].toInt()
+                q[i] = p[3].toFloat()
+            }
+            applyAutoEq(preamp, f, g, t, q)
+            autoEqName = name
+        } catch (e: Exception) {
+            clearAutoEq()
+        }
+    }
+
     /** Aplica un perfil de AutoEq: 10 filtros con su frecuencia, ganancia, tipo y Q. No se guarda en el teléfono. */
     fun applyAutoEq(preamp: Float, freqs: FloatArray, gains: FloatArray, types: IntArray, qs: FloatArray) {
         preampDb = preamp
@@ -174,6 +226,9 @@ object FidelidacFx {
 
     /** Quita AutoEq y regresa a los ajustes manuales guardados. */
     fun clearAutoEq() {
+        autoEqName = null
+        savePref("autoeq_name", null)
+        savePref("autoeq_data", null)
         val p = prefs
         applyAutoEq(
             0f,
@@ -408,9 +463,28 @@ internal class FxEngine {
         }
         width = 1f + 1.4f * st
         wetGain = 0.5f * rev
-        // Margen para que subir graves, agudos o bandas no sature
-        val boost = max(0f, max(max(bass, treble), eqMax))
-        outGain = 10.0.pow(((pre - 0.45f * boost) / 20f).toDouble()).toFloat() / (1f + 0.2f * st)
+        // Margen real: se mide el pico de toda la curva (graves, agudos, bandas y preamp)
+        // y solo se baja lo necesario para que no sature; el preamp no reduce el volumen.
+        val peakDb = maxResponseDb(pre)
+        val margin = 1f + 3f * rev
+        outGain = 10.0.pow(-(max(0f, peakDb) + margin).toDouble() / 20.0).toFloat() / (1f + 0.2f * st)
+    }
+
+    // Pico de la respuesta total en dB (incluye el preamp, aunque no se aplica a la señal)
+    private fun maxResponseDb(pre: Float): Float {
+        val filters = ArrayList<Biquad>(EQ_BANDS + 2)
+        filters.add(bassL)
+        filters.add(trebL)
+        for (b in eqL) filters.add(b)
+        val coefs = filters.map { doubleArrayOf(it.b0, it.b1, it.b2, it.a1, it.a2) }
+        var peak = -200.0
+        for (k in 0 until 96) {
+            val hz = 20.0 * 1000.0.pow(k / 95.0)
+            var sum = pre.toDouble()
+            for (c in coefs) sum += biquadMagnitudeDb(c, hz, rate)
+            if (sum > peak) peak = sum
+        }
+        return peak.toFloat()
     }
 
     /** Procesa un cuadro (izquierda y derecha); el resultado queda en [outL] y [outR]. */
@@ -473,6 +547,7 @@ class FxAudioProcessor : BaseAudioProcessor() {
     private val engine = FxEngine()
     private var channels = 2
     private var isFloat = false
+    private var lastBypass = true
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
@@ -494,6 +569,11 @@ class FxAudioProcessor : BaseAudioProcessor() {
         if (size == 0) return
         val out = replaceOutputBuffer(size).order(ByteOrder.LITTLE_ENDIAN)
         engine.refresh()
+        if (engine.bypass != lastBypass) {
+            // Al cambiar entre procesado y paso directo se reinician los filtros, sin estados viejos
+            lastBypass = engine.bypass
+            engine.configure(channels, inputAudioFormat.sampleRate)
+        }
         if (engine.bypass) {
             out.put(inputBuffer)
         } else {
@@ -517,6 +597,7 @@ class FxAudioProcessor : BaseAudioProcessor() {
     }
     private fun toPcm16(x: Float): Short {
         val d = ((nextRand() and 0xFFFF) - (nextRand() and 0xFFFF)) / 65536f
+        if (!x.isFinite()) return 0
         return (x * 32767f + d).roundToInt().coerceIn(-32768, 32767).toShort()
     }
 

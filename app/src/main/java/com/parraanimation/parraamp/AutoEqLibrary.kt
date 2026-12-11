@@ -36,7 +36,7 @@ class AutoEqPreset(
 
     /** Aplica este perfil al motor de audio. */
     fun activate() {
-        FidelidacFx.applyAutoEq(preamp, freqs, gains, types, qs)
+        FidelidacFx.activateAutoEq(name, preamp, freqs, gains, types, qs)
     }
 }
 

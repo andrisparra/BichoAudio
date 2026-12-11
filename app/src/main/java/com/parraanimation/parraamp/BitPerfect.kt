@@ -17,8 +17,7 @@ object BitPerfect {
 
     /** Primer DAC USB conectado, o null si no hay ninguno. */
     fun usbDac(am: AudioManager): AudioDeviceInfo? =
-        // 2 = GET_DEVICES_OUTPUT (solo salidas de audio)
-        am.getDevices(2).firstOrNull {
+        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
             it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
         }
 
@@ -32,8 +31,14 @@ object BitPerfect {
         val mixer = AudioMixerAttributes.Builder(entry.format)
             .setMixerBehavior(AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT)
             .build()
-        am.setPreferredMixerAttributes(attrs, dev, mixer)
-        return "Bit-perfect solicitado a $rate Hz en ${dev.productName}"
+        val ok = am.setPreferredMixerAttributes(attrs, dev, mixer)
+        // Se lee de vuelta para confirmar que el sistema lo dejó activo
+        val now = am.getPreferredMixerAttributes(attrs, dev)
+        return if (ok && now?.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) {
+            "Activo: bit-perfect a $rate Hz en ${dev.productName}. Se aplica al reproducir ese formato."
+        } else {
+            "El sistema no confirmó bit-perfect (respuesta: $ok)"
+        }
     }
 
     fun disable(am: AudioManager, dev: AudioDeviceInfo) {

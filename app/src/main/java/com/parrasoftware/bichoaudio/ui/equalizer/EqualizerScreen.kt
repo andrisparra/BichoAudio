@@ -905,7 +905,7 @@ private fun BitPerfectCard() {
                         "El sistema no permitió el cambio: ${e.message}"
                     }
                 }
-                on = message.startsWith("Bit-perfect solicitado")
+                on = message.startsWith("Activo")
             }
         }
     }

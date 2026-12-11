@@ -472,11 +472,11 @@ internal class FxEngine {
 
     // Pico de la respuesta total en dB (incluye el preamp, aunque no se aplica a la señal)
     private fun maxResponseDb(pre: Float): Float {
-        val filters = ArrayList<Biquad>(EQ_BANDS + 2)
-        filters.add(bassL)
-        filters.add(trebL)
-        for (b in eqL) filters.add(b)
-        val coefs = filters.map { doubleArrayOf(it.b0, it.b1, it.b2, it.a1, it.a2) }
+        val n = FidelidacFx.EQ_BANDS + 2
+        val coefs = Array(n) { i ->
+            val f: Biquad = if (i == 0) bassL else if (i == 1) trebL else eqL[i - 2]
+            doubleArrayOf(f.b0, f.b1, f.b2, f.a1, f.a2)
+        }
         var peak = -200.0
         for (k in 0 until 96) {
             val hz = 20.0 * 1000.0.pow(k / 95.0)

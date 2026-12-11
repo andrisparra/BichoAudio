@@ -6,11 +6,11 @@ plugins {
 
 android {
     namespace = "com.parraanimation.parraamp"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.parrasoftware.bichoaudio"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"

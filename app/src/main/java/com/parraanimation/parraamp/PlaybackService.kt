@@ -32,6 +32,8 @@ class PlaybackService : MediaSessionService() {
         }
         // Se lee al iniciar el servicio: el cambio de modo se aplica al cerrar y volver a abrir la app
         val usbMode = FidelidacFx.loadPref("usb_bp") == "1"
+        // Bitácora nueva en cada inicio del reproductor
+        java.io.File(filesDir, "bitacora.txt").delete()
         CrashLog.paso(this, "onCreate usbMode=$usbMode")
         if (usbMode) CrashLog.paso(this, BitPerfect.pedirPermisoDac(this))
 
@@ -81,7 +83,10 @@ class PlaybackService : MediaSessionService() {
                 CrashLog.exportar(this@PlaybackService, "bichoaudio_log.txt", CrashLog.bitacora(this@PlaybackService))
             }
             override fun onPlayerError(error: PlaybackException) {
-                CrashLog.paso(this@PlaybackService, "ERROR ${error.errorCodeName}: ${error.message}")
+                val causa = error.cause
+                val trazas = causa?.stackTrace?.take(10)?.joinToString("\n") { "   at $it" } ?: "   sin traza"
+                CrashLog.paso(this@PlaybackService,
+                    "ERROR ${error.errorCodeName}: ${error.message}\n causa=${causa?.javaClass?.name}: ${causa?.message}\n$trazas")
                 CrashLog.exportar(this@PlaybackService, "bichoaudio_log.txt", CrashLog.bitacora(this@PlaybackService))
             }
         })

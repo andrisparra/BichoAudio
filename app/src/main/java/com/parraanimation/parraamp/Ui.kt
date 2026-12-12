@@ -420,7 +420,7 @@ private fun PlayerScreen(
     var browse by remember { mutableStateOf(false) }
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
     var vizHero by remember { mutableStateOf(false) }
-    // Mantener presionado el visualizador: fondo negro con visualizador, y de vuelta al desenfocado
+    // Mantener presionado el botón de visualizador (carrusel clásico): fondo negro con visualizador, y de vuelta al desenfocado
     var fondoNegro by remember { mutableStateOf(false) }
     val fondoA by animateFloatAsState(if (fondoNegro) 0f else 1f, tween(420), label = "fondoA")
     // Modo protagonista del visualizador: el carrusel se oculta con animación
@@ -605,17 +605,6 @@ private fun PlayerScreen(
     val pulseAlpha = remember { Animatable(0f) }
     val pulseScale = remember { Animatable(0.8f) }
     var pulsePlay by remember { mutableStateOf(false) }
-    // Mantener presionada la portada que suena: la canción vuelve al inicio y suena de nuevo ya
-    val onLongFront: () -> Unit = {
-        val frente = covers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), covers.size.coerceAtLeast(1)))
-        if (frente != null && frente.mediaId == state.item?.mediaId) {
-            FidelidacFx.player?.let { p ->
-                p.seekTo(0L)
-                p.play()
-            }
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        }
-    }
     val onTapFront: () -> Unit = {
         if (browse) {
             confirmBrowse()
@@ -703,7 +692,7 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (level == 0 && viz.style != SpectrumStyle.OFF && fondoA > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
+        if (level == 0) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
             if (st.full && level == 0) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
@@ -718,7 +707,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizHero, onLongFront = onLongFront)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizHero)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -792,6 +781,8 @@ private fun PlayerScreen(
         BackHandler(enabled = browse) { exitBrowse() }
         BackHandler(enabled = vizHero) { vizHero = false }
 
+        // El modo OFF ya no existe: si quedó guardado, se salta al siguiente estilo
+        LaunchedEffect(Unit) { var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } }
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
         if (!vizStyle.full && level == 0) SpectrumView(
@@ -886,7 +877,7 @@ private fun PlayerScreen(
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
-                onViz = { if (level == 0) viz.step(1) },
+                onViz = { if (level == 0) { viz.step(1); var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } } },
                 onVizLong = { if (level == 0) fondoNegro = !fondoNegro },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
@@ -916,20 +907,18 @@ private fun CoverStack(
     scope: CoroutineScope,
     badgeId: String,
     modifier: Modifier,
-    inputOn: Boolean = true,
-    onLongFront: () -> Unit = {}
+    inputOn: Boolean = true
 ) {
     val n = queue.size
     if (n == 0) return
     val settleU = rememberUpdatedState(onSettle)
     val tapU = rememberUpdatedState(onTapFront)
-    val longU = rememberUpdatedState(onLongFront)
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
     val count = if (n >= 2) 10 else 1
     val first = if (n >= 2) base - 4 else 0
 
     Layout(
-        modifier = modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { longU.value() }) }.pointerInput(n, inputOn) {
+        modifier = modifier.pointerInput(n, inputOn) {
             if (!inputOn) return@pointerInput
             val tracker = VelocityTracker()
             awaitEachGesture {
@@ -1750,3 +1739,7 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, onLong: 
         if (badge != null) Text(badge, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
+
+// Estados del visualizador sin visualizador: se saltan al presionar el botón
+private fun sinVisualizador(st: SpectrumStyle): Boolean =
+    st == SpectrumStyle.OFF || st == SpectrumStyle.OFF_BLUR

@@ -423,6 +423,9 @@ private fun PlayerScreen(
     var browse by remember { mutableStateOf(false) }
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
     var vizHero by remember { mutableStateOf(false) }
+    // Mantener presionado el visualizador: fondo negro con visualizador, y de vuelta al desenfocado
+    var fondoNegro by remember { mutableStateOf(false) }
+    val fondoA by animateFloatAsState(if (fondoNegro) 0f else 1f, tween(420), label = "fondoA")
     // Modo protagonista del visualizador: el carrusel se oculta con animación
     val heroT by animateFloatAsState(if (vizHero) 1f else 0f, tween(480, easing = FastOutSlowInEasing), label = "heroT")
     val carouselAlpha by animateFloatAsState(
@@ -692,7 +695,7 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (flatT.value > 0.001f && viz.style != SpectrumStyle.OFF) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = flatT.value * carouselAlpha })
+        if (viz.style != SpectrumStyle.OFF && fondoA > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
             if (st.full) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
@@ -875,6 +878,7 @@ private fun PlayerScreen(
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
                 onViz = { viz.step(1) },
+                onVizLong = { fondoNegro = !fondoNegro },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -1677,6 +1681,7 @@ private fun PlayerIconRow(
     onSearch: () -> Unit,
     onEqualizer: () -> Unit,
     onViz: () -> Unit,
+    onVizLong: () -> Unit,
     onRepeat: () -> Unit,
     onShuffle: () -> Unit,
 ) {
@@ -1687,7 +1692,7 @@ private fun PlayerIconRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         PremiumIcon(R.drawable.ic_player_search, browseOn, onSearch)
-        PremiumIcon(R.drawable.ic_player_viz, false, onViz, press = false)
+        PremiumIcon(R.drawable.ic_player_viz, false, onViz, onLong = onVizLong, press = false)
         PremiumIcon(R.drawable.ic_player_eq, eqOn, onEqualizer)
         PremiumIcon(R.drawable.ic_player_repeat, repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF, onRepeat, badge = if (repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "1" else null)
         PremiumIcon(R.drawable.ic_player_shuffle, shuffle, onShuffle)

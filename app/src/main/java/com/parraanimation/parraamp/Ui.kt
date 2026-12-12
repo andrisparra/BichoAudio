@@ -124,6 +124,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.sin
 import com.parrasoftware.fidelidac.ui.songlist.NowPlayingUi
+import com.parrasoftware.bichoaudio.ui.equalizer.Cintillo
 import com.parrasoftware.fidelidac.ui.songlist.PlayCounts
 import com.parrasoftware.fidelidac.ui.songlist.SongListScreen
 import com.parrasoftware.fidelidac.ui.songlist.UiSong
@@ -407,6 +408,8 @@ private fun NowPlayingScreen(state: PlayerState, onOpenLibrary: () -> Unit, draw
 
     BoxWithConstraints(Modifier.fillMaxSize().background(PlayerBg)) {
         PlayerScreen(state, favs, maxWidth, maxHeight, drawer, onOpenLibrary)
+        // Cintillo: solo datos técnicos, porque título, artista y álbum ya se ven en la pantalla
+        Cintillo(Modifier.align(Alignment.BottomCenter), soloTecnico = true)
     }
 }
 

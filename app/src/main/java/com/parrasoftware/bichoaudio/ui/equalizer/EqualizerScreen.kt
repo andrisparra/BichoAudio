@@ -86,6 +86,8 @@ import com.parraanimation.parraamp.SpectrumView
 import com.parraanimation.parraamp.VizLive
 import kotlin.math.log10
 import kotlin.math.exp
+import androidx.compose.foundation.basicMarquee
+import com.parraanimation.parraamp.InfoReproduccion
 import kotlinx.coroutines.delay
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.font.DeviceFontFamilyName
@@ -267,7 +269,7 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Banner(
@@ -387,6 +389,7 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
         EasyTools(accent = accent, onPerfil = { guardarPerfil(it) })
         DacSection(accent = accent)
     }
+    Cintillo(Modifier.align(Alignment.BottomCenter))
     }
 
     if (showSheet) {
@@ -1217,5 +1220,33 @@ private fun UvMeter(valor: Float, titulo: String, accent: Color, modifier: Modif
             drawCircle(Color.White, radius = 5f, center = Offset(cx, cy))
         }
         Text("$titulo ${String.format("%+.1f", valor)} dB", color = Muted, fontSize = 11.sp)
+    }
+}
+
+// Tipografía del cintillo: Roboto Regular (sans-serif en Android)
+private val CintilloFont = FontFamily(Font(DeviceFontFamilyName("sans-serif"), FontWeight.Normal))
+
+// Cintillo inferior: información completa de la canción, calidad, procesamiento y salida, en bucle.
+@Composable
+internal fun Cintillo(modifier: Modifier = Modifier, soloTecnico: Boolean = false) {
+    val ctx = LocalContext.current.applicationContext
+    var texto by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            texto = InfoReproduccion.texto(ctx, soloTecnico)
+            delay(1000)
+        }
+    }
+    Box(modifier.fillMaxWidth().background(Color(0xE6000000)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+        Text(
+            text = texto.ifEmpty { "Sin reproducción" },
+            color = Color.White,
+            fontSize = 11.sp,
+            fontFamily = CintilloFont,
+            fontWeight = FontWeight.Normal,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+        )
     }
 }

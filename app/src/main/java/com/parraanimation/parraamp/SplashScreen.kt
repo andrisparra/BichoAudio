@@ -1,8 +1,8 @@
 package com.parraanimation.parraamp
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,10 +28,14 @@ import kotlinx.coroutines.delay
 private const val EYE_X = 0.5f
 private const val EYE_Y = 0.55f
 
+// Zoom máximo del logo al atravesar el ojo
+private const val MAX_ZOOM = 45.0
+
 /**
  * Pantalla de carga sobre fondo de cuadrícula. El logo está cerca de la cámara y el fondo lejos
- * (profundidad). La cámara entra rápido y agresivamente por el ojo del bicho, el logo se desvanece al
- * atravesarlo y al final llama a [onFinished] para que el reproductor aparezca con fundido.
+ * (profundidad). La cámara entra rápido y agresivo por el ojo del bicho a velocidad constante
+ * (sin acelerar al final), el logo se desvanece al atravesarlo y al final llama a [onFinished]
+ * para que el reproductor aparezca con fundido.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
@@ -42,7 +46,7 @@ fun SplashScreen(onFinished: () -> Unit) {
     LaunchedEffect(Unit) {
         logoIn.animateTo(1f, tween(600, easing = FastOutSlowInEasing))
         delay(1600)
-        zoom.animateTo(1f, tween(1100, easing = FastOutLinearInEasing))
+        zoom.animateTo(1f, tween(1100, easing = LinearEasing))
         finished.value()
     }
 
@@ -50,7 +54,7 @@ fun SplashScreen(onFinished: () -> Unit) {
         Modifier.fillMaxSize().background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        // Fondo lejos: casi no se mueve
+        // Fondo lejos: se mueve poco
         Image(
             painter = painterResource(R.drawable.splash_fondo),
             contentDescription = null,
@@ -65,7 +69,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                 }
         )
 
-        // Logo cerca: crece despacio y se desvanece al atravesar el ojo
+        // Logo cerca: crece a ritmo constante (exponencial) y se desvanece al atravesar el ojo
         Image(
             painter = painterResource(R.drawable.splash_bicho),
             contentDescription = "BichoAudio",
@@ -74,7 +78,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                 .fillMaxWidth(0.42f)
                 .graphicsLayer {
                     val z = zoom.value
-                    val sc = (0.92f + 0.08f * logoIn.value) * (1f + 45f * z * z * z)
+                    val sc = (0.92f + 0.08f * logoIn.value) * Math.pow(MAX_ZOOM, z.toDouble()).toFloat()
                     transformOrigin = TransformOrigin(EYE_X, EYE_Y)
                     scaleX = sc
                     scaleY = sc

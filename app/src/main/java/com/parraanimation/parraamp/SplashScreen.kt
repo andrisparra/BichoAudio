@@ -44,9 +44,9 @@ private const val EYE_X = 0.5f
 private const val EYE_Y = 0.55f
 
 /**
- * Pantalla de carga sobre fondo de cuadrícula. El logo está cerca de la cámara y el fondo lejos
- * (profundidad). Mientras carga gira un aro; después la cámara entra por el ojo del bicho,
- * el logo se desvanece al atravesarlo y al final llama a [onFinished].
+ * Pantalla de carga sobre fondo de cuadrícula. Mientras carga gira un aro; después la cámara
+ * pasa muy rápido por el ojo del bicho, el logo se desvanece al atravesarlo y al final llama
+ * a [onFinished].
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
@@ -64,10 +64,10 @@ fun SplashScreen(onFinished: () -> Unit) {
     )
 
     LaunchedEffect(Unit) {
-        logoIn.animateTo(1f, tween(600, easing = FastOutSlowInEasing))
+        logoIn.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
         delay(1600)
-        spinnerOut.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
-        zoom.animateTo(1f, tween(1600, easing = FastOutLinearInEasing))
+        spinnerOut.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
+        zoom.animateTo(1f, tween(450, easing = FastOutLinearInEasing))
         finished.value()
     }
 
@@ -83,7 +83,7 @@ fun SplashScreen(onFinished: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val s = 1f + 0.10f * zoom.value
+                    val s = 1f + 0.08f * zoom.value
                     scaleX = s
                     scaleY = s
                     alpha = logoIn.value
@@ -91,7 +91,7 @@ fun SplashScreen(onFinished: () -> Unit) {
         )
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // Logo cerca: crece con más control y se desvanece al atravesar el ojo
+            // Logo cerca: la cámara lo atraviesa muy rápido por el ojo y se desvanece
             Image(
                 painter = painterResource(R.drawable.splash_bicho),
                 contentDescription = "BichoAudio",
@@ -100,11 +100,11 @@ fun SplashScreen(onFinished: () -> Unit) {
                     .fillMaxWidth(0.42f)
                     .graphicsLayer {
                         val z = zoom.value
-                        val sc = (0.92f + 0.08f * logoIn.value) * (1f + 22f * z * z * z)
+                        val sc = (0.92f + 0.08f * logoIn.value) * (1f + 60f * z * z * z)
                         transformOrigin = TransformOrigin(EYE_X, EYE_Y)
                         scaleX = sc
                         scaleY = sc
-                        val fade = ((z - 0.8f) / 0.2f).coerceIn(0f, 1f)
+                        val fade = ((z - 0.85f) / 0.15f).coerceIn(0f, 1f)
                         alpha = logoIn.value * (1f - fade)
                     }
             )

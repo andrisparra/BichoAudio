@@ -95,7 +95,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.basicMarquee
-import com.parraanimation.parraamp.InfoReproduccion
 import kotlinx.coroutines.delay
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.font.DeviceFontFamilyName
@@ -277,7 +276,7 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 40.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Banner(
@@ -397,7 +396,6 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
         EasyTools(accent = accent, onPerfil = { guardarPerfil(it) })
         DacSection(accent = accent)
     }
-    Cintillo(Modifier.align(Alignment.BottomCenter))
     }
 
     if (showSheet) {
@@ -1231,55 +1229,3 @@ private fun UvMeter(valor: Float, titulo: String, accent: Color, modifier: Modif
     }
 }
 
-// Tipografía del cintillo: Roboto Regular (sans-serif en Android)
-private val CintilloFont = FontFamily(Font(DeviceFontFamilyName("sans-serif"), FontWeight.Normal))
-
-// Cintillo inferior: fondo negro, desplazamiento continuo de derecha a izquierda, sin pausas.
-@Composable
-internal fun Cintillo(modifier: Modifier = Modifier, soloTecnico: Boolean = false) {
-    val ctx = LocalContext.current.applicationContext
-    var texto by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        while (true) {
-            texto = InfoReproduccion.texto(ctx, soloTecnico)
-            delay(1000)
-        }
-    }
-    var anchoTexto by remember { mutableFloatStateOf(0f) }
-    val separacion = with(LocalDensity.current) { 48.dp.toPx() }
-    // Velocidad constante, unos 60 px por segundo
-    val duracion = (((anchoTexto + separacion) / 60f) * 1000f).toInt().coerceAtLeast(4000)
-    val mover = rememberInfiniteTransition(label = "cintillo")
-    val t by mover.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(duracion, easing = LinearEasing)),
-        label = "cintilloT"
-    )
-    Box(modifier.fillMaxWidth().background(Color.Black).clipToBounds().padding(horizontal = 8.dp, vertical = 5.dp)) {
-        Row(
-            Modifier.wrapContentWidth(unbounded = true).graphicsLayer { translationX = -t * (anchoTexto + separacion) }
-        ) {
-            Text(
-                text = texto.ifEmpty { "No playback" },
-                color = Color.White,
-                fontSize = 11.sp,
-                fontFamily = CintilloFont,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.onSizeChanged { anchoTexto = it.width.toFloat() }
-            )
-            Spacer(Modifier.width(48.dp))
-            Text(
-                text = texto.ifEmpty { "No playback" },
-                color = Color.White,
-                fontSize = 11.sp,
-                fontFamily = CintilloFont,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-    }
-}

@@ -436,8 +436,6 @@ private fun PlayerScreen(
     var level by remember { mutableIntStateOf(0) }
     val flat = level == 0
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
-    // Tercer estilo: solo la portada que suena, sin carrusel
-    val singleT by animateFloatAsState(if (level == 2) 1f else 0f, tween(520, easing = FastOutSlowInEasing), label = "singleT")
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -447,7 +445,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(((level + d) % 3 + 3) % 3) }
+    val swipeTo: (Int) -> Unit = { d -> setLevel(if (level == 0) 1 else 0) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -607,6 +605,17 @@ private fun PlayerScreen(
     val pulseAlpha = remember { Animatable(0f) }
     val pulseScale = remember { Animatable(0.8f) }
     var pulsePlay by remember { mutableStateOf(false) }
+    // Mantener presionada la portada que suena: la canción vuelve al inicio y suena de nuevo ya
+    val onLongFront: () -> Unit = {
+        val frente = covers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), covers.size.coerceAtLeast(1)))
+        if (frente != null && frente.mediaId == state.item?.mediaId) {
+            FidelidacFx.player?.let { p ->
+                p.seekTo(0L)
+                p.play()
+            }
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
     val onTapFront: () -> Unit = {
         if (browse) {
             confirmBrowse()
@@ -694,10 +703,10 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (viz.style != SpectrumStyle.OFF && fondoA > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
+        if (level == 0 && viz.style != SpectrumStyle.OFF && fondoA > 0.001f) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
-            if (st.full) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
+            if (st.full && level == 0) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
         }
         // Carrusel de portadas: la de adelante es la que suena
         Box(
@@ -707,9 +716,9 @@ private fun PlayerScreen(
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
-                .graphicsLayer { alpha = carouselAlpha * (1f - heroT) * (1f - singleT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
+                .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizHero && level != 2)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizHero, onLongFront = onLongFront)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -727,9 +736,6 @@ private fun PlayerScreen(
                 )
             }
         }
-
-        // Tercer estilo: la portada que suena, sola, con levitación y respiración
-        if (singleT > 0.001f) SingleCover(state, screenW, screenH, singleT)
 
         // Logo Hi-Res de la animación: aparece en el centro y se acerca rápido a la pantalla
         if (logoOverlay) {
@@ -788,7 +794,7 @@ private fun PlayerScreen(
 
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
-        if (!vizStyle.full) SpectrumView(
+        if (!vizStyle.full && level == 0) SpectrumView(
             style = vizStyle,
             isPlaying = state.isPlaying,
             color = vizColor,
@@ -870,10 +876,6 @@ private fun PlayerScreen(
                 )
             Spacer(Modifier.height(18.dp))
             SlimProgressBar(state)
-            // Anterior, reproducir y siguiente: solo en el tercer estilo, con fundido
-            AnimatedVisibility(visible = level == 2, enter = fadeIn(tween(420)), exit = fadeOut(tween(300))) {
-                TransportRow(state)
-            }
             Spacer(Modifier.height(16.dp))
             // Lista, ecualizador, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
             PlayerIconRow(
@@ -884,8 +886,8 @@ private fun PlayerScreen(
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
-                onViz = { viz.step(1) },
-                onVizLong = { fondoNegro = !fondoNegro },
+                onViz = { if (level == 0) viz.step(1) },
+                onVizLong = { if (level == 0) fondoNegro = !fondoNegro },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -911,6 +913,7 @@ private fun CoverStack(
     playing: Boolean,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
+    onLongFront: () -> Unit = {},
     scope: CoroutineScope,
     badgeId: String,
     modifier: Modifier,
@@ -920,12 +923,13 @@ private fun CoverStack(
     if (n == 0) return
     val settleU = rememberUpdatedState(onSettle)
     val tapU = rememberUpdatedState(onTapFront)
+    val longU = rememberUpdatedState(onLongFront)
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
     val count = if (n >= 2) 10 else 1
     val first = if (n >= 2) base - 4 else 0
 
     Layout(
-        modifier = modifier.pointerInput(n, inputOn) {
+        modifier = modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { longU.value() }) }.pointerInput(n, inputOn) {
             if (!inputOn) return@pointerInput
             val tracker = VelocityTracker()
             awaitEachGesture {
@@ -1744,68 +1748,5 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, onLong: 
             modifier = Modifier.size(30.dp)
         )
         if (badge != null) Text(badge, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-// Tercer estilo: solo la portada que suena, con levitación y respiración. Sube un poco y sustituye al carrusel.
-@Composable
-private fun SingleCover(state: PlayerState, screenW: Dp, screenH: Dp, t: Float) {
-    val uri = state.item?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
-    val bmp = rememberArt(uri, 800)
-    val lev = rememberInfiniteTransition(label = "singleLev")
-    val levY by lev.animateFloat(
-        -1f, 1f,
-        infiniteRepeatable(tween(2900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "singleLevY"
-    )
-    val breath by lev.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(3300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "singleBreath"
-    )
-    val coverSize = screenW * 0.84f
-    Box(Modifier.fillMaxSize().padding(top = screenH * 0.10f), contentAlignment = Alignment.TopCenter) {
-        Box(
-            Modifier.size(coverSize)
-                .graphicsLayer {
-                    alpha = t
-                    translationY = levY * 7.dp.toPx() + (1f - t) * 40.dp.toPx()
-                    val br = 1f + 0.012f * breath
-                    scaleX = br
-                    scaleY = br
-                }
-                .clip(RoundedCornerShape(16.dp)).background(Panel)
-        ) {
-            if (bmp != null) {
-                Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.MusicNote, null, tint = Muted, modifier = Modifier.size(64.dp))
-                }
-            }
-        }
-    }
-}
-
-// Anterior, reproducir y siguiente: iconos blancos minimalistas, sin texto.
-@Composable
-private fun TransportRow(state: PlayerState) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 12.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            Icons.Rounded.SkipPrevious, "Anterior", tint = Color.White,
-            modifier = Modifier.size(38.dp).clickable { state.jumpTo((state.index - 1).coerceAtLeast(0)) }
-        )
-        Icon(
-            if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Reproducir", tint = Color.White,
-            modifier = Modifier.size(46.dp).clickable { state.togglePlay() }
-        )
-        Icon(
-            Icons.Rounded.SkipNext, "Siguiente", tint = Color.White,
-            modifier = Modifier.size(38.dp).clickable { state.next() }
-        )
     }
 }

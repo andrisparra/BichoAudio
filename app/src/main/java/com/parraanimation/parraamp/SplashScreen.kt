@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -37,16 +38,21 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
+// Punto del ojo del bicho dentro de la imagen (0 = izquierda/arriba, 1 = derecha/abajo).
+// Si la cámara no entra exactamente por el ojo, ajusta estos dos valores.
+private const val EYE_X = 0.5f
+private const val EYE_Y = 0.52f
+
 /**
- * Pantalla de inicio sobre negro AMOLED: aparece el logo de BICHO con una carga animada;
- * al terminar, el logo viene rápido hacia la cámara y al final llama a [onFinished]
- * para pasar al reproductor.
+ * Pantalla de carga sobre fondo de cuadrícula. El logo está cerca de la cámara y el fondo lejos
+ * (profundidad). La cámara entra por el ojo del bicho, el logo se desvanece al pasar a través
+ * y al final llama a [onFinished] para que el reproductor aparezca con fundido.
  */
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
-    val logoIn = remember { Animatable(0f) }      // aparece el logo
-    val spinnerOut = remember { Animatable(0f) }  // la carga se va
-    val zoom = remember { Animatable(0f) }        // el logo viene hacia la cámara
+    val logoIn = remember { Animatable(0f) }
+    val spinnerOut = remember { Animatable(0f) }
+    val zoom = remember { Animatable(0f) }
     val finished = rememberUpdatedState(onFinished)
 
     val spin = rememberInfiniteTransition(label = "spin")
@@ -59,30 +65,48 @@ fun SplashScreen(onFinished: () -> Unit) {
 
     LaunchedEffect(Unit) {
         logoIn.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
-        delay(1800) // cargando
+        delay(1600)
         spinnerOut.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
-        zoom.animateTo(1f, tween(480, easing = FastOutLinearInEasing))
+        zoom.animateTo(1f, tween(1100, easing = FastOutLinearInEasing))
         finished.value()
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.splash_fondo),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = 1f + 0.12f * zoom.value
+                    scaleX = s
+                    scaleY = s
+                    alpha = logoIn.value
+                }
+        )
+
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(
-                painter = painterResource(R.drawable.bichoaudio_hq),
+                painter = painterResource(R.drawable.splash_bicho),
                 contentDescription = "BichoAudio",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth(0.42f)
                     .graphicsLayer {
                         val z = zoom.value
-                        val sc = (0.92f + 0.08f * logoIn.value) * (1f + 14f * z * z * z)
+                        val sc = (0.92f + 0.08f * logoIn.value) * (1f + 45f * z * z * z)
+                        transformOrigin = TransformOrigin(EYE_X, EYE_Y)
                         scaleX = sc
                         scaleY = sc
-                        alpha = logoIn.value * (1f - z * z)
+                        val fade = ((z - 0.75f) / 0.25f).coerceIn(0f, 1f)
+                        alpha = logoIn.value * (1f - fade)
                     }
             )
             Spacer(Modifier.height(28.dp))
-            // Carga: anillo con un arco blanco que gira
             Canvas(
                 Modifier
                     .size(44.dp)

@@ -913,11 +913,11 @@ private fun CoverStack(
     playing: Boolean,
     onSettle: (Int) -> Unit,
     onTapFront: () -> Unit,
-    onLongFront: () -> Unit = {},
     scope: CoroutineScope,
     badgeId: String,
     modifier: Modifier,
-    inputOn: Boolean = true
+    inputOn: Boolean = true,
+    onLongFront: () -> Unit = {}
 ) {
     val n = queue.size
     if (n == 0) return

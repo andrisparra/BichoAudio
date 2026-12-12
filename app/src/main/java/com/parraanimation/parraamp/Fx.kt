@@ -67,6 +67,11 @@ object FidelidacFx {
         private set
     // Reproductor activo, lo asigna PlaybackService
     @Volatile var player: Player? = null
+    // Limitador de picos (umbral -0.5 dB)
+    @Volatile var limiterOn: Boolean = false
+    // Espacial: 0 a 1 (ensanchado y retardo del canal derecho)
+    @Volatile var espacial: Float = 0f
+        private set
     // Pitch independiente de la velocidad
     @Volatile var keepPitch: Boolean = false
         private set
@@ -109,6 +114,8 @@ object FidelidacFx {
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences("fx", Context.MODE_PRIVATE)
         prefs = p
+        limiterOn = p.getString("limiter", "0") == "1"
+        espacial = p.getString("espacial", "0")?.toFloatOrNull() ?: 0f
         bassDb = p.getFloat("bass", 0f)
         trebleDb = p.getFloat("treble", 0f)
         reverb = p.getFloat("reverb", 0f)
@@ -228,6 +235,18 @@ object FidelidacFx {
             e.putFloat("treble", 0f)
             e.apply()
         }
+        version += 1
+    }
+
+    fun setLimiter(v: Boolean) {
+        limiterOn = v
+        savePref("limiter", if (v) "1" else "0")
+        version += 1
+    }
+
+    fun setEspacial(v: Float) {
+        espacial = v.coerceIn(0f, 1f)
+        savePref("espacial", espacial.toString())
         version += 1
     }
 
@@ -510,6 +529,13 @@ internal class FxEngine {
     var bypass = true
         private set
     private var outGain = 1f
+    private var limGain = 1f
+    private var spat = 0f
+    private var spatDelay = 0
+    private val spatBuf = FloatArray(4096)
+    private var spatPos = 0
+    private val LIM_THR = 0.944f
+    private val LIM_REL = 0.0008f
     private var balL = 1f
     private var balR = 1f
     private var width = 1f
@@ -585,8 +611,10 @@ internal class FxEngine {
         val bal = FidelidacFx.balance
         balL = if (bal > 0f) 1f - bal else 1f
         balR = if (bal < 0f) 1f + bal else 1f
+        spat = FidelidacFx.espacial
+        spatDelay = (spat * 0.010f * rate).toInt().coerceIn(0, spatBuf.size - 1)
         bypass = !FidelidacFx.enabled || abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
-            voiceG == 1f && musicG == 1f && !monoOn && abs(pre) < 0.05f
+            voiceG == 1f && musicG == 1f && !monoOn && abs(pre) < 0.05f && !FidelidacFx.limiterOn && FidelidacFx.espacial == 0f && FidelidacFx.balance == 0f
         setShelf(bassL, rate, 120.0, bass.toDouble(), false)
         setShelf(bassR, rate, 120.0, bass.toDouble(), false)
         setShelf(trebL, rate, 6000.0, treble.toDouble(), true)
@@ -672,13 +700,31 @@ internal class FxEngine {
             r = if (stereoIn) r + wr * wetGain else l
         }
         // Límite duro solo si la señal se pasa de 1.0: sin distorsión en las partes normales
-        val rl = l * outGain * balL
-        val rr = r * outGain * balR
-        val pk = max(abs(rl), abs(rr))
+        // Espacial: ensancha la imagen y retrasa levemente el canal derecho (sensación de sala)
+        if (stereoIn && spat > 0f) {
+            val m = (l + r) * 0.5f
+            val sd = (l - r) * 0.5f * (1f + 1.5f * spat)
+            l = m + sd
+            r = m - sd
+            spatBuf[spatPos] = r
+            r = spatBuf[(spatPos - spatDelay + spatBuf.size) % spatBuf.size]
+            spatPos = (spatPos + 1) % spatBuf.size
+        }
+        val rl0 = l * outGain * balL
+        val rr0 = r * outGain * balR
+        // Medición antes del limitador: muestra la saturación que el limitador evita
+        val pk = max(abs(rl0), abs(rr0))
         if (pk > FidelidacFx.peakNow) FidelidacFx.peakNow = pk
         if (pk > 1f) FidelidacFx.clipCount++
-        outL = rl.coerceIn(-1f, 1f)
-        outR = rr.coerceIn(-1f, 1f)
+        // Limitador: baja solo lo necesario cuando el pico pasa del umbral; la recuperación es suave
+        var g = 1f
+        if (FidelidacFx.limiterOn) {
+            val want = if (pk > LIM_THR) LIM_THR / pk else 1f
+            limGain = if (want < limGain) want else limGain + (1f - limGain) * LIM_REL
+            g = limGain
+        }
+        outL = (rl0 * g).coerceIn(-1f, 1f)
+        outR = (rr0 * g).coerceIn(-1f, 1f)
     }
 }
 
@@ -717,6 +763,8 @@ class FxAudioProcessor : BaseAudioProcessor() {
             engine.configure(channels, inputAudioFormat.sampleRate)
         }
         if (engine.bypass) {
+            // Aunque el audio pase directo, se mide el pico para el medidor
+            measurePeak(inputBuffer)
             out.put(inputBuffer)
         } else {
             // PCM de 16 bits es little-endian; se lee así en todos los equipos, sin depender del búfer
@@ -725,6 +773,24 @@ class FxAudioProcessor : BaseAudioProcessor() {
             inputBuffer.position(inputBuffer.limit())
         }
         out.flip()
+    }
+
+    private fun measurePeak(buf: ByteBuffer) {
+        val src = buf.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+        var pk = 0f
+        if (isFloat) {
+            while (src.remaining() >= 4) {
+                val a = abs(src.getFloat())
+                if (a > pk) pk = a
+            }
+        } else {
+            while (src.remaining() >= 2) {
+                val a = abs(src.getShort() / 32768f)
+                if (a > pk) pk = a
+            }
+        }
+        if (pk > FidelidacFx.peakNow) FidelidacFx.peakNow = pk
+        if (pk > 1f) FidelidacFx.clipCount++
     }
 
     // Dithering TPDF: ruido de ±1 LSB que evita la distorsión de cuantización al bajar a 16 bits

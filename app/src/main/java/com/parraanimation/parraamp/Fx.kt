@@ -1,6 +1,7 @@
 package com.parraanimation.parraamp
 
 import android.content.Context
+import androidx.media3.common.Player
 import android.content.SharedPreferences
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
@@ -54,6 +55,17 @@ object FidelidacFx {
     @Volatile var mono: Boolean = false
         private set
     // Ecualizador de 10 bandas, en dB (-12 a +12). Se reemplaza el arreglo entero en cada cambio.
+    // Balance: -1 izquierda, 0 centro, +1 derecha
+    @Volatile var balance: Float = 0f
+        private set
+    // Velocidad de reproducción (0.5x a 2x)
+    @Volatile var speed: Float = 1f
+        private set
+    // Dithering al bajar a 16 bits (activo por defecto)
+    @Volatile var dither: Boolean = true
+        private set
+    // Reproductor activo, lo asigna PlaybackService
+    @Volatile var player: Player? = null
     @Volatile var eqDb: FloatArray = FloatArray(EQ_BANDS)
         private set
     @Volatile var eqType: IntArray = IntArray(EQ_BANDS) { TYPE_PEAK }
@@ -97,6 +109,41 @@ object FidelidacFx {
         eqType = IntArray(EQ_BANDS) { p.getInt("type$it", TYPE_PEAK) }
         eqQ = FloatArray(EQ_BANDS) { p.getFloat("q$it", 1.1f) }
         enabled = p.getBoolean("enabled", true)
+        version += 1
+    }
+
+    fun setMono(v: Boolean) { mono = v; changed("mono", if (v) 1f else 0f) }
+    fun setBalance(v: Float) { balance = v.coerceIn(-1f, 1f); changed("balance", balance) }
+    // Debe llamarse desde el hilo principal (la interfaz)
+    fun setSpeed(v: Float) { speed = v.coerceIn(0.5f, 2f); player?.setPlaybackSpeed(speed) }
+    fun setDither(v: Boolean) {
+        dither = v
+        savePref("dither", if (v) "1" else "0")
+        version += 1
+    }
+
+    /** Restablece todo el ecualizador: bandas, graves, agudos, preamp y AutoEQ. */
+    fun resetEqualizer() {
+        autoEqName = null
+        savePref("autoeq_name", null)
+        savePref("autoeq_data", null)
+        preampDb = 0f
+        eqFreq = EQ_FREQS.copyOf()
+        eqDb = FloatArray(EQ_BANDS)
+        eqType = IntArray(EQ_BANDS) { TYPE_PEAK }
+        eqQ = FloatArray(EQ_BANDS) { 1.1f }
+        bassDb = 0f
+        trebleDb = 0f
+        val e = prefs?.edit()
+        if (e != null) {
+            for (i in 0 until EQ_BANDS) {
+                e.putFloat("eqv2_$i", 0f)
+                e.putInt("type$i", TYPE_PEAK)
+            }
+            e.putFloat("bass", 0f)
+            e.putFloat("treble", 0f)
+            e.apply()
+        }
         version += 1
     }
 
@@ -379,6 +426,8 @@ internal class FxEngine {
     var bypass = true
         private set
     private var outGain = 1f
+    private var balL = 1f
+    private var balR = 1f
     private var width = 1f
     private var wetGain = 0f
     private var feedback = 0.84f
@@ -449,6 +498,9 @@ internal class FxEngine {
         voiceG = FidelidacFx.voiceGain
         musicG = FidelidacFx.musicGain
         monoOn = FidelidacFx.mono
+        val bal = FidelidacFx.balance
+        balL = if (bal > 0f) 1f - bal else 1f
+        balR = if (bal < 0f) 1f + bal else 1f
         bypass = !FidelidacFx.enabled || abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
             voiceG == 1f && musicG == 1f && !monoOn && abs(pre) < 0.05f
         setShelf(bassL, rate, 120.0, bass.toDouble(), false)
@@ -467,9 +519,8 @@ internal class FxEngine {
         wetGain = 0.5f * rev
         // Margen real: se mide el pico de toda la curva (graves, agudos, bandas y preamp)
         // y solo se baja lo necesario para que no sature; el preamp no reduce el volumen.
-        val peakDb = maxResponseDb(pre)
-        val margin = 1f + 3f * rev
-        outGain = 10.0.pow(-(max(0f, peakDb) + margin).toDouble() / 20.0).toFloat() / (1f + 0.2f * st)
+        // Sin reducir el volumen: el nivel real se mantiene aunque subas graves, agudos o efectos
+        outGain = 1f
     }
 
     // Pico de la respuesta total en dB (incluye el preamp, aunque no se aplica a la señal)
@@ -537,8 +588,8 @@ internal class FxEngine {
             r = if (stereoIn) r + wr * wetGain else l
         }
         // Límite duro solo si la señal se pasa de 1.0: sin distorsión en las partes normales
-        outL = (l * outGain).coerceIn(-1f, 1f)
-        outR = (r * outGain).coerceIn(-1f, 1f)
+        outL = (l * outGain * balL).coerceIn(-1f, 1f)
+        outR = (r * outGain * balR).coerceIn(-1f, 1f)
     }
 }
 
@@ -600,7 +651,8 @@ class FxAudioProcessor : BaseAudioProcessor() {
     private fun toPcm16(x: Float): Short {
         val d = ((nextRand() and 0xFFFF) - (nextRand() and 0xFFFF)) / 65536f
         if (!x.isFinite()) return 0
-        return (x * 32767f + d).roundToInt().coerceIn(-32768, 32767).toShort()
+        val v = if (FidelidacFx.dither) x * 32767f + d else x * 32767f
+        return v.roundToInt().coerceIn(-32768, 32767).toShort()
     }
 
     private fun process(inp: ByteBuffer, out: ByteBuffer) {

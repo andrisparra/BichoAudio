@@ -73,7 +73,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import android.graphics.BitmapFactory
 import android.content.Context
 import android.media.AudioManager
-import com.parraanimation.parraamp.BitPerfect
+import android.media.AudioDeviceInfo
 import androidx.compose.ui.window.Dialog
 import com.parraanimation.parraamp.AutoEqLibrary
 import com.parraanimation.parraamp.AutoEqPreset
@@ -181,6 +181,16 @@ fun EqualizerScreen(bannerPainter: Painter? = null, modifier: Modifier = Modifie
         FidelidacFx.clearAutoEq()
         autoEqName = null
         reloadGains()
+        filterIndex = FilterCodes.indexOf(FidelidacFx.eqType[selectedBand]).coerceAtLeast(0)
+        tick++
+    }
+
+    fun resetEq() {
+        FidelidacFx.resetEqualizer()
+        autoEqName = null
+        reloadGains()
+        bass = 0f
+        treble = 0f
         filterIndex = FilterCodes.indexOf(FidelidacFx.eqType[selectedBand]).coerceAtLeast(0)
         tick++
     }
@@ -335,7 +345,8 @@ fun EqualizerScreen(bannerPainter: Painter? = null, modifier: Modifier = Modifie
                 }
             )
         }
-        BitPerfectCard()
+        ExtraControls(accent = accent, onResetEq = { resetEq() })
+        DacSection(accent = accent)
     }
 
     if (showSheet) {
@@ -851,87 +862,146 @@ private fun Modifier.blockInput(blocked: Boolean): Modifier =
         }
     }
 
-// Tarjeta de bit-perfect para probar si el DAC USB lo acepta.
+
+// Deslizador plano horizontal, mismo estilo que la barra de vocales.
 @Composable
-private fun BitPerfectCard() {
+private fun FlatSlider(
+    value: Float,
+    min: Float,
+    max: Float,
+    accent: Color,
+    label: String,
+    onChange: (Float) -> Unit
+) {
+    val currentValue by rememberUpdatedState(value)
+    val currentOnChange by rememberUpdatedState(onChange)
+    var widthPx by remember { mutableFloatStateOf(1f) }
+    val norm = ((value - min) / (max - min)).coerceIn(0f, 1f)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .onSizeChanged { widthPx = it.width.toFloat() }
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { o ->
+                        currentOnChange(min + (o.x / widthPx).coerceIn(0f, 1f) * (max - min))
+                    })
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { change, drag ->
+                        change.consume()
+                        val n = ((currentValue - min) / (max - min)).coerceIn(0f, 1f) + drag / widthPx
+                        currentOnChange(min + n.coerceIn(0f, 1f) * (max - min))
+                    }
+                }
+        ) {
+            val cy = size.height / 2f
+            val line = 2.dp.toPx()
+            drawRoundRect(
+                color = Color(0xFF3A3A3A),
+                topLeft = Offset(0f, cy - line / 2f),
+                size = Size(size.width, line),
+                cornerRadius = CornerRadius(line / 2f)
+            )
+            val tw = 26.dp.toPx()
+            val th = 10.dp.toPx()
+            val x = (norm * size.width).coerceIn(tw / 2f, size.width - tw / 2f)
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(x - tw / 2f, cy - th / 2f),
+                size = Size(tw, th),
+                cornerRadius = CornerRadius(th / 2f)
+            )
+        }
+        Text(label, color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun ExtraControls(accent: Color, onResetEq: () -> Unit) {
+    var balance by remember { mutableFloatStateOf(FidelidacFx.balance) }
+    var speed by remember { mutableFloatStateOf(FidelidacFx.speed) }
+    var mono by remember { mutableStateOf(FidelidacFx.mono) }
+    val balanceTexto = when {
+        balance < -0.01f -> "Izquierda ${(-balance * 100).roundToInt()}%"
+        balance > 0.01f -> "Derecha ${(balance * 100).roundToInt()}%"
+        else -> "Centro"
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SectionLabel("BALANCE")
+        FlatSlider(balance, -1f, 1f, accent, balanceTexto) {
+            balance = it
+            FidelidacFx.setBalance(it)
+        }
+        SectionLabel("VELOCIDAD")
+        FlatSlider(speed, 0.5f, 2f, accent, String.format("%.2fx", speed)) {
+            speed = it
+            FidelidacFx.setSpeed(it)
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            AutoEqButton(
+                label = if (mono) "Mono: activo" else "Mono",
+                active = mono,
+                accent = accent
+            ) {
+                mono = !mono
+                FidelidacFx.setMono(mono)
+            }
+            AutoEqButton(label = "Restablecer EQ", active = false, accent = accent, onClick = onResetEq)
+        }
+    }
+}
+
+@Composable
+private fun DacSection(accent: Color) {
     val ctx = LocalContext.current
     val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    var on by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Bit-perfect apagado") }
-    var rate by remember { mutableIntStateOf(48000) }
-    var usbMode by remember { mutableStateOf(FidelidacFx.loadPref("usb_bp") == "1") }
-    val rates = listOf(44100, 48000, 96000, 192000)
-
+    var refresh by remember { mutableIntStateOf(0) }
+    val dac = remember(refresh) {
+        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+            it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY
+        }
+    }
+    var dither by remember { mutableStateOf(FidelidacFx.dither) }
+    val rates = dac?.sampleRates?.filter { it > 0 }?.distinct()?.sorted()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Surface)
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("BIT-PERFECT (DAC USB)", color = Muted, fontSize = 11.sp, letterSpacing = 3.sp)
-        Text(message, color = Color.White, fontSize = 13.sp)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            rates.forEach { r ->
-                PillChip(
-                    label = String.format("%.1f kHz", r / 1000f),
-                    selected = r == rate,
-                    accent = Accent
-                ) { rate = r }
+        SectionLabel("DAC")
+        Text(
+            dac?.productName?.toString() ?: "Ningún DAC USB conectado",
+            color = Color.White,
+            fontSize = 15.sp
+        )
+        Text(
+            if (rates.isNullOrEmpty()) "Frecuencias: no reportadas por el DAC"
+            else "Frecuencias: " + rates.joinToString(" · ") { String.format("%.1f kHz", it / 1000f) },
+            color = Muted,
+            fontSize = 12.sp
+        )
+        Text("Remuestreador: pendiente de implementar", color = Muted, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            AutoEqButton(
+                label = if (dither) "Dither: activo" else "Dither: apagado",
+                active = dither,
+                accent = accent
+            ) {
+                dither = !dither
+                FidelidacFx.setDither(dither)
             }
-        }
-        AutoEqButton(
-            label = if (usbMode) "DAC USB directo: activo" else "DAC USB directo: apagado",
-            active = usbMode,
-            accent = Accent
-        ) {
-            usbMode = !usbMode
-            FidelidacFx.savePref("usb_bp", if (usbMode) "1" else "0")
-            message = "Cierra la app y vuelve a abrirla para aplicar el modo. En modo DAC USB el EQ no suena."
-        }
-        AutoEqButton(
-            label = "Pedir permiso USB al DAC",
-            active = false,
-            accent = Accent
-        ) {
-            message = BitPerfect.pedirPermisoDac(ctx)
-        }
-        AutoEqButton(
-            label = "Ver formatos del DAC",
-            active = false,
-            accent = Accent
-        ) {
-            val dev = BitPerfect.usbDac(am)
-            message = if (dev == null) "Conecta el DAC USB" else BitPerfect.describe(am, dev)
-        }
-        AutoEqButton(
-            label = if (on) "Desactivar bit-perfect" else "Activar bit-perfect",
-            active = on,
-            accent = Accent
-        ) {
-            val dev = BitPerfect.usbDac(am)
-            if (on) {
-                if (dev != null) BitPerfect.disable(am, dev)
-                on = false
-                message = "Bit-perfect apagado"
-            } else {
-                message = when {
-                    !BitPerfect.supported() -> "Requiere Android 14 o superior"
-                    dev == null -> "Conecta el DAC USB y vuelve a intentar"
-                    else -> try {
-                        BitPerfect.enable(am, dev, rate)
-                    } catch (e: SecurityException) {
-                        "El sistema no permitió el cambio: ${e.message}"
-                    }
-                }
-                on = message.startsWith("Activo")
-            }
+            AutoEqButton(label = "Actualizar DAC", active = false, accent = accent) { refresh++ }
         }
     }
 }

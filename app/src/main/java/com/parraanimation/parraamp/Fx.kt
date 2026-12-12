@@ -114,6 +114,24 @@ object FidelidacFx {
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences("fx", Context.MODE_PRIVATE)
         prefs = p
+        try {
+            cargarAjustes(p)
+        } catch (e: Exception) {
+            // Ajuste guardado con otro tipo por una versión anterior: se quita solo ese y se reintenta
+            CrashLog.paso(ctx, "ajuste incompatible: ${e.javaClass.simpleName}; se quita 'mono'")
+            p.edit().remove("mono").apply()
+            try {
+                cargarAjustes(p)
+            } catch (e2: Exception) {
+                CrashLog.paso(ctx, "ajustes ilegibles; se restablecen todos")
+                p.edit().clear().apply()
+                cargarAjustes(p)
+            }
+        }
+        version += 1
+    }
+
+    private fun cargarAjustes(p: android.content.SharedPreferences) {
         limiterOn = p.getString("limiter", "0") == "1"
         espacial = p.getString("espacial", "0")?.toFloatOrNull() ?: 0f
         bassDb = p.getFloat("bass", 0f)
@@ -130,10 +148,13 @@ object FidelidacFx {
         eqType = IntArray(EQ_BANDS) { p.getInt("type$it", TYPE_PEAK) }
         eqQ = FloatArray(EQ_BANDS) { p.getFloat("q$it", 1.1f) }
         enabled = p.getBoolean("enabled", true)
-        version += 1
     }
 
-    fun setMono(v: Boolean) { mono = v; changed("mono", if (v) 1f else 0f) }
+    fun setMono(v: Boolean) {
+        mono = v
+        prefs?.edit()?.putBoolean("mono", v)?.apply()
+        version += 1
+    }
     fun setBalance(v: Float) { balance = v.coerceIn(-1f, 1f); changed("balance", balance) }
     // Debe llamarse desde el hilo principal (la interfaz)
     fun setSpeed(v: Float) {
@@ -324,7 +345,7 @@ object FidelidacFx {
         e.apply()
     }
 
-    fun loadPref(key: String): String? = prefs?.getString(key, null)
+    fun loadPref(key: String): String? = try { prefs?.getString(key, null) } catch (e: ClassCastException) { null }
 
     /** Aplica un perfil de AutoEq y lo guarda para que se recuerde al reiniciar. */
     fun activateAutoEq(name: String, preamp: Float, freqs: FloatArray, gains: FloatArray, types: IntArray, qs: FloatArray) {

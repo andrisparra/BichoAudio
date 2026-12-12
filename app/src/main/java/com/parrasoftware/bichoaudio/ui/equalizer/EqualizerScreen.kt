@@ -82,6 +82,12 @@ import com.parraanimation.parraamp.biquadMagnitudeDb
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.log10
+import kotlinx.coroutines.delay
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.font.DeviceFontFamilyName
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import kotlin.math.sin
 
 // Paleta tomada de la referencia visual
@@ -120,9 +126,21 @@ private val FilterCodes = intArrayOf(
 )
 private val BandLabels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
-@OptIn(ExperimentalMaterial3Api::class)
+// Toda la tipografía del ecualizador usa Roboto Medium (sans-serif-medium en Android).
+private val EqFont = FontFamily(Font(DeviceFontFamilyName("sans-serif-medium"), FontWeight.Medium))
+
 @Composable
 fun EqualizerScreen(bannerPainter: Painter? = null, modifier: Modifier = Modifier) {
+    CompositionLocalProvider(
+        LocalTextStyle provides TextStyle(fontFamily = EqFont, fontWeight = FontWeight.Medium)
+    ) {
+        EqualizerContent(bannerPainter, modifier)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current.applicationContext
     // Banner incluido en assets/eq_banner.jpg (no depende de R)
     val bannerBitmap = remember(ctx) {
@@ -192,6 +210,20 @@ fun EqualizerScreen(bannerPainter: Painter? = null, modifier: Modifier = Modifie
         bass = 0f
         treble = 0f
         filterIndex = FilterCodes.indexOf(FidelidacFx.eqType[selectedBand]).coerceAtLeast(0)
+        tick++
+    }
+
+    fun saveSlot(slot: String) {
+        FidelidacFx.savePref("ab_$slot", FidelidacFx.snapshot())
+    }
+
+    fun listenSlot(slot: String) {
+        val guardado = FidelidacFx.loadPref("ab_$slot") ?: return
+        clearAuto()
+        FidelidacFx.applySnapshot(guardado)
+        reloadGains()
+        bass = FidelidacFx.bassDb
+        treble = FidelidacFx.trebleDb
         tick++
     }
 
@@ -346,6 +378,7 @@ fun EqualizerScreen(bannerPainter: Painter? = null, modifier: Modifier = Modifie
             )
         }
         ExtraControls(accent = accent, onResetEq = { resetEq() })
+        EasyTools(accent = accent, onSave = { saveSlot(it) }, onListen = { listenSlot(it) })
         DacSection(accent = accent)
     }
 
@@ -537,7 +570,7 @@ private fun PillChip(label: String, selected: Boolean, accent: Color, onClick: (
             label,
             color = if (selected) Black else Color.White,
             fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.Medium
         )
     }
 }
@@ -557,7 +590,7 @@ private fun AutoEqButton(label: String, active: Boolean, accent: Color, onClick:
             label,
             color = if (active) accent else Color.White,
             fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -762,7 +795,7 @@ private fun AutoEqSheet(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("AutoEQ", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Text("AutoEQ", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         BasicTextField(
             value = query,
             onValueChange = { query = it },
@@ -1002,6 +1035,93 @@ private fun DacSection(accent: Color) {
                 FidelidacFx.setDither(dither)
             }
             AutoEqButton(label = "Actualizar DAC", active = false, accent = accent) { refresh++ }
+        }
+    }
+}
+
+// Herramientas: medidor de picos y clips, A/B, temporizador, tono y aviso de descanso.
+@Composable
+private fun EasyTools(accent: Color, onSave: (String) -> Unit, onListen: (String) -> Unit) {
+    var peakDb by remember { mutableFloatStateOf(-120f) }
+    var clips by remember { mutableIntStateOf(FidelidacFx.clipCount) }
+    var minutes by remember { mutableIntStateOf(FidelidacFx.listenMinutes) }
+    var sleepIdx by remember { mutableIntStateOf(0) }
+    var keepPitch by remember { mutableStateOf(FidelidacFx.keepPitch) }
+    val sleepOpciones = listOf(0, 15, 30, 60)
+    LaunchedEffect(Unit) {
+        while (true) {
+            val pk = FidelidacFx.peakNow
+            FidelidacFx.peakNow = 0f
+            peakDb = if (pk <= 0f) -120f else (20f * log10(pk)).coerceIn(-60f, 6f)
+            clips = FidelidacFx.clipCount
+            minutes = FidelidacFx.listenMinutes
+            delay(100)
+        }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SectionLabel("MEDIDOR")
+        Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+            val h = size.height
+            drawRoundRect(Color(0xFF1E1E1E), size = Size(size.width, h), cornerRadius = CornerRadius(h / 2f))
+            val frac = ((peakDb + 60f) / 66f).coerceIn(0f, 1f)
+            val color = when {
+                peakDb > 0f -> Color(0xFFFF4D4D)
+                peakDb > -6f -> Color(0xFFFFE066)
+                else -> Color(0xFF7FD8A0)
+            }
+            drawRoundRect(color, size = Size(size.width * frac, h), cornerRadius = CornerRadius(h / 2f))
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(
+                if (peakDb <= -120f) "Pico: --" else String.format("Pico: %.1f dB", peakDb),
+                color = Muted,
+                fontSize = 12.sp
+            )
+            AutoEqButton(label = "Clips: $clips", active = clips > 0, accent = accent) {
+                FidelidacFx.clipCount = 0
+                clips = 0
+            }
+        }
+
+        SectionLabel("A / B")
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            AutoEqButton(label = "Guardar A", active = false, accent = accent) { onSave("A") }
+            AutoEqButton(label = "Escuchar A", active = false, accent = accent) { onListen("A") }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            AutoEqButton(label = "Guardar B", active = false, accent = accent) { onSave("B") }
+            AutoEqButton(label = "Escuchar B", active = false, accent = accent) { onListen("B") }
+        }
+
+        SectionLabel("TEMPORIZADOR")
+        AutoEqButton(
+            label = if (sleepIdx == 0) "Apagado" else "${sleepOpciones[sleepIdx]} min",
+            active = sleepIdx != 0,
+            accent = accent
+        ) {
+            sleepIdx = (sleepIdx + 1) % sleepOpciones.size
+            FidelidacFx.setSleepTimer(sleepOpciones[sleepIdx])
+        }
+
+        AutoEqButton(
+            label = if (keepPitch) "Mantener tono: sí" else "Mantener tono: no",
+            active = keepPitch,
+            accent = accent
+        ) {
+            keepPitch = !keepPitch
+            FidelidacFx.setKeepPitch(keepPitch)
+        }
+
+        if (minutes >= 60) {
+            Text(
+                "Llevas $minutes min escuchando. Haz una pausa de 5 minutos.",
+                color = accent,
+                fontSize = 13.sp
+            )
+            AutoEqButton(label = "Ya descansé", active = false, accent = accent) {
+                FidelidacFx.resetListenMinutes()
+                minutes = 0
+            }
         }
     }
 }

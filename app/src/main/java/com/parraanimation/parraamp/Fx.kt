@@ -2,6 +2,7 @@ package com.parraanimation.parraamp
 
 import android.content.Context
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackParameters
 import android.content.SharedPreferences
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
@@ -66,6 +67,18 @@ object FidelidacFx {
         private set
     // Reproductor activo, lo asigna PlaybackService
     @Volatile var player: Player? = null
+    // Pitch independiente de la velocidad
+    @Volatile var keepPitch: Boolean = false
+        private set
+    // Medidor: pico reciente (lineal) y veces que se pasó de 0 dB
+    @Volatile var peakNow: Float = 0f
+    @Volatile var clipCount: Int = 0
+    // Minutos de reproducción acumulados (aviso de descanso)
+    @Volatile var listenMinutes: Int = 0
+        private set
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var sleepRunnable: Runnable? = null
+    private var listenRunnable: Runnable? = null
     @Volatile var eqDb: FloatArray = FloatArray(EQ_BANDS)
         private set
     @Volatile var eqType: IntArray = IntArray(EQ_BANDS) { TYPE_PEAK }
@@ -92,6 +105,7 @@ object FidelidacFx {
     fun init(ctx: Context) {
         CrashLog.install(ctx)
         CrashLog.paso(ctx, "init Fx")
+        startListenCounter()
         if (prefs != null) return
         val p = ctx.applicationContext.getSharedPreferences("fx", Context.MODE_PRIVATE)
         prefs = p
@@ -115,7 +129,77 @@ object FidelidacFx {
     fun setMono(v: Boolean) { mono = v; changed("mono", if (v) 1f else 0f) }
     fun setBalance(v: Float) { balance = v.coerceIn(-1f, 1f); changed("balance", balance) }
     // Debe llamarse desde el hilo principal (la interfaz)
-    fun setSpeed(v: Float) { speed = v.coerceIn(0.5f, 2f); player?.setPlaybackSpeed(speed) }
+    fun setSpeed(v: Float) {
+        speed = v.coerceIn(0.5f, 2f)
+        player?.setPlaybackParameters(PlaybackParameters(speed, if (keepPitch) 1f else speed))
+    }
+
+    fun setKeepPitch(v: Boolean) {
+        keepPitch = v
+        player?.setPlaybackParameters(PlaybackParameters(speed, if (v) 1f else speed))
+    }
+
+    /** Texto con las ganancias de las bandas y los graves/agudos, para guardar A o B. */
+    fun snapshot(): String = buildString {
+        for (i in 0 until EQ_BANDS) { append(eqDb[i]); append(',') }
+        append('|'); append(bassDb); append('|'); append(trebleDb)
+    }
+
+    fun applySnapshot(s: String) {
+        try {
+            val p = s.split('|')
+            val g = p[0].split(',').filter { it.isNotEmpty() }.map { it.toFloat() }
+            for (i in 0 until EQ_BANDS) setEq(i, g[i])
+            setBass(p[1].toFloat())
+            setTreble(p[2].toFloat())
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Apaga la reproducción con fundido de 10 s. minutes = 0 cancela el temporizador. */
+    fun setSleepTimer(minutes: Int) {
+        sleepRunnable?.let { mainHandler.removeCallbacks(it) }
+        sleepRunnable = null
+        if (minutes <= 0) return
+        val r = Runnable { fadeOut() }
+        sleepRunnable = r
+        mainHandler.postDelayed(r, minutes * 60_000L)
+    }
+
+    private fun fadeOut() {
+        val p = player ?: return
+        val inicio = p.volume
+        val pasos = 50
+        var paso = 0
+        val tick = object : Runnable {
+            override fun run() {
+                paso++
+                p.volume = (inicio * (1f - paso / pasos.toFloat())).coerceAtLeast(0f)
+                if (paso < pasos) {
+                    mainHandler.postDelayed(this, 200L)
+                } else {
+                    p.pause()
+                    p.volume = 1f
+                    sleepRunnable = null
+                }
+            }
+        }
+        mainHandler.post(tick)
+    }
+
+    fun resetListenMinutes() { listenMinutes = 0 }
+
+    private fun startListenCounter() {
+        if (listenRunnable != null) return
+        val r = object : Runnable {
+            override fun run() {
+                if (player?.isPlaying == true) listenMinutes++
+                mainHandler.postDelayed(this, 60_000L)
+            }
+        }
+        listenRunnable = r
+        mainHandler.postDelayed(r, 60_000L)
+    }
     fun setDither(v: Boolean) {
         dither = v
         savePref("dither", if (v) "1" else "0")
@@ -588,8 +672,13 @@ internal class FxEngine {
             r = if (stereoIn) r + wr * wetGain else l
         }
         // Límite duro solo si la señal se pasa de 1.0: sin distorsión en las partes normales
-        outL = (l * outGain * balL).coerceIn(-1f, 1f)
-        outR = (r * outGain * balR).coerceIn(-1f, 1f)
+        val rl = l * outGain * balL
+        val rr = r * outGain * balR
+        val pk = max(abs(rl), abs(rr))
+        if (pk > FidelidacFx.peakNow) FidelidacFx.peakNow = pk
+        if (pk > 1f) FidelidacFx.clipCount++
+        outL = rl.coerceIn(-1f, 1f)
+        outR = rr.coerceIn(-1f, 1f)
     }
 }
 

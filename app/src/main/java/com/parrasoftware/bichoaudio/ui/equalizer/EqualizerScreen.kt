@@ -85,6 +85,7 @@ import kotlin.math.roundToInt
 import com.parraanimation.parraamp.SpectrumView
 import com.parraanimation.parraamp.VizLive
 import kotlin.math.log10
+import kotlin.math.exp
 import kotlinx.coroutines.delay
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.font.DeviceFontFamilyName
@@ -215,20 +216,14 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
         tick++
     }
 
-    fun saveSlot(slot: String): Boolean {
-        FidelidacFx.savePref("ab_$slot", FidelidacFx.snapshot())
-        return FidelidacFx.loadPref("ab_$slot") != null
-    }
-
-    fun listenSlot(slot: String): Boolean {
-        val guardado = FidelidacFx.loadPref("ab_$slot") ?: return false
-        clearAuto()
-        FidelidacFx.applySnapshot(guardado)
-        reloadGains()
-        bass = FidelidacFx.bassDb
-        treble = FidelidacFx.trebleDb
-        tick++
-        return true
+    fun guardarPerfil(tipo: String): String {
+        val item = FidelidacFx.player?.currentMediaItem
+        return FidelidacFx.guardarPerfil(
+            tipo,
+            item?.mediaId,
+            item?.mediaMetadata?.albumTitle?.toString(),
+            FidelidacFx.outputKey(ctx)
+        )
     }
 
     fun applyReverb(p: ReverbPreset) {
@@ -389,7 +384,7 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
             )
         }
         ExtraControls(accent = accent, onResetEq = { resetEq() })
-        EasyTools(accent = accent, onSave = { saveSlot(it) }, onListen = { listenSlot(it) })
+        EasyTools(accent = accent, onPerfil = { guardarPerfil(it) })
         DacSection(accent = accent)
     }
     }
@@ -1022,6 +1017,7 @@ private fun DacSection(accent: Color) {
         }
     }
     var dither by remember { mutableStateOf(FidelidacFx.dither) }
+    var shaped by remember { mutableStateOf(FidelidacFx.ditherShaped) }
     val rates = dac?.sampleRates?.filter { it > 0 }?.distinct()?.sorted()
     Column(
         modifier = Modifier
@@ -1053,38 +1049,58 @@ private fun DacSection(accent: Color) {
                 dither = !dither
                 FidelidacFx.setDither(dither)
             }
+            AutoEqButton(label = if (shaped) "Modelado: sí" else "Modelado: no", active = shaped, accent = accent) {
+                shaped = !shaped
+                FidelidacFx.setDitherShaped(shaped)
+            }
             AutoEqButton(label = "Actualizar DAC", active = false, accent = accent) { refresh++ }
         }
     }
 }
 
-// Herramientas: medidor de picos y clips, A/B, temporizador, tono y aviso de descanso.
+// Herramientas: dos UV (pico y RMS), limitador, perfiles, temporizador, tono y descanso.
 @Composable
-private fun EasyTools(accent: Color, onSave: (String) -> Boolean, onListen: (String) -> Boolean) {
+private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
     var peakDb by remember { mutableFloatStateOf(-120f) }
-    var uvDb by remember { mutableFloatStateOf(-40f) }
+    var uvPico by remember { mutableFloatStateOf(-40f) }
+    var uvRms by remember { mutableFloatStateOf(-40f) }
     var clips by remember { mutableIntStateOf(FidelidacFx.clipCount) }
     var minutes by remember { mutableIntStateOf(FidelidacFx.listenMinutes) }
     var sleepIdx by remember { mutableIntStateOf(0) }
     var keepPitch by remember { mutableStateOf(FidelidacFx.keepPitch) }
-    var aviso by remember { mutableStateOf("") }
     var limiter by remember { mutableStateOf(FidelidacFx.limiterOn) }
+    var aviso by remember { mutableStateOf("") }
     val sleepOpciones = listOf(0, 15, 30, 60)
+    // Se actualiza en cada cuadro de la pantalla: 120 Hz, o 60 Hz si el panel baja
     LaunchedEffect(Unit) {
+        var ultimo = 0L
         while (true) {
-            val pk = FidelidacFx.peakNow
-            FidelidacFx.peakNow = 0f
-            peakDb = if (pk <= 0f) -120f else (20f * log10(pk)).coerceIn(-60f, 6f)
-            // Inercia tipo VU: sube con algo de retardo y baja lento
-            uvDb += (peakDb.coerceAtLeast(-40f) - uvDb) * (if (peakDb > uvDb) 0.5f else 0.12f)
-            clips = FidelidacFx.clipCount
-            minutes = FidelidacFx.listenMinutes
-            delay(100)
+            withFrameNanos { now ->
+                val dt = if (ultimo == 0L) 0.0083f else ((now - ultimo) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
+                ultimo = now
+                val pk = FidelidacFx.peakNow
+                FidelidacFx.peakNow = 0f
+                val sumaRms = FidelidacFx.rmsSum
+                val nRms = FidelidacFx.rmsN
+                FidelidacFx.rmsSum = 0.0
+                FidelidacFx.rmsN = 0L
+                val pkDb = if (pk <= 0f) -120f else (20f * log10(pk)).coerceIn(-60f, 6f)
+                val rmsDb = if (nRms <= 0L) -120f
+                else (10.0 * log10((sumaRms / nRms).coerceAtLeast(1e-12))).toFloat().coerceIn(-60f, 6f)
+                peakDb = pkDb
+                uvPico = suavizar(uvPico, pkDb.coerceAtLeast(-40f), dt, 0.02f, 0.3f)
+                uvRms = suavizar(uvRms, rmsDb.coerceAtLeast(-40f), dt, 0.3f, 0.3f)
+                clips = FidelidacFx.clipCount
+                minutes = FidelidacFx.listenMinutes
+            }
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SectionLabel("UV")
-        UvMeter(uvDb = uvDb, accent = accent)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            UvMeter(valor = uvPico, titulo = "PICO", accent = accent, modifier = Modifier.weight(1f))
+            UvMeter(valor = uvRms, titulo = "RMS", accent = accent, modifier = Modifier.weight(1f))
+        }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(
                 if (peakDb <= -120f) "Pico: --" else String.format("Pico: %.1f dB", peakDb),
@@ -1105,22 +1121,14 @@ private fun EasyTools(accent: Color, onSave: (String) -> Boolean, onListen: (Str
             FidelidacFx.setLimiter(limiter)
         }
 
-        SectionLabel("A / B")
+        SectionLabel("PERFILES")
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            AutoEqButton(label = "Guardar A", active = false, accent = accent) {
-                aviso = if (onSave("A")) "Guardado en A" else "No se pudo guardar A"
-            }
-            AutoEqButton(label = "Escuchar A", active = false, accent = accent) {
-                aviso = if (onListen("A")) "Aplicado A" else "A está vacío: guarda primero"
-            }
+            AutoEqButton(label = "Canción", active = false, accent = accent) { aviso = onPerfil("cancion") }
+            AutoEqButton(label = "Álbum", active = false, accent = accent) { aviso = onPerfil("album") }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            AutoEqButton(label = "Guardar B", active = false, accent = accent) {
-                aviso = if (onSave("B")) "Guardado en B" else "No se pudo guardar B"
-            }
-            AutoEqButton(label = "Escuchar B", active = false, accent = accent) {
-                aviso = if (onListen("B")) "Aplicado B" else "B está vacío: guarda primero"
-            }
+            AutoEqButton(label = "Salida", active = false, accent = accent) { aviso = onPerfil("salida") }
+            AutoEqButton(label = "General", active = false, accent = accent) { aviso = onPerfil("general") }
         }
         if (aviso.isNotEmpty()) Text(aviso, color = Muted, fontSize = 12.sp)
 
@@ -1157,49 +1165,57 @@ private fun EasyTools(accent: Color, onSave: (String) -> Boolean, onListen: (Str
     }
 }
 
+private fun suavizar(actual: Float, nuevo: Float, dt: Float, tauSubida: Float, tauBajada: Float): Float {
+    val tau = if (nuevo > actual) tauSubida else tauBajada
+    return actual + (nuevo - actual) * (1f - exp(-dt / tau))
+}
+
 // Aguja tipo UV: escala de -30 a +6 dB, zona roja por encima de 0 dB.
 @Composable
-private fun UvMeter(uvDb: Float, accent: Color) {
-    Canvas(Modifier.fillMaxWidth().height(96.dp)) {
-        val w = size.width
-        val h = size.height
-        val r = minOf(w * 0.45f, h * 0.95f)
-        val cx = w / 2f
-        val cy = h * 0.98f
-        val caja = Offset(cx - r, cy - r)
-        val marco = Size(r * 2f, r * 2f)
-        drawArc(Color(0xFF161616), 180f, 180f, false, caja, marco)
-        val aRojo = 30f / 36f
-        drawArc(
-            color = Color(0xFFFF4D4D),
-            startAngle = 180f + 180f * aRojo,
-            sweepAngle = 180f * (1f - aRojo),
-            useCenter = false,
-            topLeft = caja,
-            size = marco,
-            style = Stroke(width = 6f)
-        )
-        for (t in listOf(-30, -20, -10, -6, -3, 0, 3, 6)) {
-            val a = (t + 30f) / 36f
-            val rad = Math.toRadians(180.0 + 180.0 * a)
-            val c = cos(rad).toFloat()
-            val s = sin(rad).toFloat()
-            drawLine(
-                Color(0xFFBDBDBD),
-                Offset(cx + c * r * 0.82f, cy + s * r * 0.82f),
-                Offset(cx + c * r * 0.97f, cy + s * r * 0.97f),
-                strokeWidth = 2f
+private fun UvMeter(valor: Float, titulo: String, accent: Color, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(90.dp)) {
+            val w = size.width
+            val h = size.height
+            val r = minOf(w * 0.45f, h * 0.95f)
+            val cx = w / 2f
+            val cy = h * 0.98f
+            val caja = Offset(cx - r, cy - r)
+            val marco = Size(r * 2f, r * 2f)
+            drawArc(Color(0xFF161616), 180f, 180f, false, caja, marco)
+            val aRojo = 30f / 36f
+            drawArc(
+                color = Color(0xFFFF4D4D),
+                startAngle = 180f + 180f * aRojo,
+                sweepAngle = 180f * (1f - aRojo),
+                useCenter = false,
+                topLeft = caja,
+                size = marco,
+                style = Stroke(width = 6f)
             )
+            for (t in listOf(-30, -20, -10, -6, -3, 0, 3, 6)) {
+                val a = (t + 30f) / 36f
+                val rad = Math.toRadians(180.0 + 180.0 * a)
+                val c = cos(rad).toFloat()
+                val sn = sin(rad).toFloat()
+                drawLine(
+                    Color(0xFFBDBDBD),
+                    Offset(cx + c * r * 0.82f, cy + sn * r * 0.82f),
+                    Offset(cx + c * r * 0.97f, cy + sn * r * 0.97f),
+                    strokeWidth = 2f
+                )
+            }
+            val a = ((valor + 30f) / 36f).coerceIn(0f, 1f)
+            val rad = Math.toRadians(180.0 + 180.0 * a)
+            drawLine(
+                accent,
+                Offset(cx, cy),
+                Offset(cx + cos(rad).toFloat() * r * 0.9f, cy + sin(rad).toFloat() * r * 0.9f),
+                strokeWidth = 4f,
+                cap = StrokeCap.Round
+            )
+            drawCircle(Color.White, radius = 5f, center = Offset(cx, cy))
         }
-        val a = ((uvDb + 30f) / 36f).coerceIn(0f, 1f)
-        val rad = Math.toRadians(180.0 + 180.0 * a)
-        drawLine(
-            accent,
-            Offset(cx, cy),
-            Offset(cx + cos(rad).toFloat() * r * 0.9f, cy + sin(rad).toFloat() * r * 0.9f),
-            strokeWidth = 4f,
-            cap = StrokeCap.Round
-        )
-        drawCircle(Color.White, radius = 5f, center = Offset(cx, cy))
+        Text("$titulo ${String.format("%+.1f", valor)} dB", color = Muted, fontSize = 11.sp)
     }
 }

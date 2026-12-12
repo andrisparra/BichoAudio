@@ -70,6 +70,11 @@ object FidelidacFx {
     // Limitador de picos (umbral -0.5 dB)
     @Volatile var limiterOn: Boolean = false
     // Espacial: 0 a 1 (ensanchado y retardo del canal derecho)
+    @Volatile var rmsSum: Double = 0.0
+    @Volatile var rmsN: Long = 0L
+    // Dithering con modelado de ruido (mueve el ruido a frecuencias poco audibles)
+    @Volatile var ditherShaped: Boolean = false
+        private set
     @Volatile var espacial: Float = 0f
         private set
     // Pitch independiente de la velocidad
@@ -148,6 +153,7 @@ object FidelidacFx {
         eqType = IntArray(EQ_BANDS) { p.getInt("type$it", TYPE_PEAK) }
         eqQ = FloatArray(EQ_BANDS) { p.getFloat("q$it", 1.1f) }
         enabled = p.getBoolean("enabled", true)
+        ditherShaped = p.getString("dither_shaped", "0") == "1"
     }
 
     fun setMono(v: Boolean) {
@@ -257,6 +263,45 @@ object FidelidacFx {
             e.apply()
         }
         version += 1
+    }
+
+    fun setDitherShaped(v: Boolean) {
+        ditherShaped = v
+        savePref("dither_shaped", if (v) "1" else "0")
+    }
+
+    /** Clave de salida de audio: bluetooth, usb, cable o altavoz (aproximación según dispositivos conectados). */
+    fun outputKey(ctx: Context): String {
+        val am = ctx.applicationContext.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val tipos = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+        return when {
+            tipos.any { it == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET } -> "bluetooth"
+            tipos.any { it == android.media.AudioDeviceInfo.TYPE_USB_DEVICE || it == android.media.AudioDeviceInfo.TYPE_USB_HEADSET } -> "usb"
+            tipos.any { it == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET } -> "cable"
+            else -> "altavoz"
+        }
+    }
+
+    /** Aplica el perfil de la canción, si no hay, el del álbum, luego el de la salida, y por último el general. */
+    fun applyProfileFor(mediaId: String?, album: String?, output: String?) {
+        val s = mediaId?.let { loadPref("perfil_cancion_$it") }
+            ?: album?.let { loadPref("perfil_album_$it") }
+            ?: output?.let { loadPref("perfil_salida_$it") }
+            ?: loadPref("perfil_general")
+        if (s == null) return
+        clearAutoEq()
+        applySnapshot(s)
+    }
+
+    fun guardarPerfil(tipo: String, mediaId: String?, album: String?, output: String?): String {
+        val clave = when (tipo) {
+            "cancion" -> mediaId?.let { "perfil_cancion_$it" }
+            "album" -> album?.let { "perfil_album_$it" }
+            "salida" -> output?.let { "perfil_salida_$it" }
+            else -> "perfil_general"
+        } ?: return "No hay datos para ese perfil"
+        savePref(clave, snapshot())
+        return "Perfil guardado"
     }
 
     fun setLimiter(v: Boolean) {
@@ -746,6 +791,8 @@ internal class FxEngine {
         }
         outL = (rl0 * g).coerceIn(-1f, 1f)
         outR = (rr0 * g).coerceIn(-1f, 1f)
+        FidelidacFx.rmsSum += (outL * outL + outR * outR).toDouble()
+        FidelidacFx.rmsN += 2
     }
 }
 
@@ -796,22 +843,35 @@ class FxAudioProcessor : BaseAudioProcessor() {
         out.flip()
     }
 
+    private var errL = 0f
+    private var errR = 0f
+
     private fun measurePeak(buf: ByteBuffer) {
         val src = buf.duplicate().order(ByteOrder.LITTLE_ENDIAN)
         var pk = 0f
+        var suma = 0.0
+        var n = 0L
         if (isFloat) {
             while (src.remaining() >= 4) {
-                val a = abs(src.getFloat())
+                val v = src.getFloat()
+                val a = abs(v)
                 if (a > pk) pk = a
+                suma += (v * v).toDouble()
+                n++
             }
         } else {
             while (src.remaining() >= 2) {
-                val a = abs(src.getShort() / 32768f)
+                val v = src.getShort() / 32768f
+                val a = abs(v)
                 if (a > pk) pk = a
+                suma += (v * v).toDouble()
+                n++
             }
         }
         if (pk > FidelidacFx.peakNow) FidelidacFx.peakNow = pk
         if (pk > 1f) FidelidacFx.clipCount++
+        FidelidacFx.rmsSum += suma
+        FidelidacFx.rmsN += n
     }
 
     // Dithering TPDF: ruido de ±1 LSB que evita la distorsión de cuantización al bajar a 16 bits
@@ -824,11 +884,23 @@ class FxAudioProcessor : BaseAudioProcessor() {
         seed = x
         return x
     }
-    private fun toPcm16(x: Float): Short {
-        val d = ((nextRand() and 0xFFFF) - (nextRand() and 0xFFFF)) / 65536f
+    private fun toPcm16(x: Float, ch: Int): Short {
         if (!x.isFinite()) return 0
-        val v = if (FidelidacFx.dither) x * 32767f + d else x * 32767f
-        return v.roundToInt().coerceIn(-32768, 32767).toShort()
+        val d = ((nextRand() and 0xFFFF) - (nextRand() and 0xFFFF)) / 65536f
+        val dd = if (FidelidacFx.dither) d else 0f
+        val v: Float
+        if (FidelidacFx.ditherShaped) {
+            val prev = if (ch == 0) errL else errR
+            v = x * 32767f + dd - prev
+        } else {
+            v = x * 32767f + dd
+        }
+        val q = v.roundToInt().coerceIn(-32768, 32767)
+        if (FidelidacFx.ditherShaped) {
+            val e = q - v
+            if (ch == 0) errL = e else errR = e
+        }
+        return q.toShort()
     }
 
     private fun process(inp: ByteBuffer, out: ByteBuffer) {
@@ -850,8 +922,8 @@ class FxAudioProcessor : BaseAudioProcessor() {
                 out.putFloat(engine.outL)
                 if (stereoIn) out.putFloat(engine.outR)
             } else {
-                out.putShort(toPcm16(engine.outL))
-                if (stereoIn) out.putShort(toPcm16(engine.outR))
+                out.putShort(toPcm16(engine.outL, 0))
+                if (stereoIn) out.putShort(toPcm16(engine.outR, 1))
             }
         }
         // Por seguridad: si quedara algún byte suelto, se copia sin tocar

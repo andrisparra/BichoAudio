@@ -1,5 +1,10 @@
 package com.parraanimation.parraamp
 
+import android.media.AudioManager
+import android.media.AudioDeviceInfo
+import android.media.AudioDeviceCallback
+import androidx.media3.common.Player
+import androidx.media3.common.MediaItem
 import android.content.Context
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
@@ -55,6 +60,24 @@ class PlaybackService : MediaSessionService() {
             .build()
         session = MediaSession.Builder(this, player).build()
         FidelidacFx.player = player
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                FidelidacFx.applyProfileFor(
+                    mediaItem?.mediaId,
+                    mediaItem?.mediaMetadata?.albumTitle?.toString(),
+                    FidelidacFx.outputKey(this@PlaybackService)
+                )
+            }
+        })
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.registerAudioDeviceCallback(object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                FidelidacFx.applyProfileFor(null, null, FidelidacFx.outputKey(this@PlaybackService))
+            }
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                FidelidacFx.applyProfileFor(null, null, FidelidacFx.outputKey(this@PlaybackService))
+            }
+        }, null)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

@@ -36,18 +36,6 @@ object AjustesState {
     var visible by mutableStateOf(false)
 }
 
-// Botón de engranaje arriba a la derecha (solo en la lista de canciones)
-@Composable
-fun BoxScope.AjustesButton(visible: Boolean) {
-    if (!visible) return
-    IconButton(
-        onClick = { AjustesState.visible = true },
-        modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 4.dp)
-    ) {
-        Icon(Icons.Rounded.Settings, contentDescription = "Ajustes", tint = Color.White.copy(alpha = 0.75f))
-    }
-}
-
 // Pantalla de ajustes: por ahora, el interruptor del motor nativo
 @Composable
 fun AjustesOverlay() {

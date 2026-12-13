@@ -118,6 +118,9 @@ object DacUsb {
         return if (ok) Pair(c.fileDescriptor, ep.address) else null
     }
 
+    // Número y configuración de la interfaz de audio en uso
+    fun infoInterfaz(): Pair<Int, Int> = Pair(sesionIntf?.id ?: 1, sesionIntf?.alternateSetting ?: 1)
+
     // Cierra la sesión solo cuando ya no hay flujo activo
     fun cerrarSesion() {
         val c = sesion ?: return

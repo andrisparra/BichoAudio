@@ -33,7 +33,7 @@ object NativeEngine {
     external fun stopTone()
 
     // USB directo: flujo continuo de la música al DAC
-    external fun usbOpen(fd: Int, endpoint: Int, rate: Int): Boolean
+    external fun usbOpen(fd: Int, endpoint: Int, rate: Int, intf: Int, alt: Int): Boolean
     external fun usbClose()
     external fun usbWrite(data: ByteArray, len: Int): Int
     external fun usbFree(): Int

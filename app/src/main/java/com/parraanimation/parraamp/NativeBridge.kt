@@ -27,7 +27,6 @@ object NativeAudioBridge {
     private var appCtx: Context? = null
     private var handle = 0L
     private var lastRate = 48000
-    private var lastRecovery = 0L
 
     // Últimos eventos del puente, para el diagnóstico
     private val eventos = ArrayDeque<String>()
@@ -89,7 +88,8 @@ object NativeAudioBridge {
                 return false
             }
             lastRate = rate
-            activeUsb = NativeEngine.usbOpen(s.first, s.second, rate)
+            val inf = DacUsb.infoInterfaz()
+            activeUsb = NativeEngine.usbOpen(s.first, s.second, rate, inf.first, inf.second)
             log("USB abierto a $rate Hz: $activeUsb")
             return activeUsb
         }
@@ -120,27 +120,7 @@ object NativeAudioBridge {
         NativeEngine.closeOutput(handle)
     }
 
-    // Si el flujo USB se detuvo, lo reabre (como máximo cada medio segundo)
-    private fun recuperarUsb() {
-        val ahora = System.currentTimeMillis()
-        if (ahora - lastRecovery < 500) return
-        lastRecovery = ahora
-        log("USB detenido, recuperando: ${NativeEngine.usbStatus()}")
-        NativeEngine.usbClose()
-        val ctx = appCtx ?: return
-        val s = DacUsb.reactivarSesion(ctx) ?: run {
-            log("recuperación: sin sesión con el DAC")
-            return
-        }
-        val ok = NativeEngine.usbOpen(s.first, s.second, lastRate)
-        log("recuperación: $ok")
-    }
-
     fun free(): Int = when {
-        activeUsb && !NativeEngine.usbActive() -> {
-            recuperarUsb()
-            NativeEngine.usbFree()
-        }
         activeUsb -> NativeEngine.usbFree()
         handle == 0L -> 0
         else -> NativeEngine.freeOutput(handle)

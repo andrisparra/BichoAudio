@@ -27,8 +27,8 @@ constexpr int kBytesPerFrame = 4;       // 16 bits x 2 canales
 constexpr int kMaxFramesPerMicro = 13;  // hasta 96 kHz
 
 struct UrbBuf {
-    std::vector<uint8_t> mem;    // usbdevfs_urb + descriptores de paquetes
-    std::vector<uint8_t> audio;  // datos de los paquetes del URB
+    std::vector<uint8_t> mem;
+    std::vector<uint8_t> audio;
     usbdevfs_urb* urb() { return reinterpret_cast<usbdevfs_urb*>(mem.data()); }
 };
 
@@ -36,6 +36,8 @@ struct UsbOut {
     int fd = -1;
     int ep = 0;
     int rate = 48000;
+    int intf = 1;
+    int alt = 1;
     std::vector<uint8_t> ring;
     size_t cap = 0;
     std::atomic<uint64_t> wpos{0};
@@ -43,11 +45,12 @@ struct UsbOut {
     std::atomic<bool> flushPending{false};
     std::atomic<bool> paused{false};
     std::atomic<bool> running{false};
+    std::atomic<bool> relojOk{false};
     std::atomic<uint64_t> enviados{0};
     std::atomic<uint64_t> recibidos{0};
+    std::atomic<uint64_t> reselecciones{0};
     std::thread th;
     uint64_t micro = 0;
-    // Vivo en el objeto global: el kernel nunca apunta a memoria liberada
     std::vector<UrbBuf> bufs;
     std::vector<bool> inflight;
 };
@@ -116,47 +119,6 @@ bool llenarYEnviar(size_t idx) {
     return true;
 }
 
-void bucle() {
-    int enVuelo = 0;
-    for (size_t i = 0; i < gUsb.bufs.size(); ++i) {
-        if (llenarYEnviar(i)) {
-            gUsb.inflight[i] = true;
-            ++enVuelo;
-        }
-    }
-    int espera = 0;
-    while (enVuelo > 0) {
-        usbdevfs_urb* hecho = nullptr;
-        if (ioctl(gUsb.fd, USBDEVFS_REAPURBNDELAY, &hecho) != 0) {
-            if (errno == EAGAIN) {
-                if (++espera > 5000) {  // 5000 x 200 us = 1 s sin respuesta
-                    setError("sin respuesta del DAC durante 1 segundo");
-                    break;
-                }
-                std::this_thread::sleep_for(std::chrono::microseconds(200));
-                continue;
-            }
-            setError(std::string("REAPURB: ") + strerror(errno));
-            break;
-        }
-        espera = 0;
-        const size_t idx = static_cast<size_t>(static_cast<UrbBuf*>(hecho->usercontext) - gUsb.bufs.data());
-        gUsb.inflight[idx] = false;
-        --enVuelo;
-        gUsb.recibidos++;
-        if (hecho->status != 0) setError("estado URB " + std::to_string(hecho->status));
-        if (gUsb.running.load() && llenarYEnviar(idx)) {
-            gUsb.inflight[idx] = true;
-            ++enVuelo;
-        }
-    }
-    for (size_t i = 0; i < gUsb.bufs.size(); ++i) {
-        if (gUsb.inflight[i]) ioctl(gUsb.fd, USBDEVFS_DISCARDURB, gUsb.bufs[i].urb());
-    }
-    gUsb.running.store(false);
-    LOGI("flujo USB detenido");
-}
-
 bool fijarReloj(int fd, int rate) {
     bool alguno = false;
     for (int clockId : {9, 12}) {
@@ -181,26 +143,111 @@ bool fijarReloj(int fd, int rate) {
     return alguno;
 }
 
+// Vuelve a seleccionar la configuración del DAC (sin tocar el búfer de audio)
+void reseleccionar() {
+    usbdevfs_setinterface si{};
+    si.interface = static_cast<unsigned int>(gUsb.intf);
+    si.altsetting = static_cast<unsigned int>(gUsb.alt);
+    const int r = ioctl(gUsb.fd, USBDEVFS_SETINTERFACE, &si);
+    gUsb.reselecciones++;
+    if (r != 0) setError(std::string("SETINTERFACE: ") + strerror(errno));
+    if (!gUsb.relojOk.load()) gUsb.relojOk.store(fijarReloj(gUsb.fd, gUsb.rate));
+}
+
+// Cancela lo que quedó en vuelo y espera a que el kernel lo devuelva
+void descartarTodos() {
+    for (size_t i = 0; i < gUsb.bufs.size(); ++i) {
+        if (gUsb.inflight[i]) ioctl(gUsb.fd, USBDEVFS_DISCARDURB, gUsb.bufs[i].urb());
+    }
+    for (int intento = 0; intento < 300; ++intento) {
+        bool quedan = false;
+        for (size_t i = 0; i < gUsb.bufs.size(); ++i) quedan = quedan || gUsb.inflight[i];
+        if (!quedan) break;
+        usbdevfs_urb* h = nullptr;
+        if (ioctl(gUsb.fd, USBDEVFS_REAPURBNDELAY, &h) == 0) {
+            const size_t idx = static_cast<size_t>(static_cast<UrbBuf*>(h->usercontext) - gUsb.bufs.data());
+            gUsb.inflight[idx] = false;
+            gUsb.recibidos++;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+}
+
+void bucle() {
+    int enVuelo = 0;
+    int espera = 0;
+    while (gUsb.running.load()) {
+        if (enVuelo == 0) {
+            reseleccionar();
+            for (size_t i = 0; i < gUsb.bufs.size(); ++i) {
+                if (llenarYEnviar(i)) {
+                    gUsb.inflight[i] = true;
+                    ++enVuelo;
+                }
+            }
+            if (enVuelo == 0) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                continue;
+            }
+        }
+        usbdevfs_urb* hecho = nullptr;
+        if (ioctl(gUsb.fd, USBDEVFS_REAPURBNDELAY, &hecho) != 0) {
+            if (errno == EAGAIN) {
+                if (++espera > 5000) {
+                    setError("sin respuesta del DAC durante 1 segundo");
+                    descartarTodos();
+                    enVuelo = 0;
+                    espera = 0;
+                    continue;
+                }
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+                continue;
+            }
+            setError(std::string("REAPURB: ") + strerror(errno));
+            break;
+        }
+        espera = 0;
+        const size_t idx = static_cast<size_t>(static_cast<UrbBuf*>(hecho->usercontext) - gUsb.bufs.data());
+        gUsb.inflight[idx] = false;
+        --enVuelo;
+        gUsb.recibidos++;
+        if (hecho->status != 0) setError("estado URB " + std::to_string(hecho->status));
+        if (gUsb.running.load() && llenarYEnviar(idx)) {
+            gUsb.inflight[idx] = true;
+            ++enVuelo;
+        }
+    }
+    descartarTodos();
+    gUsb.running.store(false);
+    LOGI("flujo USB detenido");
+}
+
 }  // namespace
 
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd, jint endpoint, jint rate) {
+Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd, jint endpoint, jint rate,
+                                                      jint intf, jint alt) {
     if (gUsb.running.load()) return JNI_FALSE;
     if (gUsb.th.joinable()) gUsb.th.join();
     gUsb.fd = fd;
     gUsb.ep = endpoint;
     gUsb.rate = rate;
+    gUsb.intf = intf;
+    gUsb.alt = alt;
     gUsb.cap = static_cast<size_t>(rate) * kBytesPerFrame * 2;
     gUsb.ring.assign(gUsb.cap, 0);
     gUsb.wpos.store(0);
     gUsb.rpos.store(0);
     gUsb.flushPending.store(false);
     gUsb.paused.store(false);
+    gUsb.relojOk.store(false);
     gUsb.micro = 0;
     gUsb.enviados.store(0);
     gUsb.recibidos.store(0);
+    gUsb.reselecciones.store(0);
     gUsb.bufs.assign(kUrbs, UrbBuf{});
     for (auto& b : gUsb.bufs) {
         b.mem.assign(sizeof(usbdevfs_urb) + kPacketsPerUrb * sizeof(usbdevfs_iso_packet_desc), 0);
@@ -211,7 +258,6 @@ Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd,
         std::lock_guard<std::mutex> lk(gErrMu);
         gError.clear();
     }
-    if (!fijarReloj(fd, rate)) setError("no se pudo fijar el reloj a " + std::to_string(rate) + " Hz");
     gUsb.running.store(true);
     gUsb.th = std::thread(bucle);
     return JNI_TRUE;
@@ -267,6 +313,11 @@ Java_com_parraanimation_parraamp_NativeEngine_usbPause(JNIEnv*, jobject, jboolea
     gUsb.paused.store(paused == JNI_TRUE);
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_usbActive(JNIEnv*, jobject) {
+    return gUsb.running.load() ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_parraanimation_parraamp_NativeEngine_usbStatus(JNIEnv* env, jobject) {
     std::string err;
@@ -278,20 +329,16 @@ Java_com_parraanimation_parraamp_NativeEngine_usbStatus(JNIEnv* env, jobject) {
     const uint64_t r = gUsb.rpos.load();
     char buf[512];
     std::snprintf(buf, sizeof(buf),
-                  "activo=%d enviados=%llu recibidos=%llu cola=%llu de %llu pausa=%d error=%s",
+                  "activo=%d enviados=%llu recibidos=%llu reselecciones=%llu cola=%llu de %llu pausa=%d error=%s",
                   gUsb.running.load() ? 1 : 0,
                   static_cast<unsigned long long>(gUsb.enviados.load()),
                   static_cast<unsigned long long>(gUsb.recibidos.load()),
+                  static_cast<unsigned long long>(gUsb.reselecciones.load()),
                   static_cast<unsigned long long>(w - r),
                   static_cast<unsigned long long>(gUsb.cap),
                   gUsb.paused.load() ? 1 : 0,
                   err.empty() ? "ninguno" : err.c_str());
     return env->NewStringUTF(buf);
-}
-
-JNIEXPORT jboolean JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbActive(JNIEnv*, jobject) {
-    return gUsb.running.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 }  // extern "C"

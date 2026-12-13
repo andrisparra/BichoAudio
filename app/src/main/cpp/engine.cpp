@@ -4,10 +4,12 @@
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaExtractor.h>
 #include <media/NdkMediaFormat.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -15,12 +17,24 @@
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 struct Engine {
-    std::vector<int16_t> pcm;          // muestras intercaladas
+    // Modo archivo (prueba y reproducción directa)
+    std::vector<int16_t> pcm;
     int32_t sampleRate = 44100;
     int32_t channels = 2;
-    std::atomic<int64_t> framePos{0};  // posición actual en frames
+    std::atomic<int64_t> framePos{0};
     std::atomic<bool> playing{false};
     AAudioStream* stream = nullptr;
+
+    // Modo puente: recibe audio en tiempo real desde Media3 por un búfer circular
+    bool ringMode = false;
+    bool ringFloat = false;
+    int bytesPerSample = 2;
+    std::vector<uint8_t> ring;
+    size_t ringCap = 0;
+    std::atomic<uint64_t> wpos{0};
+    std::atomic<uint64_t> rpos{0};
+    std::atomic<float> volume{1.0f};
+    std::atomic<bool> flushPending{false};
 };
 
 static uint32_t rd32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24); }
@@ -61,7 +75,7 @@ static bool parseWav(const char* path, Engine* e) {
     return false;
 }
 
-// Decodifica cualquier audio comprimido (MP3, FLAC, AAC, OGG...) usando el decodificador del sistema.
+// Decodifica cualquier audio comprimido (MP3, FLAC, AAC, OGG...) con el decodificador del sistema.
 static bool decodeCompressed(const char* path, Engine* e) {
     AMediaExtractor* ex = AMediaExtractor_new();
     if (!ex) return false;
@@ -70,7 +84,6 @@ static bool decodeCompressed(const char* path, Engine* e) {
         return false;
     }
 
-    // Buscar la primera pista de audio
     size_t tracks = AMediaExtractor_getTrackCount(ex);
     AMediaFormat* fmt = nullptr;
     std::string mime;
@@ -157,7 +170,7 @@ static bool decodeCompressed(const char* path, Engine* e) {
     return !e->pcm.empty();
 }
 
-// AAudio pide audio aquí. Llena el buffer con muestras del archivo o con silencio.
+// Modo archivo: AAudio pide audio aquí y se toma del buffer cargado.
 static aaudio_data_callback_result_t onData(AAudioStream*, void* userData, void* audioData, int32_t numFrames) {
     Engine* e = static_cast<Engine*>(userData);
     int16_t* out = static_cast<int16_t*>(audioData);
@@ -176,6 +189,44 @@ static aaudio_data_callback_result_t onData(AAudioStream*, void* userData, void*
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
+// Modo puente: AAudio toma el audio que Media3 dejó en el búfer circular, con volumen aplicado.
+static aaudio_data_callback_result_t onRing(AAudioStream*, void* userData, void* audioData, int32_t numFrames) {
+    Engine* e = static_cast<Engine*>(userData);
+    uint8_t* out = static_cast<uint8_t*>(audioData);
+    const size_t want = static_cast<size_t>(numFrames) * e->channels * e->bytesPerSample;
+    if (e->flushPending.exchange(false)) {
+        e->rpos.store(e->wpos.load(std::memory_order_acquire), std::memory_order_release);
+    }
+    const uint64_t w = e->wpos.load(std::memory_order_acquire);
+    const uint64_t r = e->rpos.load(std::memory_order_relaxed);
+    const size_t avail = static_cast<size_t>(w - r);
+    const size_t n = std::min(avail, want);
+    const size_t idx = static_cast<size_t>(r % e->ringCap);
+    const size_t first = std::min(n, e->ringCap - idx);
+    std::memcpy(out, e->ring.data() + idx, first);
+    std::memcpy(out + first, e->ring.data(), n - first);
+    if (n < want) std::memset(out + n, 0, want - n);
+    e->rpos.store(r + n, std::memory_order_release);
+
+    const float v = e->volume.load(std::memory_order_relaxed);
+    if (v != 1.0f) {
+        const size_t samples = static_cast<size_t>(numFrames) * e->channels;
+        if (e->ringFloat) {
+            float* f = reinterpret_cast<float*>(out);
+            for (size_t i = 0; i < samples; ++i) f[i] *= v;
+        } else {
+            int16_t* s = reinterpret_cast<int16_t*>(out);
+            for (size_t i = 0; i < samples; ++i) {
+                float x = s[i] * v;
+                if (x > 32767.f) x = 32767.f;
+                if (x < -32768.f) x = -32768.f;
+                s[i] = static_cast<int16_t>(x);
+            }
+        }
+    }
+    return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
 extern "C" {
 
 JNIEXPORT jlong JNICALL
@@ -183,8 +234,6 @@ Java_com_parraanimation_parraamp_NativeEngine_create(JNIEnv*, jobject) {
     return reinterpret_cast<jlong>(new Engine());
 }
 
-// Carga el archivo (WAV o comprimido) y prepara la salida de audio.
-// Decodifica todo al abrir, así que conviene llamarlo desde un hilo de fondo.
 JNIEXPORT jboolean JNICALL
 Java_com_parraanimation_parraamp_NativeEngine_load(JNIEnv* env, jobject, jlong handle, jstring jpath) {
     Engine* e = reinterpret_cast<Engine*>(handle);
@@ -254,6 +303,118 @@ Java_com_parraanimation_parraamp_NativeEngine_release(JNIEnv*, jobject, jlong ha
         AAudioStream_close(e->stream);
     }
     delete e;
+}
+
+// ---- Modo puente ----
+
+JNIEXPORT jboolean JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_openOutput(JNIEnv*, jobject, jlong handle, jint rate, jint chans, jboolean isFloat) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    if (e->stream) {
+        AAudioStream_requestStop(e->stream);
+        AAudioStream_close(e->stream);
+        e->stream = nullptr;
+    }
+    e->ringMode = true;
+    e->ringFloat = isFloat;
+    e->bytesPerSample = isFloat ? 4 : 2;
+    e->sampleRate = rate;
+    e->channels = chans;
+    e->ringCap = static_cast<size_t>(rate) * chans * e->bytesPerSample * 2;  // 2 segundos de audio
+    e->ring.assign(e->ringCap, 0);
+    e->wpos.store(0);
+    e->rpos.store(0);
+    e->flushPending.store(false);
+
+    AAudioStreamBuilder* builder = nullptr;
+    if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK) return JNI_FALSE;
+    AAudioStreamBuilder_setFormat(builder, isFloat ? AAUDIO_FORMAT_PCM_FLOAT : AAUDIO_FORMAT_PCM_I16);
+    AAudioStreamBuilder_setChannelCount(builder, chans);
+    AAudioStreamBuilder_setSampleRate(builder, rate);
+    AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    AAudioStreamBuilder_setDataCallback(builder, onRing, e);
+    aaudio_result_t r = AAudioStreamBuilder_openStream(builder, &e->stream);
+    AAudioStreamBuilder_delete(builder);
+    if (r != AAUDIO_OK) {
+        LOGE("openOutput: %s", AAudio_convertResultToText(r));
+        e->ringMode = false;
+        return JNI_FALSE;
+    }
+    AAudioStream_requestStart(e->stream);
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_closeOutput(JNIEnv*, jobject, jlong handle) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    if (e->stream) {
+        AAudioStream_requestStop(e->stream);
+        AAudioStream_close(e->stream);
+        e->stream = nullptr;
+    }
+    e->ringMode = false;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_writeOutput(JNIEnv* env, jobject, jlong handle, jbyteArray data, jint len) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    if (!e->ringMode || len <= 0) return 0;
+    const uint64_t w = e->wpos.load(std::memory_order_relaxed);
+    const uint64_t r = e->rpos.load(std::memory_order_acquire);
+    const size_t freeBytes = e->ringCap - static_cast<size_t>(w - r);
+    const size_t n = std::min(static_cast<size_t>(len), freeBytes);
+    if (n == 0) return 0;
+    jbyte* src = env->GetByteArrayElements(data, nullptr);
+    if (!src) return 0;
+    const size_t idx = static_cast<size_t>(w % e->ringCap);
+    const size_t first = std::min(n, e->ringCap - idx);
+    std::memcpy(e->ring.data() + idx, src, first);
+    std::memcpy(e->ring.data(), src + first, n - first);
+    env->ReleaseByteArrayElements(data, src, JNI_ABORT);
+    e->wpos.store(w + n, std::memory_order_release);
+    return static_cast<jint>(n);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_freeOutput(JNIEnv*, jobject, jlong handle) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    if (!e->ringMode) return 0;
+    const uint64_t w = e->wpos.load(std::memory_order_relaxed);
+    const uint64_t r = e->rpos.load(std::memory_order_acquire);
+    return static_cast<jint>(e->ringCap - static_cast<size_t>(w - r));
+}
+
+JNIEXPORT jint JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_pendingOutput(JNIEnv*, jobject, jlong handle) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    if (!e->ringMode) return 0;
+    const uint64_t w = e->wpos.load(std::memory_order_acquire);
+    const uint64_t r = e->rpos.load(std::memory_order_acquire);
+    return static_cast<jint>(w - r);
+}
+
+JNIEXPORT void JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_flushOutput(JNIEnv*, jobject, jlong handle) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    e->flushPending.store(true);
+}
+
+JNIEXPORT void JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_setOutputVolume(JNIEnv*, jobject, jlong handle, jfloat v) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    e->volume.store(v);
+}
+
+JNIEXPORT void JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_pauseOutput(JNIEnv*, jobject, jlong handle) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    if (e->stream) AAudioStream_requestPause(e->stream);
+}
+
+JNIEXPORT void JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_resumeOutput(JNIEnv*, jobject, jlong handle) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    if (e->stream) AAudioStream_requestStart(e->stream);
 }
 
 }  // extern "C"

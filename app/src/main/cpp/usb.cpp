@@ -388,4 +388,9 @@ Java_com_parraanimation_parraamp_NativeEngine_usbStatus(JNIEnv* env, jobject) {
     return env->NewStringUTF(buf);
 }
 
+JNIEXPORT jlong JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_usbFrames(JNIEnv*, jobject) {
+    return static_cast<jlong>(gUsb.rpos.load() / kBytesPerFrame);
+}
+
 }  // extern "C"

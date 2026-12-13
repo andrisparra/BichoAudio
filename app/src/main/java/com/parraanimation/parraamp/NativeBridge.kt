@@ -169,13 +169,22 @@ object NativeAudioBridge {
  * Puente temporal: Media3 sigue haciendo la cola, los tiempos y el fin de canción, pero el audio
  * que sale se envía al motor de C++ (salida nativa o USB directo). El mostrador de Android va en silencio.
  */
-class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
+/**
+ * BichoAudioSink: mostrador propio de BichoAudio. En modo USB directo envía la música al DAC
+ * y calcula su posición con los frames que realmente salen por USB. Sin modo USB, usa el mostrador de Android.
+ */
+class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var nativeOn = false
     private var nativeIs16 = false
     private var nativeVol = 1f
     private var frameBytes = 4
     private var esperas = 0
     private var monoUsb = false
+    // Posición propia: frames que salen por el DAC desde el primer bloque
+    private var haveBase = false
+    private var baseUs = 0L
+    private var baseFrame = 0L
+    private var endRequested = false
     private val fx = FxAudioProcessor()
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
@@ -220,6 +229,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
             super.setVolume(nativeVol)
         }
         if (!nativeOn) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        if (NativeAudioBridge.activeUsb) return handleUsb(buffer, presentationTimeUs)
         val before = buffer.position()
         val remaining = buffer.remaining()
         if (remaining == 0) return true
@@ -241,6 +251,46 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
             NativeAudioBridge.write(out, out.size)
         }
         return done
+    }
+
+    // Modo USB directo: el bloque va al búfer del DAC; BichoAudio no usa el mostrador de Android
+    private fun handleUsb(buffer: ByteBuffer, pts: Long): Boolean {
+        val remaining = buffer.remaining()
+        if (remaining == 0) return true
+        val factor = if (monoUsb) 2 else 1
+        if (NativeAudioBridge.free() < remaining * factor) {
+            if (++esperas % 500 == 1) NativeAudioBridge.log("espera: libre=${NativeAudioBridge.free()} bloque=$remaining")
+            return false
+        }
+        if (!haveBase) {
+            // Frames ya enviados más los que quedan en cola: aquí empieza este bloque
+            baseUs = pts
+            baseFrame = NativeEngine.usbFrames() + NativeEngine.usbPending() / 4
+            haveBase = true
+        }
+        val bytes = ByteArray(remaining)
+        buffer.get(bytes)
+        val out = if (monoUsb) duplicarMono(bytes) else bytes
+        NativeAudioBridge.write(out, out.size)
+        return true
+    }
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        if (nativeOn && NativeAudioBridge.activeUsb && haveBase && NativeAudioBridge.usbRate > 0) {
+            val frames = NativeEngine.usbFrames() - baseFrame
+            return baseUs + frames * 1_000_000L / NativeAudioBridge.usbRate
+        }
+        return super.getCurrentPositionUs(sourceEnded)
+    }
+
+    override fun hasPendingData(): Boolean =
+        if (nativeOn && NativeAudioBridge.activeUsb) NativeEngine.usbPending() > 0 else super.hasPendingData()
+
+    override fun isEnded(): Boolean =
+        if (nativeOn && NativeAudioBridge.activeUsb) endRequested && NativeEngine.usbPending() == 0 else super.isEnded()
+
+    override fun playToEndOfStream() {
+        if (nativeOn && NativeAudioBridge.activeUsb) endRequested = true else super.playToEndOfStream()
     }
 
     // Convierte 16 bits mono a estéreo: cada muestra se repite en izquierda y derecha
@@ -285,6 +335,8 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
 
     override fun flush() {
         super.flush()
+        haveBase = false
+        endRequested = false
         if (nativeOn) {
             if (nativeIs16 && !NativeAudioBridge.bypassFx) fx.flush()
             NativeAudioBridge.flush()
@@ -293,6 +345,8 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
 
     override fun reset() {
         super.reset()
+        haveBase = false
+        endRequested = false
         if (nativeOn) {
             NativeAudioBridge.close()
             nativeOn = false

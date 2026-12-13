@@ -86,6 +86,21 @@ fun SplashScreen(isReady: Boolean, onFinished: () -> Unit) {
             .graphicsLayer { alpha = rootAlpha.value },
         contentAlignment = Alignment.Center
     ) {
+        // Fondo lejos: se mueve poco para dar profundidad detrás del logo
+        Image(
+            painter = painterResource(R.drawable.splash_fondo),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = 1f + 0.08f * zoom.value
+                    scaleX = s
+                    scaleY = s
+                    alpha = logoIn.value
+                }
+        )
+
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             // Logo cerca: crece, se desenfoca y se desvanece al atravesar el ojo
             Image(

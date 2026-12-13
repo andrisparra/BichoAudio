@@ -117,10 +117,7 @@ Java_com_parraanimation_parraamp_NativeEngine_startTone(JNIEnv*, jobject, jint f
         ct.data = data;
         const int r = ioctl(fd, USBDEVFS_CONTROL, &ct);
         LOGI("reloj %d a 48000 Hz: %s", clockId, r >= 0 ? "ok" : strerror(errno));
-        if (r >= 0) {
-            reloj = true;
-            break;
-        }
+        if (r >= 0) reloj = true;  // ajustar ambos relojes, igual que la música
     }
     if (!reloj) LOGE("no se pudo fijar 48 kHz, se intenta de todos modos");
 

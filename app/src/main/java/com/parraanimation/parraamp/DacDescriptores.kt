@@ -1,10 +1,11 @@
 package com.parraanimation.parraamp
 
+import android.content.ContentValues
 import android.content.Context
 import android.hardware.usb.UsbManager
-import android.util.Log
+import android.provider.MediaStore
 
-// Diagnóstico: escribe los descriptores USB del DAC en el registro (etiqueta DacDescriptores)
+// Diagnóstico: guarda los descriptores USB del DAC como archivo de texto en Descargas
 object DacDescriptores {
     fun volcar(ctx: Context, onResultado: (String) -> Unit) {
         val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -18,9 +19,26 @@ object DacDescriptores {
         val bytes = conn.rawDescriptors ?: ByteArray(0)
         conn.close()
 
-        val hex = bytes.joinToString("") { "%02X".format(it) }
-        Log.i("DacDescriptores", "tamaño=${bytes.size} bytes")
-        hex.chunked(600).forEachIndexed { i, parte -> Log.i("DacDescriptores", "$i:$parte") }
-        onResultado("Descriptores enviados al registro: ${bytes.size} bytes")
+        // Texto legible: hex por líneas de 32 bytes
+        val texto = bytes.toList().chunked(32).joinToString("\n") { linea ->
+            linea.joinToString(" ") { "%02X".format(it) }
+        }
+        val nombre = "descriptores_dac.txt"
+        guardarEnDescargas(ctx, nombre, texto)
+        onResultado("Guardado en Descargas: $nombre (${bytes.size} bytes)")
+    }
+
+    private fun guardarEnDescargas(ctx: Context, nombre: String, texto: String) {
+        val resolver = ctx.contentResolver
+        val valores = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, nombre)
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, valores) ?: return
+        resolver.openOutputStream(uri)?.use { it.write(texto.toByteArray()) }
+        valores.clear()
+        valores.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, valores, null, null)
     }
 }

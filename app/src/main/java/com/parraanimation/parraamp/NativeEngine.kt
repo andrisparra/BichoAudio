@@ -28,6 +28,10 @@ object NativeEngine {
     external fun pauseOutput(handle: Long)
     external fun resumeOutput(handle: Long)
 
+    // Tono de prueba por USB directo
+    external fun startTone(fd: Int, endpoint: Int, maxPacket: Int): Boolean
+    external fun stopTone()
+
     fun playPath(path: String): Long {
         val h = create()
         return if (load(h, path)) {

@@ -8,20 +8,23 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
+import android.hardware.usb.UsbEndpoint
+import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 
-// Paso 1 del USB directo: pedir permiso al DAC, abrirlo y reclamar su interfaz de audio.
-// No envía sonido todavía: solo confirma que Android nos deja hablarle al DAC.
+// Conexión directa con el DAC: permiso, interfaz de audio y tono de prueba.
+// El audio sale por USB sin pasar por el sistema de audio de Android.
 object DacUsb {
     private const val ACTION = "com.parraanimation.parraamp.USB_PERMISSION"
-    private const val AUDIO_CLASS = 1          // clase de audio USB
-    private const val STREAMING_SUBCLASS = 2   // subclase de transmisión de audio
+    private const val AUDIO_CLASS = 1
+    private const val STREAMING_SUBCLASS = 2
 
     fun probar(ctx: Context, onResultado: (String) -> Unit) {
         val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
-        val dev = um.deviceList.values.firstOrNull { esAudio(it) }
-            ?: return onResultado("No hay ningún DAC USB de audio conectado")
+        val dev = buscarDac(um) ?: return onResultado("No hay ningún DAC USB de audio conectado")
         if (um.hasPermission(dev)) return abrir(um, dev, onResultado)
 
         val receptor = object : BroadcastReceiver() {
@@ -45,30 +48,50 @@ object DacUsb {
         um.requestPermission(dev, intent)
     }
 
-    private fun esAudio(d: UsbDevice): Boolean =
-        (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == AUDIO_CLASS }
-
-    private fun abrir(um: UsbManager, dev: UsbDevice, onResultado: (String) -> Unit) {
-        val conn: UsbDeviceConnection = um.openDevice(dev)
-            ?: return onResultado("No se pudo abrir el DAC")
-
-        // Interfaz de transmisión con un punto isócrono de salida: por ahí va el audio
-        val intf = (0 until dev.interfaceCount).map { dev.getInterface(it) }.firstOrNull { i ->
-            i.interfaceClass == AUDIO_CLASS && i.interfaceSubclass == STREAMING_SUBCLASS &&
-                (0 until i.endpointCount).any { e ->
-                    val ep = i.getEndpoint(e)
-                    ep.type == UsbConstants.USB_ENDPOINT_XFER_ISOC && ep.direction == UsbConstants.USB_DIR_OUT
-                }
+    // Tono de 1 kHz durante 3 segundos, a 48 kHz, 16 bits estéreo
+    fun tono(ctx: Context, onResultado: (String) -> Unit) {
+        val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
+        val dev = buscarDac(um) ?: return onResultado("No hay ningún DAC USB de audio conectado")
+        if (!um.hasPermission(dev)) {
+            return onResultado("Primero toca 'Probar conexión con el DAC' y acepta el permiso")
         }
-        if (intf == null) {
+        val conn = um.openDevice(dev) ?: return onResultado("No se pudo abrir el DAC")
+        val intf = elegirInterfaz(dev) ?: run {
             conn.close()
             return onResultado("El DAC no tiene salida de audio isócrona")
         }
+        if (!(conn.claimInterface(intf, true) && conn.setInterface(intf))) {
+            conn.close()
+            return onResultado("Android no nos dejó reclamar la interfaz del DAC")
+        }
+        val ep = isoSalida(intf) ?: run {
+            conn.releaseInterface(intf)
+            conn.close()
+            return onResultado("No se encontró el punto de salida")
+        }
+        if (!NativeEngine.startTone(conn.fileDescriptor, ep.address, ep.maxPacketSize)) {
+            conn.releaseInterface(intf)
+            conn.close()
+            return onResultado("No se pudo iniciar el tono")
+        }
+        onResultado("Tono de 1 kHz en curso (3 segundos)")
+        Handler(Looper.getMainLooper()).postDelayed({
+            NativeEngine.stopTone()
+            conn.releaseInterface(intf)
+            conn.close()
+            onResultado("Tono terminado")
+        }, 4000)
+    }
 
+    private fun abrir(um: UsbManager, dev: UsbDevice, onResultado: (String) -> Unit) {
+        val conn = um.openDevice(dev) ?: return onResultado("No se pudo abrir el DAC")
+        val intf = elegirInterfaz(dev) ?: run {
+            conn.close()
+            return onResultado("El DAC no tiene salida de audio isócrona")
+        }
         val ok = conn.claimInterface(intf, true) && conn.setInterface(intf)
-        val ep = (0 until intf.endpointCount).map { intf.getEndpoint(it) }
-            .first { it.type == UsbConstants.USB_ENDPOINT_XFER_ISOC && it.direction == UsbConstants.USB_DIR_OUT }
-        val msg = if (ok) {
+        val ep = isoSalida(intf)
+        val msg = if (ok && ep != null) {
             "DAC listo: interfaz ${intf.id}, alt ${intf.alternateSetting}, " +
                 "salida 0x${"%02X".format(ep.address)}, paquete máx ${ep.maxPacketSize} bytes"
         } else {
@@ -78,4 +101,19 @@ object DacUsb {
         conn.close()
         onResultado(msg)
     }
+
+    private fun buscarDac(um: UsbManager): UsbDevice? =
+        um.deviceList.values.firstOrNull { d ->
+            (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == AUDIO_CLASS }
+        }
+
+    private fun elegirInterfaz(dev: UsbDevice): UsbInterface? =
+        (0 until dev.interfaceCount).map { dev.getInterface(it) }.firstOrNull { i ->
+            i.interfaceClass == AUDIO_CLASS && i.interfaceSubclass == STREAMING_SUBCLASS && isoSalida(i) != null
+        }
+
+    private fun isoSalida(i: UsbInterface): UsbEndpoint? =
+        (0 until i.endpointCount).map { i.getEndpoint(it) }.firstOrNull { ep ->
+            ep.type == UsbConstants.USB_ENDPOINT_XFER_ISOC && ep.direction == UsbConstants.USB_DIR_OUT
+        }
 }

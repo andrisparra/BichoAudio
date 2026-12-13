@@ -106,6 +106,10 @@ fun AjustesOverlay() {
             Text("Leer descriptores del DAC (para registros)", color = Accent)
         }
 
+        TextButton(onClick = { DacUsb.tono(ctx) { resultadoDac = it } }) {
+            Text("Tono de prueba 1 kHz (3 s)", color = Accent)
+        }
+
         Spacer(Modifier.weight(1f))
         TextButton(onClick = { AjustesState.visible = false }, modifier = Modifier.align(Alignment.End)) {
             Text("Cerrar", color = Accent)

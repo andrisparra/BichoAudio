@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(fidelidac_native CXX)
 set(CMAKE_CXX_STANDARD 17)
-add_library(fidelidac_native SHARED native_lib.cpp engine.cpp)
+add_library(fidelidac_native SHARED native_lib.cpp engine.cpp tone.cpp)
 find_library(log_lib log)
 find_library(aaudio_lib aaudio)
 find_library(mediandk_lib mediandk)

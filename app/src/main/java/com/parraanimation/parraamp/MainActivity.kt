@@ -6,16 +6,16 @@ import android.graphics.Color as AColor
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
@@ -40,12 +40,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             ParraTheme {
                 var showSplash by rememberSaveable { mutableStateOf(true) }
-                Crossfade(
-                    targetState = showSplash,
-                    animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-                    label = "splash"
-                ) { splash ->
-                    if (splash) SplashScreen(onFinished = { showSplash = false }) else Root(state)
+                var appReady by rememberSaveable { mutableStateOf(false) }
+                // El reproductor se compone debajo del splash y carga en segundo plano
+                Box(Modifier.fillMaxSize()) {
+                    Root(state, onReady = { appReady = true })
+                    if (showSplash) {
+                        SplashScreen(isReady = appReady, onFinished = { showSplash = false })
+                    }
                 }
             }
         }
@@ -76,7 +77,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(state: PlayerState) {
+private fun Root(state: PlayerState, onReady: () -> Unit) {
     val ctx = LocalContext.current
     val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
     else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -85,6 +86,7 @@ private fun Root(state: PlayerState) {
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         granted = res[perm] == true
+        if (!granted) onReady()
     }
     val request = {
         val list = mutableListOf(perm)
@@ -95,7 +97,10 @@ private fun Root(state: PlayerState) {
 
     var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
     LaunchedEffect(granted) {
-        if (granted) tracks = withContext(Dispatchers.IO) { loadTracks(ctx) }
+        if (granted) {
+            tracks = withContext(Dispatchers.IO) { loadTracks(ctx) }
+            onReady()
+        }
     }
     HiFiApp(state, tracks, granted, onRequestPermission = { request() })
 }

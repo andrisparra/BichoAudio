@@ -54,6 +54,9 @@ object DacUsb {
 
     // Tono de 1 kHz durante 3 segundos, a 48 kHz, 16 bits estéreo
     fun tono(ctx: Context, onResultado: (String) -> Unit) {
+        // Cerrar primero el flujo y la conexión de la música, para que no compitan por el DAC
+        NativeEngine.usbClose()
+        cerrarSesion()
         val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
         val dev = buscarDac(um) ?: return onResultado("No hay ningún DAC USB de audio conectado")
         if (!um.hasPermission(dev)) {

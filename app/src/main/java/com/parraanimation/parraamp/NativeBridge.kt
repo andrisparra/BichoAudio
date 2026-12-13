@@ -81,30 +81,25 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         if (!nativeOn) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
-
         dbgCalls++
-        val start = buffer.position()
-        // Solo se acepta lo que cabe en el búfer del motor, en frames completos
-        val limitBytes = (min(buffer.remaining(), NativeAudioBridge.free()) / frameBytes) * frameBytes
-        if (dbgCalls % 200 == 1) Log.i("FidelidacBridge", "handleBuffer libre=${NativeAudioBridge.free()} restante=${buffer.remaining()} limite=$limitBytes")
-        if (limitBytes <= 0) return false
-
-        val slice = buffer.duplicate()
-        slice.limit(start + limitBytes)
-        super.handleBuffer(slice, presentationTimeUs, encodedAccessUnitCount)
-        val consumed = slice.position() - start
-        if (dbgCalls % 200 == 1) Log.i("FidelidacBridge", "consumido=$consumed")
-
+        val before = buffer.position()
+        val remaining = buffer.remaining()
+        if (remaining == 0) return true
+        // Solo se acepta si el búfer del motor tiene lugar para todo el bloque.
+        // Media3 exige que se le pase el mismo objeto hasta terminar el bloque, por eso no se recorta.
+        if (NativeAudioBridge.free() < remaining) return false
+        val done = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        val consumed = buffer.position() - before
+        if (dbgCalls % 200 == 1) Log.i("FidelidacBridge", "handleBuffer restante=$remaining consumido=$consumed")
         if (consumed > 0) {
             val bytes = ByteArray(consumed)
             val copy = buffer.duplicate()
-            copy.position(start)
+            copy.position(before)
             copy.get(bytes)
             val out = if (nativeIs16) processPcm16(bytes) else bytes
             NativeAudioBridge.write(out, out.size)
-            buffer.position(start + consumed)
         }
-        return buffer.remaining() == 0
+        return done
     }
 
     private fun processPcm16(bytes: ByteArray): ByteArray {

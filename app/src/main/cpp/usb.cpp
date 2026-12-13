@@ -57,6 +57,7 @@ struct UsbOut {
 };
 
 UsbOut gUsb;
+int gRelojRate = 0;  // frecuencia que el DAC tiene configurada ahora
 std::mutex gErrMu;
 std::string gError;
 
@@ -115,7 +116,10 @@ bool llenarYEnviar(size_t idx) {
     if (ioctl(gUsb.fd, USBDEVFS_SUBMITURB, u) != 0) {
         const int err = errno;
         if (err == ENOENT) gUsb.necesitaAlt.store(true);
-        if (err == ENODEV) gUsb.running.store(false);  // el DAC ya no está conectado
+        if (err == ENODEV) {  // el DAC ya no está conectado
+            gUsb.running.store(false);
+            gRelojRate = 0;
+        }
         setError(std::string("SUBMITURB: ") + strerror(err));
         return false;
     }
@@ -155,7 +159,6 @@ void reseleccionar() {
     const int r = ioctl(gUsb.fd, USBDEVFS_SETINTERFACE, &si);
     gUsb.reselecciones++;
     if (r != 0) setError(std::string("SETINTERFACE: ") + strerror(errno));
-    if (!gUsb.relojOk.load()) gUsb.relojOk.store(fijarReloj(gUsb.fd, gUsb.rate));
 }
 
 // Cancela lo que quedó en vuelo y espera a que el kernel lo devuelva
@@ -191,8 +194,14 @@ void bucle() {
         if (enVuelo == 0) {
             if (gUsb.necesitaAlt.exchange(false)) {
                 reseleccionar();
-            } else if (!gUsb.relojOk.load()) {
-                gUsb.relojOk.store(fijarReloj(gUsb.fd, gUsb.rate));
+            } else if (gRelojRate != gUsb.rate) {
+                if (fijarReloj(gUsb.fd, gUsb.rate)) {
+                    gRelojRate = gUsb.rate;
+                    reseleccionar();  // el DAC necesita su configuración de nuevo tras cambiar el reloj
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                } else {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                }
             }
             for (size_t i = 0; i < gUsb.bufs.size(); ++i) {
                 if (llenarYEnviar(i)) {

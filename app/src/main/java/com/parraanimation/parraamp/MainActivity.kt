@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         // Pide la frecuencia de pantalla más alta (120 Hz si el teléfono la tiene) para animaciones más fluidas
         window.attributes = window.attributes.also { it.preferredRefreshRate = 120f }
         FidelidacFx.init(this)
+        NativeEngine.playTest(this)
         state.connect(this)
         setContent {
             ParraTheme {

@@ -431,4 +431,27 @@ Java_com_parraanimation_parraamp_NativeEngine_isExclusive(JNIEnv*, jobject, jlon
     return e->exclusiveOk.load() ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_probeExclusive(JNIEnv* env, jobject, jint rate, jint chans, jboolean isFloat) {
+    AAudioStreamBuilder* b = nullptr;
+    if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return env->NewStringUTF("error: builder");
+    AAudioStreamBuilder_setFormat(b, isFloat ? AAUDIO_FORMAT_PCM_FLOAT : AAUDIO_FORMAT_PCM_I16);
+    AAudioStreamBuilder_setChannelCount(b, chans);
+    AAudioStreamBuilder_setSampleRate(b, rate);
+    AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_EXCLUSIVE);
+    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    AAudioStream* s = nullptr;
+    aaudio_result_t r = AAudioStreamBuilder_openStream(b, &s);
+    AAudioStreamBuilder_delete(b);
+    if (r != AAUDIO_OK || s == nullptr) {
+        std::string err = std::string("error: ") + AAudio_convertResultToText(r);
+        return env->NewStringUTF(err.c_str());
+    }
+    const bool excl = AAudioStream_getSharingMode(s) == AAUDIO_SHARING_MODE_EXCLUSIVE;
+    const int32_t actual = AAudioStream_getSampleRate(s);
+    AAudioStream_close(s);
+    std::string out = std::string(excl ? "EXCLUSIVO " : "COMPARTIDO ") + std::to_string(actual) + " Hz";
+    return env->NewStringUTF(out.c_str());
+}
+
 }  // extern "C"

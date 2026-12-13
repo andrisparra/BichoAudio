@@ -18,6 +18,7 @@ object NativeEngine {
     // Modo puente: audio en tiempo real desde Media3
     external fun openOutput(handle: Long, rate: Int, channels: Int, isFloat: Boolean, exclusive: Boolean): Boolean
     external fun isExclusive(handle: Long): Boolean
+    external fun probeExclusive(rate: Int, channels: Int, isFloat: Boolean): String
     external fun closeOutput(handle: Long)
     external fun writeOutput(handle: Long, data: ByteArray, len: Int): Int
     external fun freeOutput(handle: Long): Int

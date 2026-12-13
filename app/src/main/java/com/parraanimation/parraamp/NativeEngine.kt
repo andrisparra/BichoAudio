@@ -14,20 +14,26 @@ object NativeEngine {
     external fun positionMs(handle: Long): Long
     external fun release(handle: Long)
 
-    // Prueba del paso 1: copia assets/test16.wav a caché y lo reproduce.
-    // Devuelve el handle para poder pausar o liberar después, o 0 si falló.
-    fun playTest(context: Context): Long {
-        val file = File(context.cacheDir, "test16.wav")
-        context.assets.open("test16.wav").use { input ->
-            file.outputStream().use { input.copyTo(it) }
-        }
+    // Abre un archivo de audio (WAV, MP3, FLAC, etc.) y lo reproduce.
+    // Llamar desde un hilo de fondo, porque la carga decodifica el archivo completo.
+    // Devuelve el handle, o 0 si falló.
+    fun playPath(path: String): Long {
         val h = create()
-        return if (load(h, file.absolutePath)) {
+        return if (load(h, path)) {
             play(h)
             h
         } else {
             release(h)
             0L
         }
+    }
+
+    // Prueba: copia assets/test16.wav a caché y lo reproduce.
+    fun playTest(context: Context): Long {
+        val file = File(context.cacheDir, "test16.wav")
+        context.assets.open("test16.wav").use { input ->
+            file.outputStream().use { input.copyTo(it) }
+        }
+        return playPath(file.absolutePath)
     }
 }

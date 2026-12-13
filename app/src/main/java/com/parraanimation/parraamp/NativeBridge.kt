@@ -12,7 +12,7 @@ import kotlin.math.min
 // Ajustes del puente con el motor de C++.
 object NativeAudioBridge {
     // INTERRUPTOR: false = la app suena igual que siempre. true = el sonido sale por el motor de C++.
-    const val ENABLED = false
+    const val ENABLED = true
 
     private var handle = 0L
 

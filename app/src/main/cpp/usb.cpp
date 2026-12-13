@@ -47,6 +47,7 @@ struct UsbOut {
     std::atomic<bool> running{false};
     std::atomic<bool> relojOk{false};
     std::atomic<bool> necesitaAlt{false};
+    std::atomic<uint64_t> subcargas{0};
     std::atomic<uint64_t> enviados{0};
     std::atomic<uint64_t> recibidos{0};
     std::atomic<uint64_t> reselecciones{0};
@@ -58,6 +59,7 @@ struct UsbOut {
 
 UsbOut gUsb;
 int gRelojRate = 0;  // frecuencia que el DAC tiene configurada ahora
+std::string gRelojInfo;  // resultado de los relojes del DAC
 std::mutex gErrMu;
 std::string gError;
 
@@ -82,7 +84,10 @@ void leerRing(uint8_t* dst, size_t bytes) {
     const size_t first = std::min(n, gUsb.cap - idx);
     std::memcpy(dst, gUsb.ring.data() + idx, first);
     std::memcpy(dst + first, gUsb.ring.data(), n - first);
-    if (n < bytes) std::memset(dst + n, 0, bytes - n);
+    if (n < bytes) {
+        std::memset(dst + n, 0, bytes - n);
+        gUsb.subcargas++;  // el audio no llegó a tiempo: se rellenó con silencio
+    }
     gUsb.rpos.store(r + n, std::memory_order_release);
 }
 
@@ -129,6 +134,7 @@ bool llenarYEnviar(size_t idx) {
 
 bool fijarReloj(int fd, int rate) {
     bool alguno = false;
+    gRelojInfo.clear();
     for (int clockId : {9, 12}) {
         uint8_t data[4] = {
             static_cast<uint8_t>(rate & 0xFF),
@@ -147,6 +153,7 @@ bool fijarReloj(int fd, int rate) {
         const int r = ioctl(fd, USBDEVFS_CONTROL, &ct);
         LOGI("reloj %d a %d Hz: %s", clockId, rate, r >= 0 ? "ok" : strerror(errno));
         if (r >= 0) alguno = true;
+        gRelojInfo += std::to_string(clockId) + (r >= 0 ? ":ok " : ":error ");
     }
     return alguno;
 }
@@ -272,6 +279,7 @@ Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd,
     gUsb.enviados.store(0);
     gUsb.recibidos.store(0);
     gUsb.reselecciones.store(0);
+    gUsb.subcargas.store(0);
     gUsb.bufs.assign(kUrbs, UrbBuf{});
     for (auto& b : gUsb.bufs) {
         b.mem.assign(sizeof(usbdevfs_urb) + kPacketsPerUrb * sizeof(usbdevfs_iso_packet_desc), 0);
@@ -353,11 +361,13 @@ Java_com_parraanimation_parraamp_NativeEngine_usbStatus(JNIEnv* env, jobject) {
     const uint64_t r = gUsb.rpos.load();
     char buf[512];
     std::snprintf(buf, sizeof(buf),
-                  "activo=%d enviados=%llu recibidos=%llu reselecciones=%llu cola=%llu de %llu pausa=%d error=%s",
+                  "activo=%d enviados=%llu recibidos=%llu reselecciones=%llu subcargas=%llu reloj=[%s] cola=%llu de %llu pausa=%d error=%s",
                   gUsb.running.load() ? 1 : 0,
                   static_cast<unsigned long long>(gUsb.enviados.load()),
                   static_cast<unsigned long long>(gUsb.recibidos.load()),
                   static_cast<unsigned long long>(gUsb.reselecciones.load()),
+                  static_cast<unsigned long long>(gUsb.subcargas.load()),
+                  gRelojInfo.c_str(),
                   static_cast<unsigned long long>(w - r),
                   static_cast<unsigned long long>(gUsb.cap),
                   gUsb.paused.load() ? 1 : 0,

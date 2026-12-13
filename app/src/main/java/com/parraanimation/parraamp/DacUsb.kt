@@ -118,6 +118,14 @@ object DacUsb {
         return if (ok) Pair(c.fileDescriptor, ep.address) else null
     }
 
+    // Devuelve la sesión abierta; solo la abre si no existe (sin volver a seleccionar la configuración)
+    fun obtenerSesion(ctx: Context): Pair<Int, Int>? {
+        val c = sesion
+        val e = sesionEp
+        if (c != null && e != null) return Pair(c.fileDescriptor, e.address)
+        return abrirSesion(ctx)
+    }
+
     // Número y configuración de la interfaz de audio en uso
     fun infoInterfaz(): Pair<Int, Int> = Pair(sesionIntf?.id ?: 1, sesionIntf?.alternateSetting ?: 1)
 

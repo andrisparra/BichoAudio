@@ -46,6 +46,7 @@ struct UsbOut {
     std::atomic<bool> paused{false};
     std::atomic<bool> running{false};
     std::atomic<bool> relojOk{false};
+    std::atomic<bool> necesitaAlt{false};
     std::atomic<uint64_t> enviados{0};
     std::atomic<uint64_t> recibidos{0};
     std::atomic<uint64_t> reselecciones{0};
@@ -112,7 +113,9 @@ bool llenarYEnviar(size_t idx) {
     u->number_of_packets = kPacketsPerUrb;
     u->usercontext = &b;
     if (ioctl(gUsb.fd, USBDEVFS_SUBMITURB, u) != 0) {
-        setError(std::string("SUBMITURB: ") + strerror(errno));
+        const int err = errno;
+        if (err == ENOENT) gUsb.necesitaAlt.store(true);
+        setError(std::string("SUBMITURB: ") + strerror(err));
         return false;
     }
     gUsb.enviados++;
@@ -185,7 +188,11 @@ void bucle() {
     }
     while (gUsb.running.load()) {
         if (enVuelo == 0) {
-            reseleccionar();
+            if (gUsb.necesitaAlt.exchange(false)) {
+                reseleccionar();
+            } else if (!gUsb.relojOk.load()) {
+                gUsb.relojOk.store(fijarReloj(gUsb.fd, gUsb.rate));
+            }
             for (size_t i = 0; i < gUsb.bufs.size(); ++i) {
                 if (llenarYEnviar(i)) {
                     gUsb.inflight[i] = true;
@@ -250,6 +257,7 @@ Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd,
     gUsb.flushPending.store(false);
     gUsb.paused.store(false);
     gUsb.relojOk.store(false);
+    gUsb.necesitaAlt.store(false);
     gUsb.micro = 0;
     gUsb.enviados.store(0);
     gUsb.recibidos.store(0);

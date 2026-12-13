@@ -26,6 +26,10 @@ object NativeAudioBridge {
     private var loaded = false
     private var appCtx: Context? = null
     private var handle = 0L
+
+    // Frecuencia del flujo USB abierto (0 si no hay flujo USB)
+    var usbRate = 0
+        private set
     private var lastRate = 48000
 
     // Últimos eventos del puente, para el diagnóstico
@@ -83,13 +87,14 @@ object NativeAudioBridge {
     fun open(rate: Int, channels: Int, isFloat: Boolean, usb: Boolean): Boolean {
         if (usb) {
             val ctx = appCtx ?: return false
-            val s = DacUsb.reactivarSesion(ctx) ?: run {
+            val s = DacUsb.obtenerSesion(ctx) ?: run {
                 log("USB: no hay sesión con el DAC (revisa permiso y conexión)")
                 return false
             }
             lastRate = rate
             val inf = DacUsb.infoInterfaz()
             activeUsb = NativeEngine.usbOpen(s.first, s.second, rate, inf.first, inf.second)
+            usbRate = if (activeUsb) rate else 0
             log("USB abierto a $rate Hz: $activeUsb")
             return activeUsb
         }
@@ -109,6 +114,7 @@ object NativeAudioBridge {
             }
             NativeEngine.usbClose()
             activeUsb = false
+            usbRate = 0
             return
         }
         if (handle == 0L) return
@@ -181,9 +187,13 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         val supported = usb || (NativeAudioBridge.enabled && ch in 1..2 &&
             (enc == C.ENCODING_PCM_16BIT || enc == C.ENCODING_PCM_FLOAT))
 
-        if (nativeOn) NativeAudioBridge.close()
-        if (!usb) DacUsb.cerrarSesion()
-        nativeOn = supported && NativeAudioBridge.open(rate, ch, enc == C.ENCODING_PCM_FLOAT, usb)
+        // Si el flujo USB ya está abierto a la misma frecuencia, se mantiene (sin cortes)
+        val reusar = usb && nativeOn && NativeAudioBridge.activeUsb && NativeAudioBridge.usbRate == rate
+        if (!reusar) {
+            if (nativeOn) NativeAudioBridge.close()
+            if (!usb) DacUsb.cerrarSesion()
+            nativeOn = supported && NativeAudioBridge.open(rate, ch, enc == C.ENCODING_PCM_FLOAT, usb)
+        }
         monoUsb = nativeOn && usb && ch == 1
         NativeAudioBridge.log("configure ${rate} Hz ch=$ch enc=$enc usb=$usb soportado=$supported abierto=$nativeOn")
         if (nativeOn) {

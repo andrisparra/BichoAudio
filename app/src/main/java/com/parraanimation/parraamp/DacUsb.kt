@@ -15,12 +15,16 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 
-// Conexión directa con el DAC: permiso, interfaz de audio y tono de prueba.
-// El audio sale por USB sin pasar por el sistema de audio de Android.
+// Conexión directa con el DAC: permiso, interfaz de audio, tono y sesión para la música.
 object DacUsb {
     private const val ACTION = "com.parraanimation.parraamp.USB_PERMISSION"
     private const val AUDIO_CLASS = 1
     private const val STREAMING_SUBCLASS = 2
+
+    // Sesión abierta para el USB directo (se mantiene entre canciones)
+    private var sesion: UsbDeviceConnection? = null
+    private var sesionIntf: UsbInterface? = null
+    private var sesionEp: UsbEndpoint? = null
 
     fun probar(ctx: Context, onResultado: (String) -> Unit) {
         val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -81,6 +85,37 @@ object DacUsb {
             conn.close()
             onResultado("Tono terminado")
         }, 4000)
+    }
+
+    // Abre (o reutiliza) la sesión del DAC para el USB directo. Devuelve descriptor y punto de salida.
+    fun abrirSesion(ctx: Context): Pair<Int, Int>? {
+        val c = sesion
+        val e = sesionEp
+        if (c != null && e != null) return Pair(c.fileDescriptor, e.address)
+        val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
+        val dev = buscarDac(um) ?: return null
+        if (!um.hasPermission(dev)) return null
+        val conn = um.openDevice(dev) ?: return null
+        val intf = elegirInterfaz(dev)
+        val ep = intf?.let { isoSalida(it) }
+        if (intf == null || ep == null || !(conn.claimInterface(intf, true) && conn.setInterface(intf))) {
+            conn.close()
+            return null
+        }
+        sesion = conn
+        sesionIntf = intf
+        sesionEp = ep
+        return Pair(conn.fileDescriptor, ep.address)
+    }
+
+    // Cierra la sesión solo cuando ya no hay flujo activo
+    fun cerrarSesion() {
+        val c = sesion ?: return
+        sesionIntf?.let { c.releaseInterface(it) }
+        c.close()
+        sesion = null
+        sesionIntf = null
+        sesionEp = null
     }
 
     private fun abrir(um: UsbManager, dev: UsbDevice, onResultado: (String) -> Unit) {

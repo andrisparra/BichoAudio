@@ -32,6 +32,15 @@ object NativeEngine {
     external fun startTone(fd: Int, endpoint: Int, maxPacket: Int): Boolean
     external fun stopTone()
 
+    // USB directo: flujo continuo de la música al DAC
+    external fun usbOpen(fd: Int, endpoint: Int, rate: Int): Boolean
+    external fun usbClose()
+    external fun usbWrite(data: ByteArray, len: Int): Int
+    external fun usbFree(): Int
+    external fun usbPending(): Int
+    external fun usbFlush()
+    external fun usbPause(paused: Boolean)
+
     fun playPath(path: String): Long {
         val h = create()
         return if (load(h, path)) {

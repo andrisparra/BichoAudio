@@ -11,45 +11,93 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.min
 
-// Ajustes del puente con el motor de C++.
 object NativeAudioBridge {
-    // Interruptor guardado en el teléfono: false = sonido normal, true = sonido por el motor de C++.
     @Volatile var enabled = true
         private set
+    @Volatile var bitPerfect = false
+        private set
+    @Volatile var usbMode = false
+        private set
+    // Verdadero mientras la música sale por USB directo en esta canción
+    @Volatile var activeUsb = false
+        private set
+    var lastExclusive: Boolean? = null
+
     private var loaded = false
+    private var appCtx: Context? = null
+    private var handle = 0L
+
+    // En BitPerfect o USB directo no se aplican efectos ni volumen en el motor
+    val bypassFx: Boolean get() = bitPerfect || activeUsb
 
     fun load(ctx: Context) {
         if (loaded) return
         loaded = true
-        enabled = ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).getBoolean("nativo", true)
-        bitPerfect = ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).getBoolean("bitperfect", false)
+        appCtx = ctx.applicationContext
+        val p = prefs(ctx)
+        enabled = p.getBoolean("nativo", true)
+        bitPerfect = p.getBoolean("bitperfect", false)
+        usbMode = p.getBoolean("usb", false)
     }
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("motor", Context.MODE_PRIVATE)
 
     fun setEnabled(ctx: Context, v: Boolean) {
         loaded = true
+        appCtx = ctx.applicationContext
         enabled = v
-        ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).edit().putBoolean("nativo", v).apply()
+        prefs(ctx).edit().putBoolean("nativo", v).apply()
     }
 
-    @Volatile var bitPerfect = false
-        private set
-    // Resultado de la última apertura: true = salida exclusiva concedida, false = modo compartido, null = sin datos
-    var lastExclusive: Boolean? = null
+    fun setBitPerfect(ctx: Context, v: Boolean) {
+        loaded = true
+        appCtx = ctx.applicationContext
+        bitPerfect = v
+        prefs(ctx).edit().putBoolean("bitperfect", v).apply()
+    }
 
-    private var handle = 0L
+    // Se aplica desde la siguiente canción
+    fun setUsbMode(ctx: Context, v: Boolean) {
+        loaded = true
+        appCtx = ctx.applicationContext
+        usbMode = v
+        prefs(ctx).edit().putBoolean("usb", v).apply()
+    }
 
     private fun h(): Long {
         if (handle == 0L) handle = NativeEngine.create()
         return handle
     }
 
-    fun open(rate: Int, channels: Int, isFloat: Boolean): Boolean =
-        NativeEngine.openOutput(h(), rate, channels, isFloat, bitPerfect)
+    fun open(rate: Int, channels: Int, isFloat: Boolean, usb: Boolean): Boolean {
+        if (usb) {
+            val ctx = appCtx ?: return false
+            val s = DacUsb.abrirSesion(ctx) ?: run {
+                Log.i("FidelidacBridge", "USB directo: no hay sesión con el DAC")
+                return false
+            }
+            activeUsb = NativeEngine.usbOpen(s.first, s.second, rate)
+            Log.i("FidelidacBridge", "USB directo a $rate Hz: $activeUsb")
+            return activeUsb
+        }
+        activeUsb = false
+        return NativeEngine.openOutput(h(), rate, channels, isFloat, bitPerfect)
+    }
 
-    fun isExclusive(): Boolean = handle != 0L && NativeEngine.isExclusive(handle)
+    fun isExclusive(): Boolean = !activeUsb && handle != 0L && NativeEngine.isExclusive(handle)
 
-    // Espera a que se toque lo que quedó en el búfer (para no cortar el final de la canción), y cierra.
+    // Espera a que se toque lo pendiente (para no cortar el final) y cierra la salida actual
     fun close() {
+        if (activeUsb) {
+            var waited = 0
+            while (NativeEngine.usbPending() > 0 && waited < 1500) {
+                Thread.sleep(5)
+                waited += 5
+            }
+            NativeEngine.usbClose()
+            activeUsb = false
+            return
+        }
         if (handle == 0L) return
         var waited = 0
         while (NativeEngine.pendingOutput(handle) > 0 && waited < 1500) {
@@ -59,51 +107,77 @@ object NativeAudioBridge {
         NativeEngine.closeOutput(handle)
     }
 
-    fun setBitPerfect(ctx: Context, v: Boolean) {
-        loaded = true
-        bitPerfect = v
-        ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).edit().putBoolean("bitperfect", v).apply()
+    fun free(): Int = when {
+        activeUsb -> NativeEngine.usbFree()
+        handle == 0L -> 0
+        else -> NativeEngine.freeOutput(handle)
     }
 
-    fun free(): Int = if (handle == 0L) 0 else NativeEngine.freeOutput(handle)
-    fun write(data: ByteArray, len: Int) { if (handle != 0L) NativeEngine.writeOutput(handle, data, len) }
-    fun setVolume(v: Float) { if (handle != 0L) NativeEngine.setOutputVolume(handle, v) }
-    fun pause() { if (handle != 0L) NativeEngine.pauseOutput(handle) }
-    fun resume() { if (handle != 0L) NativeEngine.resumeOutput(handle) }
-    fun flush() { if (handle != 0L) NativeEngine.flushOutput(handle) }
+    fun write(data: ByteArray, len: Int) {
+        when {
+            activeUsb -> NativeEngine.usbWrite(data, len)
+            handle != 0L -> NativeEngine.writeOutput(handle, data, len)
+        }
+    }
+
+    fun setVolume(v: Float) {
+        if (!activeUsb && handle != 0L) NativeEngine.setOutputVolume(handle, v)
+    }
+
+    fun pause() {
+        when {
+            activeUsb -> NativeEngine.usbPause(true)
+            handle != 0L -> NativeEngine.pauseOutput(handle)
+        }
+    }
+
+    fun resume() {
+        when {
+            activeUsb -> NativeEngine.usbPause(false)
+            handle != 0L -> NativeEngine.resumeOutput(handle)
+        }
+    }
+
+    fun flush() {
+        when {
+            activeUsb -> NativeEngine.usbFlush()
+            handle != 0L -> NativeEngine.flushOutput(handle)
+        }
+    }
 }
 
 /**
- * Puente temporal: deja que Media3 siga haciendo todo (cola, tiempos, fin de canción), pero
- * el audio que sale se envía al motor de C++. El mostrador original de Android va en silencio.
- * Con el interruptor apagado (ENABLED = false), este objeto no cambia nada.
+ * Puente temporal: Media3 sigue haciendo la cola, los tiempos y el fin de canción, pero el audio
+ * que sale se envía al motor de C++ (salida nativa o USB directo). El mostrador de Android va en silencio.
  */
 class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var nativeOn = false
     private var nativeIs16 = false
     private var nativeVol = 1f
-    private var dbgCalls = 0
     private var frameBytes = 4
-    // Los archivos de 16 bits pasan por los mismos efectos que en el camino normal
     private val fx = FxAudioProcessor()
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         val enc = inputFormat.pcmEncoding
         val ch = inputFormat.channelCount
-        val supported = NativeAudioBridge.enabled && ch in 1..2 &&
-            (enc == C.ENCODING_PCM_16BIT || enc == C.ENCODING_PCM_FLOAT)
+        val rate = inputFormat.sampleRate
+        // USB directo solo para 16 bits estéreo; lo demás sigue por el motor nativo
+        val usb = NativeAudioBridge.usbMode && ch == 2 && enc == C.ENCODING_PCM_16BIT
+        val supported = usb || (NativeAudioBridge.enabled && ch in 1..2 &&
+            (enc == C.ENCODING_PCM_16BIT || enc == C.ENCODING_PCM_FLOAT))
+
         if (nativeOn) NativeAudioBridge.close()
-        nativeOn = supported && NativeAudioBridge.open(inputFormat.sampleRate, ch, enc == C.ENCODING_PCM_FLOAT)
-        Log.i("FidelidacBridge", "configure soportado=$supported abierto=$nativeOn rate=${inputFormat.sampleRate} ch=$ch enc=$enc")
-        if (nativeOn) NativeAudioBridge.setVolume(if (NativeAudioBridge.bitPerfect) 1f else nativeVol)
+        if (!usb) DacUsb.cerrarSesion()
+        nativeOn = supported && NativeAudioBridge.open(rate, ch, enc == C.ENCODING_PCM_FLOAT, usb)
         if (nativeOn) {
             NativeAudioBridge.lastExclusive = NativeAudioBridge.isExclusive()
             nativeIs16 = enc == C.ENCODING_PCM_16BIT
             frameBytes = ch * (if (nativeIs16) 2 else 4)
-            if (nativeIs16 && !NativeAudioBridge.bitPerfect) {
-                fx.configure(AudioProcessor.AudioFormat(inputFormat.sampleRate, ch, C.ENCODING_PCM_16BIT))
+            if (nativeIs16) {
+                fx.configure(AudioProcessor.AudioFormat(rate, ch, C.ENCODING_PCM_16BIT))
                 fx.flush()
             }
+            NativeAudioBridge.setVolume(if (NativeAudioBridge.bypassFx) 1f else nativeVol)
         }
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
         super.setVolume(if (nativeOn) 0f else nativeVol)
@@ -111,22 +185,19 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         if (!nativeOn) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
-        dbgCalls++
         val before = buffer.position()
         val remaining = buffer.remaining()
         if (remaining == 0) return true
-        // Solo se acepta si el búfer del motor tiene lugar para todo el bloque.
-        // Media3 exige que se le pase el mismo objeto hasta terminar el bloque, por eso no se recorta.
+        // Solo se acepta si el búfer del motor tiene lugar para todo el bloque
         if (NativeAudioBridge.free() < remaining) return false
         val done = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         val consumed = buffer.position() - before
-        if (dbgCalls % 200 == 1) Log.i("FidelidacBridge", "handleBuffer restante=$remaining consumido=$consumed")
         if (consumed > 0) {
             val bytes = ByteArray(consumed)
             val copy = buffer.duplicate()
             copy.position(before)
             copy.get(bytes)
-            val out = if (nativeIs16 && !NativeAudioBridge.bitPerfect) processPcm16(bytes) else bytes
+            val out = if (nativeIs16 && !NativeAudioBridge.bypassFx) processPcm16(bytes) else bytes
             NativeAudioBridge.write(out, out.size)
         }
         return done
@@ -143,7 +214,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun setVolume(volume: Float) {
         nativeVol = volume
         super.setVolume(if (nativeOn) 0f else volume)
-        if (nativeOn) NativeAudioBridge.setVolume(if (NativeAudioBridge.bitPerfect) 1f else volume)
+        if (nativeOn) NativeAudioBridge.setVolume(if (NativeAudioBridge.bypassFx) 1f else volume)
     }
 
     override fun play() {
@@ -159,7 +230,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun flush() {
         super.flush()
         if (nativeOn) {
-            if (nativeIs16 && !NativeAudioBridge.bitPerfect) fx.flush()
+            if (nativeIs16 && !NativeAudioBridge.bypassFx) fx.flush()
             NativeAudioBridge.flush()
         }
     }

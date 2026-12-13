@@ -25,6 +25,7 @@ object DacUsb {
     private var sesion: UsbDeviceConnection? = null
     private var sesionIntf: UsbInterface? = null
     private var sesionEp: UsbEndpoint? = null
+    private var sesionCtrl: UsbInterface? = null
 
     fun probar(ctx: Context, onResultado: (String) -> Unit) {
         val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -54,9 +55,6 @@ object DacUsb {
 
     // Tono de 1 kHz durante 3 segundos, a 48 kHz, 16 bits estéreo
     fun tono(ctx: Context, onResultado: (String) -> Unit) {
-        // Cerrar primero el flujo y la conexión de la música, para que no compitan por el DAC
-        NativeEngine.usbClose()
-        cerrarSesion()
         val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
         val dev = buscarDac(um) ?: return onResultado("No hay ningún DAC USB de audio conectado")
         if (!um.hasPermission(dev)) {
@@ -67,6 +65,8 @@ object DacUsb {
             conn.close()
             return onResultado("El DAC no tiene salida de audio isócrona")
         }
+        val ctrl = controlDe(dev)
+        ctrl?.let { conn.claimInterface(it, true) }
         if (!(conn.claimInterface(intf, true) && conn.setInterface(intf))) {
             conn.close()
             return onResultado("Android no nos dejó reclamar la interfaz del DAC")
@@ -84,6 +84,7 @@ object DacUsb {
         onResultado("Tono de 1 kHz en curso (3 segundos)")
         Handler(Looper.getMainLooper()).postDelayed({
             NativeEngine.stopTone()
+            ctrl?.let { conn.releaseInterface(it) }
             conn.releaseInterface(intf)
             conn.close()
             onResultado("Tono terminado")
@@ -101,6 +102,9 @@ object DacUsb {
         val conn = um.openDevice(dev) ?: return null
         val intf = elegirInterfaz(dev)
         val ep = intf?.let { isoSalida(it) }
+        val ctrl = controlDe(dev)
+        ctrl?.let { conn.claimInterface(it, true) }
+        sesionCtrl = ctrl
         if (intf == null || ep == null || !(conn.claimInterface(intf, true) && conn.setInterface(intf))) {
             conn.close()
             return null
@@ -136,6 +140,8 @@ object DacUsb {
     fun cerrarSesion() {
         val c = sesion ?: return
         sesionIntf?.let { c.releaseInterface(it) }
+        sesionCtrl?.let { c.releaseInterface(it) }
+        sesionCtrl = null
         c.close()
         sesion = null
         sesionIntf = null
@@ -160,6 +166,12 @@ object DacUsb {
         conn.close()
         onResultado(msg)
     }
+
+    // Interfaz de control de audio (la 0): por ahí se ajusta el reloj del DAC
+    private fun controlDe(dev: UsbDevice): UsbInterface? =
+        (0 until dev.interfaceCount).map { dev.getInterface(it) }.firstOrNull { i ->
+            i.interfaceClass == AUDIO_CLASS && i.interfaceSubclass == 1
+        }
 
     private fun buscarDac(um: UsbManager): UsbDevice? =
         um.deviceList.values.firstOrNull { d ->

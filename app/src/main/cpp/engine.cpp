@@ -35,6 +35,7 @@ struct Engine {
     std::atomic<uint64_t> rpos{0};
     std::atomic<float> volume{1.0f};
     std::atomic<bool> flushPending{false};
+    std::atomic<bool> exclusiveOk{false};
 };
 
 static uint32_t rd32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24); }
@@ -313,7 +314,7 @@ Java_com_parraanimation_parraamp_NativeEngine_release(JNIEnv*, jobject, jlong ha
 // ---- Modo puente ----
 
 JNIEXPORT jboolean JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_openOutput(JNIEnv*, jobject, jlong handle, jint rate, jint chans, jboolean isFloat) {
+Java_com_parraanimation_parraamp_NativeEngine_openOutput(JNIEnv*, jobject, jlong handle, jint rate, jint chans, jboolean isFloat, jboolean exclusive) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     if (e->stream) {
         AAudioStream_requestStop(e->stream);
@@ -334,6 +335,7 @@ Java_com_parraanimation_parraamp_NativeEngine_openOutput(JNIEnv*, jobject, jlong
     AAudioStreamBuilder* builder = nullptr;
     if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK) return JNI_FALSE;
     AAudioStreamBuilder_setFormat(builder, isFloat ? AAUDIO_FORMAT_PCM_FLOAT : AAUDIO_FORMAT_PCM_I16);
+    AAudioStreamBuilder_setSharingMode(builder, exclusive ? AAUDIO_SHARING_MODE_EXCLUSIVE : AAUDIO_SHARING_MODE_SHARED);
     AAudioStreamBuilder_setChannelCount(builder, chans);
     AAudioStreamBuilder_setSampleRate(builder, rate);
     AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
@@ -345,6 +347,7 @@ Java_com_parraanimation_parraamp_NativeEngine_openOutput(JNIEnv*, jobject, jlong
         e->ringMode = false;
         return JNI_FALSE;
     }
+    e->exclusiveOk.store(AAudioStream_getSharingMode(e->stream) == AAUDIO_SHARING_MODE_EXCLUSIVE);
     AAudioStream_requestStart(e->stream);
     return JNI_TRUE;
 }
@@ -420,6 +423,12 @@ JNIEXPORT void JNICALL
 Java_com_parraanimation_parraamp_NativeEngine_resumeOutput(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     if (e->stream) AAudioStream_requestStart(e->stream);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_isExclusive(JNIEnv*, jobject, jlong handle) {
+    Engine* e = reinterpret_cast<Engine*>(handle);
+    return e->exclusiveOk.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 }  // extern "C"

@@ -16,7 +16,8 @@ object NativeEngine {
     external fun release(handle: Long)
 
     // Modo puente: audio en tiempo real desde Media3
-    external fun openOutput(handle: Long, rate: Int, channels: Int, isFloat: Boolean): Boolean
+    external fun openOutput(handle: Long, rate: Int, channels: Int, isFloat: Boolean, exclusive: Boolean): Boolean
+    external fun isExclusive(handle: Long): Boolean
     external fun closeOutput(handle: Long)
     external fun writeOutput(handle: Long, data: ByteArray, len: Int): Int
     external fun freeOutput(handle: Long): Int
@@ -26,7 +27,6 @@ object NativeEngine {
     external fun pauseOutput(handle: Long)
     external fun resumeOutput(handle: Long)
 
-    // Abre un archivo (WAV, MP3, FLAC, etc.) y lo reproduce. Llamar desde un hilo de fondo.
     fun playPath(path: String): Long {
         val h = create()
         return if (load(h, path)) {
@@ -38,7 +38,6 @@ object NativeEngine {
         }
     }
 
-    // Prueba: copia assets/test16.wav a caché y lo reproduce.
     fun playTest(context: Context): Long {
         val file = File(context.cacheDir, "test16.wav")
         context.assets.open("test16.wav").use { input ->

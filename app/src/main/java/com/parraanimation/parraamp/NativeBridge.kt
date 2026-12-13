@@ -22,6 +22,7 @@ object NativeAudioBridge {
         if (loaded) return
         loaded = true
         enabled = ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).getBoolean("nativo", true)
+        bitPerfect = ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).getBoolean("bitperfect", false)
     }
 
     fun setEnabled(ctx: Context, v: Boolean) {
@@ -29,6 +30,11 @@ object NativeAudioBridge {
         enabled = v
         ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).edit().putBoolean("nativo", v).apply()
     }
+
+    @Volatile var bitPerfect = false
+        private set
+    // Resultado de la última apertura: true = salida exclusiva concedida, false = modo compartido, null = sin datos
+    var lastExclusive: Boolean? = null
 
     private var handle = 0L
 
@@ -38,7 +44,9 @@ object NativeAudioBridge {
     }
 
     fun open(rate: Int, channels: Int, isFloat: Boolean): Boolean =
-        NativeEngine.openOutput(h(), rate, channels, isFloat)
+        NativeEngine.openOutput(h(), rate, channels, isFloat, bitPerfect)
+
+    fun isExclusive(): Boolean = handle != 0L && NativeEngine.isExclusive(handle)
 
     // Espera a que se toque lo que quedó en el búfer (para no cortar el final de la canción), y cierra.
     fun close() {
@@ -49,6 +57,12 @@ object NativeAudioBridge {
             waited += 5
         }
         NativeEngine.closeOutput(handle)
+    }
+
+    fun setBitPerfect(ctx: Context, v: Boolean) {
+        loaded = true
+        bitPerfect = v
+        ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).edit().putBoolean("bitperfect", v).apply()
     }
 
     fun free(): Int = if (handle == 0L) 0 else NativeEngine.freeOutput(handle)
@@ -81,11 +95,12 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         if (nativeOn) NativeAudioBridge.close()
         nativeOn = supported && NativeAudioBridge.open(inputFormat.sampleRate, ch, enc == C.ENCODING_PCM_FLOAT)
         Log.i("FidelidacBridge", "configure soportado=$supported abierto=$nativeOn rate=${inputFormat.sampleRate} ch=$ch enc=$enc")
-        if (nativeOn) NativeAudioBridge.setVolume(nativeVol)
+        if (nativeOn) NativeAudioBridge.setVolume(if (NativeAudioBridge.bitPerfect) 1f else nativeVol)
         if (nativeOn) {
+            NativeAudioBridge.lastExclusive = NativeAudioBridge.isExclusive()
             nativeIs16 = enc == C.ENCODING_PCM_16BIT
             frameBytes = ch * (if (nativeIs16) 2 else 4)
-            if (nativeIs16) {
+            if (nativeIs16 && !NativeAudioBridge.bitPerfect) {
                 fx.configure(AudioProcessor.AudioFormat(inputFormat.sampleRate, ch, C.ENCODING_PCM_16BIT))
                 fx.flush()
             }
@@ -111,7 +126,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
             val copy = buffer.duplicate()
             copy.position(before)
             copy.get(bytes)
-            val out = if (nativeIs16) processPcm16(bytes) else bytes
+            val out = if (nativeIs16 && !NativeAudioBridge.bitPerfect) processPcm16(bytes) else bytes
             NativeAudioBridge.write(out, out.size)
         }
         return done
@@ -128,7 +143,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun setVolume(volume: Float) {
         nativeVol = volume
         super.setVolume(if (nativeOn) 0f else volume)
-        if (nativeOn) NativeAudioBridge.setVolume(volume)
+        if (nativeOn) NativeAudioBridge.setVolume(if (NativeAudioBridge.bitPerfect) 1f else volume)
     }
 
     override fun play() {
@@ -144,7 +159,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun flush() {
         super.flush()
         if (nativeOn) {
-            if (nativeIs16) fx.flush()
+            if (nativeIs16 && !NativeAudioBridge.bitPerfect) fx.flush()
             NativeAudioBridge.flush()
         }
     }

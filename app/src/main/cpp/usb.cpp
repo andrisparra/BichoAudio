@@ -205,7 +205,7 @@ void bucle() {
                 if (fijarReloj(gUsb.fd, gUsb.rate)) {
                     gRelojRate = gUsb.rate;
                     reseleccionar();  // el DAC necesita su configuración de nuevo tras cambiar el reloj
-                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                    std::this_thread::sleep_for(std::chrono::milliseconds(300));  // el DAC necesita tiempo tras cambiar de frecuencia
                 } else {
                     std::this_thread::sleep_for(std::chrono::milliseconds(100));
                 }
@@ -289,6 +289,19 @@ Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd,
     {
         std::lock_guard<std::mutex> lk(gErrMu);
         gError.clear();
+    }
+    // Fijar la frecuencia antes de empezar. Si el DAC no la acepta, no se usa USB para esta canción.
+    if (gRelojRate != rate) {
+        if (!fijarReloj(fd, rate)) {
+            setError("el DAC no acepta " + std::to_string(rate) + " Hz en 16 bits");
+            return JNI_FALSE;
+        }
+        gRelojRate = rate;
+        usbdevfs_setinterface si{};
+        si.interface = static_cast<unsigned int>(intf);
+        si.altsetting = static_cast<unsigned int>(alt);
+        ioctl(fd, USBDEVFS_SETINTERFACE, &si);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));  // el DAC necesita tiempo tras cambiar de frecuencia
     }
     gUsb.running.store(true);
     gUsb.th = std::thread(bucle);

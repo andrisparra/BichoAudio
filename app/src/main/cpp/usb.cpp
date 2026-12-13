@@ -177,6 +177,12 @@ void descartarTodos() {
 void bucle() {
     int enVuelo = 0;
     int espera = 0;
+    // Llenar 50 ms de audio antes de empezar (como máximo 300 ms de espera)
+    const uint64_t minimo = static_cast<uint64_t>(gUsb.rate) * kBytesPerFrame / 20;
+    for (int e = 0; e < 300 && gUsb.running.load(); ++e) {
+        if (gUsb.wpos.load() - gUsb.rpos.load() >= minimo) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     while (gUsb.running.load()) {
         if (enVuelo == 0) {
             reseleccionar();

@@ -169,6 +169,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var nativeVol = 1f
     private var frameBytes = 4
     private var esperas = 0
+    private var monoUsb = false
     private val fx = FxAudioProcessor()
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
@@ -176,13 +177,14 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         val ch = inputFormat.channelCount
         val rate = inputFormat.sampleRate
         // USB directo solo para 16 bits estéreo; lo demás sigue por el motor nativo
-        val usb = NativeAudioBridge.usbMode && ch == 2 && enc == C.ENCODING_PCM_16BIT
+        val usb = NativeAudioBridge.usbMode && ch in 1..2 && enc == C.ENCODING_PCM_16BIT
         val supported = usb || (NativeAudioBridge.enabled && ch in 1..2 &&
             (enc == C.ENCODING_PCM_16BIT || enc == C.ENCODING_PCM_FLOAT))
 
         if (nativeOn) NativeAudioBridge.close()
         if (!usb) DacUsb.cerrarSesion()
         nativeOn = supported && NativeAudioBridge.open(rate, ch, enc == C.ENCODING_PCM_FLOAT, usb)
+        monoUsb = nativeOn && usb && ch == 1
         NativeAudioBridge.log("configure ${rate} Hz ch=$ch enc=$enc usb=$usb soportado=$supported abierto=$nativeOn")
         if (nativeOn) {
             NativeAudioBridge.lastExclusive = NativeAudioBridge.isExclusive()
@@ -204,7 +206,8 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         val remaining = buffer.remaining()
         if (remaining == 0) return true
         // Solo se acepta si el búfer del motor tiene lugar para todo el bloque
-        if (NativeAudioBridge.free() < remaining) {
+        val factor = if (monoUsb) 2 else 1
+        if (NativeAudioBridge.free() < remaining * factor) {
             if (++esperas % 500 == 1) NativeAudioBridge.log("espera: libre=${NativeAudioBridge.free()} bloque=$remaining")
             return false
         }
@@ -215,10 +218,27 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
             val copy = buffer.duplicate()
             copy.position(before)
             copy.get(bytes)
-            val out = if (nativeIs16 && !NativeAudioBridge.bypassFx) processPcm16(bytes) else bytes
+            val proc = if (nativeIs16 && !NativeAudioBridge.bypassFx) processPcm16(bytes) else bytes
+            val out = if (monoUsb) duplicarMono(proc) else proc
             NativeAudioBridge.write(out, out.size)
         }
         return done
+    }
+
+    // Convierte 16 bits mono a estéreo: cada muestra se repite en izquierda y derecha
+    private fun duplicarMono(src: ByteArray): ByteArray {
+        val dst = ByteArray(src.size * 2)
+        var o = 0
+        var i = 0
+        while (i + 1 < src.size) {
+            dst[o] = src[i]
+            dst[o + 1] = src[i + 1]
+            dst[o + 2] = src[i]
+            dst[o + 3] = src[i + 1]
+            o += 4
+            i += 2
+        }
+        return dst.copyOf(o)
     }
 
     private fun processPcm16(bytes: ByteArray): ByteArray {

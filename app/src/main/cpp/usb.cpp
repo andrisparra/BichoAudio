@@ -24,7 +24,7 @@ namespace {
 constexpr int kPacketsPerUrb = 8;       // 8 microframes = 1 ms
 constexpr int kUrbs = 8;                // 8 ms en vuelo
 constexpr int kBytesPerFrame = 4;       // 16 bits x 2 canales
-constexpr int kMaxFramesPerMicro = 13;  // hasta 96 kHz
+constexpr int kMaxFramesPerMicro = 64;  // hasta 512 kHz (176.4 kHz necesita 23)
 
 struct UrbBuf {
     std::vector<uint8_t> mem;

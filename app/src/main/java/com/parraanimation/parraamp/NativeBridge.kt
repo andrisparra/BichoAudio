@@ -1,5 +1,6 @@
 package com.parraanimation.parraamp
 
+import android.content.Context
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -12,8 +13,22 @@ import kotlin.math.min
 
 // Ajustes del puente con el motor de C++.
 object NativeAudioBridge {
-    // INTERRUPTOR: false = la app suena igual que siempre. true = el sonido sale por el motor de C++.
-    const val ENABLED = true
+    // Interruptor guardado en el teléfono: false = sonido normal, true = sonido por el motor de C++.
+    @Volatile var enabled = true
+        private set
+    private var loaded = false
+
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        enabled = ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).getBoolean("nativo", true)
+    }
+
+    fun setEnabled(ctx: Context, v: Boolean) {
+        loaded = true
+        enabled = v
+        ctx.getSharedPreferences("motor", Context.MODE_PRIVATE).edit().putBoolean("nativo", v).apply()
+    }
 
     private var handle = 0L
 
@@ -61,7 +76,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         val enc = inputFormat.pcmEncoding
         val ch = inputFormat.channelCount
-        val supported = NativeAudioBridge.ENABLED && ch in 1..2 &&
+        val supported = NativeAudioBridge.enabled && ch in 1..2 &&
             (enc == C.ENCODING_PCM_16BIT || enc == C.ENCODING_PCM_FLOAT)
         if (nativeOn) NativeAudioBridge.close()
         nativeOn = supported && NativeAudioBridge.open(inputFormat.sampleRate, ch, enc == C.ENCODING_PCM_FLOAT)

@@ -22,6 +22,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        NativeAudioBridge.load(this)
         FidelidacFx.init(this)
         // Una sola vez: borra los ajustes viejos guardados (música, mono, voz, etc.) que pudieron quedar activos
         val fxPrefs = getSharedPreferences("fx", Context.MODE_PRIVATE)

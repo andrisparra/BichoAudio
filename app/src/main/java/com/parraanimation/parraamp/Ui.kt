@@ -314,6 +314,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
             // Ecualizador: página que entra desde la derecha, pegada a la pantalla actual
             if (eqVisible) EqualizerOverlay(state, eqDrawer)
             if (DacState.visible) DacScreen()
+            if (AjustesState.visible) AjustesOverlay()
             VizNameBanner(
                 style = VizLive.style,
                 changed = VizLive.changed,

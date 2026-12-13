@@ -1,5 +1,6 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.text.style.TextAlign
 import com.parrasoftware.bichoaudio.ui.equalizer.EqualizerScreen as BichoEqualizerScreen
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -812,6 +813,7 @@ fun EqualizerScreen(state: PlayerState, drawer: EqualizerDrawer) {
                     }
             }
 
+            BasicText("Ajustes", modifier = Modifier.fillMaxWidth().clickable { AjustesState.visible = true }.padding(vertical = 16.dp), style = TextStyle(color = EqDim, fontSize = 14.sp, textAlign = TextAlign.Center))
             Spacer(Modifier.navigationBarsPadding().height(28.dp))
         }
 

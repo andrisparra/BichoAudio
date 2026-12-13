@@ -395,6 +395,7 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
         ExtraControls(accent = accent, onResetEq = { resetEq() })
         EasyTools(accent = accent, onPerfil = { guardarPerfil(it) })
         DacSection(accent = accent)
+        AjustesEntry(accent)
     }
     }
 

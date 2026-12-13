@@ -102,6 +102,10 @@ fun AjustesOverlay() {
             Text(resultadoDac, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp))
         }
 
+        TextButton(onClick = { DacDescriptores.volcar(ctx) { resultadoDac = it } }) {
+            Text("Leer descriptores del DAC (para registros)", color = Accent)
+        }
+
         Spacer(Modifier.weight(1f))
         TextButton(onClick = { AjustesState.visible = false }, modifier = Modifier.align(Alignment.End)) {
             Text("Cerrar", color = Accent)

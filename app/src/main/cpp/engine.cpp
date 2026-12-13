@@ -193,6 +193,11 @@ static aaudio_data_callback_result_t onData(AAudioStream*, void* userData, void*
 static aaudio_data_callback_result_t onRing(AAudioStream*, void* userData, void* audioData, int32_t numFrames) {
     Engine* e = static_cast<Engine*>(userData);
     uint8_t* out = static_cast<uint8_t*>(audioData);
+    static std::atomic<int> cbCalls{0};
+    if (cbCalls.fetch_add(1) % 500 == 0) {
+        __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "onRing llamadas=%d disponibles=%llu",
+            cbCalls.load(), static_cast<unsigned long long>(e->wpos.load() - e->rpos.load()));
+    }
     const size_t want = static_cast<size_t>(numFrames) * e->channels * e->bytesPerSample;
     if (e->flushPending.exchange(false)) {
         e->rpos.store(e->wpos.load(std::memory_order_acquire), std::memory_order_release);

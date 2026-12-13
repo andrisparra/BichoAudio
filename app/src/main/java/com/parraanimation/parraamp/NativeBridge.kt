@@ -1,5 +1,6 @@
 package com.parraanimation.parraamp
 
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.audio.AudioProcessor
@@ -52,6 +53,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var nativeOn = false
     private var nativeIs16 = false
     private var nativeVol = 1f
+    private var dbgCalls = 0
     private var frameBytes = 4
     // Los archivos de 16 bits pasan por los mismos efectos que en el camino normal
     private val fx = FxAudioProcessor()
@@ -63,6 +65,8 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
             (enc == C.ENCODING_PCM_16BIT || enc == C.ENCODING_PCM_FLOAT)
         if (nativeOn) NativeAudioBridge.close()
         nativeOn = supported && NativeAudioBridge.open(inputFormat.sampleRate, ch, enc == C.ENCODING_PCM_FLOAT)
+        Log.i("FidelidacBridge", "configure soportado=$supported abierto=$nativeOn rate=${inputFormat.sampleRate} ch=$ch enc=$enc")
+        if (nativeOn) NativeAudioBridge.setVolume(nativeVol)
         if (nativeOn) {
             nativeIs16 = enc == C.ENCODING_PCM_16BIT
             frameBytes = ch * (if (nativeIs16) 2 else 4)
@@ -78,15 +82,18 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         if (!nativeOn) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
 
+        dbgCalls++
         val start = buffer.position()
         // Solo se acepta lo que cabe en el búfer del motor, en frames completos
         val limitBytes = (min(buffer.remaining(), NativeAudioBridge.free()) / frameBytes) * frameBytes
+        if (dbgCalls % 200 == 1) Log.i("FidelidacBridge", "handleBuffer libre=${NativeAudioBridge.free()} restante=${buffer.remaining()} limite=$limitBytes")
         if (limitBytes <= 0) return false
 
         val slice = buffer.duplicate()
         slice.limit(start + limitBytes)
         super.handleBuffer(slice, presentationTimeUs, encodedAccessUnitCount)
         val consumed = slice.position() - start
+        if (dbgCalls % 200 == 1) Log.i("FidelidacBridge", "consumido=$consumed")
 
         if (consumed > 0) {
             val bytes = ByteArray(consumed)

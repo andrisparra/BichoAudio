@@ -108,6 +108,16 @@ object DacUsb {
         return Pair(conn.fileDescriptor, ep.address)
     }
 
+    // Vuelve a seleccionar la configuración de audio del DAC, para que no se pierda el canal
+    fun reactivarSesion(ctx: Context): Pair<Int, Int>? {
+        val c = sesion ?: return abrirSesion(ctx)
+        val intf = sesionIntf ?: return null
+        val ep = sesionEp ?: return null
+        val ok = c.setInterface(intf)
+        NativeAudioBridge.log("setInterface alt=${intf.alternateSetting}: $ok")
+        return if (ok) Pair(c.fileDescriptor, ep.address) else null
+    }
+
     // Cierra la sesión solo cuando ya no hay flujo activo
     fun cerrarSesion() {
         val c = sesion ?: return

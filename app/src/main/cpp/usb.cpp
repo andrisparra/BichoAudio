@@ -289,4 +289,9 @@ Java_com_parraanimation_parraamp_NativeEngine_usbStatus(JNIEnv* env, jobject) {
     return env->NewStringUTF(buf);
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_usbActive(JNIEnv*, jobject) {
+    return gUsb.running.load() ? JNI_TRUE : JNI_FALSE;
+}
+
 }  // extern "C"

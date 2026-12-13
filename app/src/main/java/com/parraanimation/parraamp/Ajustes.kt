@@ -109,6 +109,12 @@ fun AjustesOverlay() {
             Text(resultado, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp))
         }
 
+        TextButton(onClick = {
+            DiagUsb.guardar(ctx, NativeAudioBridge.diagTexto() + "\n" + NativeEngine.usbStatus()) { resultado = it }
+        }) {
+            Text("Guardar diagnóstico USB", color = Accent)
+        }
+
         Spacer(Modifier.weight(1f))
         TextButton(onClick = { AjustesState.visible = false }, modifier = Modifier.align(Alignment.End)) {
             Text("Cerrar", color = Accent)

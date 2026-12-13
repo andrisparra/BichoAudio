@@ -5,9 +5,13 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -39,19 +43,32 @@ struct UsbOut {
     std::atomic<bool> flushPending{false};
     std::atomic<bool> paused{false};
     std::atomic<bool> running{false};
+    std::atomic<uint64_t> enviados{0};
+    std::atomic<uint64_t> recibidos{0};
     std::thread th;
     uint64_t micro = 0;
+    // Vivo en el objeto global: el kernel nunca apunta a memoria liberada
+    std::vector<UrbBuf> bufs;
+    std::vector<bool> inflight;
 };
 
 UsbOut gUsb;
+std::mutex gErrMu;
+std::string gError;
 
-// Frames del microframe k. El promedio es exacto: rate / 8000 (44.1 kHz alterna 5 y 6 frames)
+void setError(const std::string& s) {
+    {
+        std::lock_guard<std::mutex> lk(gErrMu);
+        gError = s;
+    }
+    LOGE("%s", s.c_str());
+}
+
 int framesFor(uint64_t k, int rate) {
     return static_cast<int>((static_cast<uint64_t>(rate) * (k + 1)) / 8000 -
                             (static_cast<uint64_t>(rate) * k) / 8000);
 }
 
-// Copia bytes del búfer circular; si faltan, rellena con silencio
 void leerRing(uint8_t* dst, size_t bytes) {
     const uint64_t r = gUsb.rpos.load(std::memory_order_relaxed);
     const uint64_t w = gUsb.wpos.load(std::memory_order_acquire);
@@ -64,7 +81,8 @@ void leerRing(uint8_t* dst, size_t bytes) {
     gUsb.rpos.store(r + n, std::memory_order_release);
 }
 
-bool llenarYEnviar(UrbBuf& b) {
+bool llenarYEnviar(size_t idx) {
+    UrbBuf& b = gUsb.bufs[idx];
     if (gUsb.flushPending.exchange(false)) {
         gUsb.rpos.store(gUsb.wpos.load(std::memory_order_acquire), std::memory_order_release);
     }
@@ -74,7 +92,7 @@ bool llenarYEnviar(UrbBuf& b) {
         const int frames = framesFor(gUsb.micro++, gUsb.rate);
         const size_t bytes = static_cast<size_t>(frames) * kBytesPerFrame;
         if (gUsb.paused.load()) {
-            std::memset(b.audio.data() + off, 0, bytes);  // en pausa: silencio, sin consumir el búfer
+            std::memset(b.audio.data() + off, 0, bytes);
         } else {
             leerRing(b.audio.data() + off, bytes);
         }
@@ -90,35 +108,55 @@ bool llenarYEnviar(UrbBuf& b) {
     u->buffer_length = static_cast<int>(off);
     u->number_of_packets = kPacketsPerUrb;
     u->usercontext = &b;
-    return ioctl(gUsb.fd, USBDEVFS_SUBMITURB, u) == 0;
+    if (ioctl(gUsb.fd, USBDEVFS_SUBMITURB, u) != 0) {
+        setError(std::string("SUBMITURB: ") + strerror(errno));
+        return false;
+    }
+    gUsb.enviados++;
+    return true;
 }
 
 void bucle() {
-    std::vector<UrbBuf> bufs(kUrbs);
-    for (auto& b : bufs) {
-        b.mem.assign(sizeof(usbdevfs_urb) + kPacketsPerUrb * sizeof(usbdevfs_iso_packet_desc), 0);
-        b.audio.assign(kPacketsPerUrb * kMaxFramesPerMicro * kBytesPerFrame, 0);
-    }
     int enVuelo = 0;
-    for (auto& b : bufs) {
-        if (llenarYEnviar(b)) ++enVuelo;
-        else LOGE("SUBMITURB falló: %s", strerror(errno));
+    for (size_t i = 0; i < gUsb.bufs.size(); ++i) {
+        if (llenarYEnviar(i)) {
+            gUsb.inflight[i] = true;
+            ++enVuelo;
+        }
     }
+    int espera = 0;
     while (enVuelo > 0) {
         usbdevfs_urb* hecho = nullptr;
-        if (ioctl(gUsb.fd, USBDEVFS_REAPURB, &hecho) != 0) {
-            LOGE("REAPURB falló: %s", strerror(errno));
+        if (ioctl(gUsb.fd, USBDEVFS_REAPURBNDELAY, &hecho) != 0) {
+            if (errno == EAGAIN) {
+                if (++espera > 5000) {  // 5000 x 200 us = 1 s sin respuesta
+                    setError("sin respuesta del DAC durante 1 segundo");
+                    break;
+                }
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+                continue;
+            }
+            setError(std::string("REAPURB: ") + strerror(errno));
             break;
         }
+        espera = 0;
+        const size_t idx = static_cast<size_t>(static_cast<UrbBuf*>(hecho->usercontext) - gUsb.bufs.data());
+        gUsb.inflight[idx] = false;
         --enVuelo;
-        UrbBuf* b = static_cast<UrbBuf*>(hecho->usercontext);
-        if (hecho->status != 0) LOGE("estado URB %d", hecho->status);
-        if (gUsb.running.load() && llenarYEnviar(*b)) ++enVuelo;
+        gUsb.recibidos++;
+        if (hecho->status != 0) setError("estado URB " + std::to_string(hecho->status));
+        if (gUsb.running.load() && llenarYEnviar(idx)) {
+            gUsb.inflight[idx] = true;
+            ++enVuelo;
+        }
     }
+    for (size_t i = 0; i < gUsb.bufs.size(); ++i) {
+        if (gUsb.inflight[i]) ioctl(gUsb.fd, USBDEVFS_DISCARDURB, gUsb.bufs[i].urb());
+    }
+    gUsb.running.store(false);
     LOGI("flujo USB detenido");
 }
 
-// Pide al DAC la frecuencia del archivo en sus dos relojes programables (IDs 9 y 12)
 bool fijarReloj(int fd, int rate) {
     bool alguno = false;
     for (int clockId : {9, 12}) {
@@ -129,9 +167,9 @@ bool fijarReloj(int fd, int rate) {
             static_cast<uint8_t>((rate >> 24) & 0xFF),
         };
         usbdevfs_ctrltransfer ct{};
-        ct.bRequestType = 0x21;  // host -> dispositivo, clase, interfaz
-        ct.bRequest = 0x01;      // SET_CUR
-        ct.wValue = 0x0100;      // CS_SAMPLING_FREQ_CONTROL
+        ct.bRequestType = 0x21;
+        ct.bRequest = 0x01;
+        ct.wValue = 0x0100;
         ct.wIndex = static_cast<__u16>((clockId << 8) | 0);
         ct.wLength = 4;
         ct.timeout = 1000;
@@ -150,17 +188,30 @@ extern "C" {
 JNIEXPORT jboolean JNICALL
 Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd, jint endpoint, jint rate) {
     if (gUsb.running.load()) return JNI_FALSE;
+    if (gUsb.th.joinable()) gUsb.th.join();
     gUsb.fd = fd;
     gUsb.ep = endpoint;
     gUsb.rate = rate;
-    gUsb.cap = static_cast<size_t>(rate) * kBytesPerFrame * 2;  // 2 segundos
+    gUsb.cap = static_cast<size_t>(rate) * kBytesPerFrame * 2;
     gUsb.ring.assign(gUsb.cap, 0);
     gUsb.wpos.store(0);
     gUsb.rpos.store(0);
     gUsb.flushPending.store(false);
     gUsb.paused.store(false);
     gUsb.micro = 0;
-    if (!fijarReloj(fd, rate)) LOGE("no se pudo fijar el reloj a %d Hz", rate);
+    gUsb.enviados.store(0);
+    gUsb.recibidos.store(0);
+    gUsb.bufs.assign(kUrbs, UrbBuf{});
+    for (auto& b : gUsb.bufs) {
+        b.mem.assign(sizeof(usbdevfs_urb) + kPacketsPerUrb * sizeof(usbdevfs_iso_packet_desc), 0);
+        b.audio.assign(kPacketsPerUrb * kMaxFramesPerMicro * kBytesPerFrame, 0);
+    }
+    gUsb.inflight.assign(kUrbs, false);
+    {
+        std::lock_guard<std::mutex> lk(gErrMu);
+        gError.clear();
+    }
+    if (!fijarReloj(fd, rate)) setError("no se pudo fijar el reloj a " + std::to_string(rate) + " Hz");
     gUsb.running.store(true);
     gUsb.th = std::thread(bucle);
     return JNI_TRUE;
@@ -214,6 +265,28 @@ Java_com_parraanimation_parraamp_NativeEngine_usbFlush(JNIEnv*, jobject) {
 JNIEXPORT void JNICALL
 Java_com_parraanimation_parraamp_NativeEngine_usbPause(JNIEnv*, jobject, jboolean paused) {
     gUsb.paused.store(paused == JNI_TRUE);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_parraanimation_parraamp_NativeEngine_usbStatus(JNIEnv* env, jobject) {
+    std::string err;
+    {
+        std::lock_guard<std::mutex> lk(gErrMu);
+        err = gError;
+    }
+    const uint64_t w = gUsb.wpos.load();
+    const uint64_t r = gUsb.rpos.load();
+    char buf[512];
+    std::snprintf(buf, sizeof(buf),
+                  "activo=%d enviados=%llu recibidos=%llu cola=%llu de %llu pausa=%d error=%s",
+                  gUsb.running.load() ? 1 : 0,
+                  static_cast<unsigned long long>(gUsb.enviados.load()),
+                  static_cast<unsigned long long>(gUsb.recibidos.load()),
+                  static_cast<unsigned long long>(w - r),
+                  static_cast<unsigned long long>(gUsb.cap),
+                  gUsb.paused.load() ? 1 : 0,
+                  err.empty() ? "ninguno" : err.c_str());
+    return env->NewStringUTF(buf);
 }
 
 }  // extern "C"

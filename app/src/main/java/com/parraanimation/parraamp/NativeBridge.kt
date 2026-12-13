@@ -27,6 +27,16 @@ object NativeAudioBridge {
     private var appCtx: Context? = null
     private var handle = 0L
 
+    // Últimos eventos del puente, para el diagnóstico
+    private val eventos = ArrayDeque<String>()
+    fun log(s: String) {
+        synchronized(eventos) {
+            eventos.addLast(s)
+            while (eventos.size > 80) eventos.removeFirst()
+        }
+    }
+    fun diagTexto(): String = synchronized(eventos) { eventos.joinToString("\n") }
+
     // En BitPerfect o USB directo no se aplican efectos ni volumen en el motor
     val bypassFx: Boolean get() = bitPerfect || activeUsb
 
@@ -155,6 +165,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var nativeIs16 = false
     private var nativeVol = 1f
     private var frameBytes = 4
+    private var esperas = 0
     private val fx = FxAudioProcessor()
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
@@ -169,6 +180,7 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         if (nativeOn) NativeAudioBridge.close()
         if (!usb) DacUsb.cerrarSesion()
         nativeOn = supported && NativeAudioBridge.open(rate, ch, enc == C.ENCODING_PCM_FLOAT, usb)
+        NativeAudioBridge.log("configure ${rate} Hz ch=$ch enc=$enc usb=$usb soportado=$supported abierto=$nativeOn")
         if (nativeOn) {
             NativeAudioBridge.lastExclusive = NativeAudioBridge.isExclusive()
             nativeIs16 = enc == C.ENCODING_PCM_16BIT
@@ -189,7 +201,10 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         val remaining = buffer.remaining()
         if (remaining == 0) return true
         // Solo se acepta si el búfer del motor tiene lugar para todo el bloque
-        if (NativeAudioBridge.free() < remaining) return false
+        if (NativeAudioBridge.free() < remaining) {
+            if (++esperas % 500 == 1) NativeAudioBridge.log("espera: libre=${NativeAudioBridge.free()} bloque=$remaining")
+            return false
+        }
         val done = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         val consumed = buffer.position() - before
         if (consumed > 0) {

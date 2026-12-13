@@ -40,6 +40,7 @@ object NativeEngine {
     external fun usbPending(): Int
     external fun usbFlush()
     external fun usbPause(paused: Boolean)
+    external fun usbStatus(): String
 
     fun playPath(path: String): Long {
         val h = create()

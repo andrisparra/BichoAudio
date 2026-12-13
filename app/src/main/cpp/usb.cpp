@@ -115,6 +115,7 @@ bool llenarYEnviar(size_t idx) {
     if (ioctl(gUsb.fd, USBDEVFS_SUBMITURB, u) != 0) {
         const int err = errno;
         if (err == ENOENT) gUsb.necesitaAlt.store(true);
+        if (err == ENODEV) gUsb.running.store(false);  // el DAC ya no está conectado
         setError(std::string("SUBMITURB: ") + strerror(err));
         return false;
     }

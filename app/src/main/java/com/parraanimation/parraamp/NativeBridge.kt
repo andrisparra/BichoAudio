@@ -211,6 +211,14 @@ class NativeBridgeSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        // Si el DAC se desconectó, se cierra el flujo y la música sigue por la salida normal
+        if (nativeOn && NativeAudioBridge.activeUsb && !NativeEngine.usbActive()) {
+            NativeAudioBridge.log("DAC USB perdido, se usa la salida normal")
+            NativeAudioBridge.close()
+            DacUsb.cerrarSesion()
+            nativeOn = false
+            super.setVolume(nativeVol)
+        }
         if (!nativeOn) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         val before = buffer.position()
         val remaining = buffer.remaining()

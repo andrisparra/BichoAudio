@@ -1,6 +1,7 @@
 package com.parraanimation.parraamp
 
 import android.content.Context
+import android.os.PowerManager
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -25,6 +26,7 @@ object NativeAudioBridge {
 
     private var loaded = false
     private var appCtx: Context? = null
+    private var wake: PowerManager.WakeLock? = null
     private var handle = 0L
 
     // Frecuencia del flujo USB abierto (0 si no hay flujo USB)
@@ -95,6 +97,7 @@ object NativeAudioBridge {
             val inf = DacUsb.infoInterfaz()
             activeUsb = NativeEngine.usbOpen(s.first, s.second, rate, inf.first, inf.second)
             usbRate = if (activeUsb) rate else 0
+            if (activeUsb) mantenerDespierto()
             log("USB abierto a $rate Hz: $activeUsb")
             return activeUsb
         }
@@ -103,6 +106,20 @@ object NativeAudioBridge {
     }
 
     fun isExclusive(): Boolean = !activeUsb && handle != 0L && NativeEngine.isExclusive(handle)
+
+    // Mantiene el procesador activo mientras el USB directo suena, aunque la pantalla esté apagada
+    private fun mantenerDespierto() {
+        val c = appCtx ?: return
+        if (wake == null) {
+            wake = (c.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BichoAudio:usb")
+        }
+        wake?.let { if (!it.isHeld) it.acquire(4 * 60 * 60 * 1000L) }
+    }
+
+    private fun soltarDespierto() {
+        wake?.let { if (it.isHeld) it.release() }
+    }
 
     // Espera a que se toque lo pendiente (para no cortar el final) y cierra la salida actual
     fun close() {
@@ -115,6 +132,7 @@ object NativeAudioBridge {
             NativeEngine.usbClose()
             activeUsb = false
             usbRate = 0
+            soltarDespierto()
             return
         }
         if (handle == 0L) return

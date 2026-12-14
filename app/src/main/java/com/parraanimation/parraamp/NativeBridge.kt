@@ -199,6 +199,7 @@ class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var esperas = 0
     private var monoUsb = false
     private var curCh = 2
+    private var scratch = ByteArray(0)
     private val beat = BeatDetector()
     // Posición propia: frames que salen por el DAC desde el primer bloque
     private var haveBase = false
@@ -295,11 +296,15 @@ class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
             baseFrame = NativeEngine.usbFrames() + NativeEngine.usbPending() / 4
             haveBase = true
         }
-        val bytes = ByteArray(remaining)
-        buffer.get(bytes)
-        if (nativeIs16) beat.feed(bytes, bytes.size, curCh)
-        val out = if (monoUsb) duplicarMono(bytes) else bytes
-        NativeAudioBridge.write(out, out.size)
+        if (scratch.size < remaining) scratch = ByteArray(remaining * 2)
+        buffer.get(scratch, 0, remaining)
+        if (nativeIs16) beat.feed(scratch, remaining, curCh)
+        if (monoUsb) {
+            val out = duplicarMono(scratch.copyOf(remaining))
+            NativeAudioBridge.write(out, out.size)
+        } else {
+            NativeAudioBridge.write(scratch, remaining)
+        }
         return true
     }
 
@@ -365,6 +370,7 @@ class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         super.flush()
         haveBase = false
         endRequested = false
+        if (nativeOn && NativeAudioBridge.activeUsb) return  // USB: se mantiene el audio en cola
         if (nativeOn) {
             if (nativeIs16 && !NativeAudioBridge.bypassFx) fx.flush()
             NativeAudioBridge.flush()

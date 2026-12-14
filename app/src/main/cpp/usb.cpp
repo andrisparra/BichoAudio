@@ -14,6 +14,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 #define TAG "FidelidacUsb"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -189,6 +192,10 @@ void descartarTodos() {
 }
 
 void bucle() {
+    // Prioridad alta para el hilo que envía el audio, así otras apps no lo retrasan
+    const int tid = static_cast<int>(syscall(SYS_gettid));
+    if (setpriority(PRIO_PROCESS, tid, -19) != 0) LOGE("prioridad alta no concedida: %s", strerror(errno));
+    else LOGI("prioridad alta concedida");
     int enVuelo = 0;
     int espera = 0;
     // Llenar 300 ms de audio antes de empezar (como máximo 1 s de espera)

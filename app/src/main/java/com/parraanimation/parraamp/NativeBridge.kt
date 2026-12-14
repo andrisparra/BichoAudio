@@ -180,12 +180,18 @@ class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var frameBytes = 4
     private var esperas = 0
     private var monoUsb = false
+    private var curCh = 2
+    private val beat = BeatDetector()
     // Posición propia: frames que salen por el DAC desde el primer bloque
     private var haveBase = false
     private var baseUs = 0L
     private var baseFrame = 0L
     private var endRequested = false
     private val fx = FxAudioProcessor()
+
+    init {
+        beat.onBeat = { f -> NativeAudioBridge.log("golpe fuerza=${"%.2f".format(f)}") }
+    }
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         val enc = inputFormat.pcmEncoding
@@ -206,6 +212,8 @@ class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         monoUsb = nativeOn && usb && ch == 1
         NativeAudioBridge.log("configure ${rate} Hz ch=$ch enc=$enc usb=$usb soportado=$supported abierto=$nativeOn")
         if (nativeOn) {
+            curCh = ch
+            beat.configure(rate)
             NativeAudioBridge.lastExclusive = NativeAudioBridge.isExclusive()
             nativeIs16 = enc == C.ENCODING_PCM_16BIT
             frameBytes = ch * (if (nativeIs16) 2 else 4)
@@ -246,6 +254,7 @@ class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
             val copy = buffer.duplicate()
             copy.position(before)
             copy.get(bytes)
+            if (nativeIs16) beat.feed(bytes, bytes.size, curCh)
             val proc = if (nativeIs16 && !NativeAudioBridge.bypassFx) processPcm16(bytes) else bytes
             val out = if (monoUsb) duplicarMono(proc) else proc
             NativeAudioBridge.write(out, out.size)
@@ -270,6 +279,7 @@ class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         }
         val bytes = ByteArray(remaining)
         buffer.get(bytes)
+        if (nativeIs16) beat.feed(bytes, bytes.size, curCh)
         val out = if (monoUsb) duplicarMono(bytes) else bytes
         NativeAudioBridge.write(out, out.size)
         return true

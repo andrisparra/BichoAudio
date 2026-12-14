@@ -199,8 +199,8 @@ void bucle() {
     int enVuelo = 0;
     int espera = 0;
     // Llenar 300 ms de audio antes de empezar (como máximo 1 s de espera)
-    const uint64_t minimo = static_cast<uint64_t>(gUsb.rate) * kBytesPerFrame * 3 / 10;
-    for (int e = 0; e < 1000 && gUsb.running.load(); ++e) {
+    const uint64_t minimo = static_cast<uint64_t>(gUsb.rate) * kBytesPerFrame;  // 1 segundo
+    for (int e = 0; e < 1500 && gUsb.running.load(); ++e) {
         if (gUsb.wpos.load() - gUsb.rpos.load() >= minimo) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -274,7 +274,7 @@ Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd,
     gUsb.rate = rate;
     gUsb.intf = intf;
     gUsb.alt = alt;
-    gUsb.cap = static_cast<size_t>(rate) * kBytesPerFrame * 2;
+    gUsb.cap = static_cast<size_t>(rate) * kBytesPerFrame * 3;  // 3 segundos de margen
     gUsb.ring.assign(gUsb.cap, 0);
     gUsb.wpos.store(0);
     gUsb.rpos.store(0);

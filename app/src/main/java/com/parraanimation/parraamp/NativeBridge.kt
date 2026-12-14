@@ -231,7 +231,6 @@ class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         monoUsb = nativeOn && usb && ch == 1
         NativeAudioBridge.log("configure ${rate} Hz ch=$ch enc=$enc usb=$usb soportado=$supported abierto=$nativeOn")
         if (nativeOn) {
-            NativeAudioBridge.resume()  // cada canción nueva reanuda el canal (evita silencio por pausa pegada)
             curCh = ch
             beat.configure(rate)
             NativeAudioBridge.lastExclusive = NativeAudioBridge.isExclusive()

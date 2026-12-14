@@ -55,7 +55,7 @@ class PlaybackService : MediaSessionService() {
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
-                true
+                false  // no pausar cuando otra app (TikTok, vídeos...) pide el sonido
             )
             .setHandleAudioBecomingNoisy(true)
             .build()

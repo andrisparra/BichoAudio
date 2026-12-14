@@ -25,7 +25,7 @@
 namespace {
 
 constexpr int kPacketsPerUrb = 8;       // 8 microframes = 1 ms
-constexpr int kUrbs = 8;                // 8 ms en vuelo
+constexpr int kUrbs = 32;               // 32 ms en cola: tolera atrasos del sistema                // 8 ms en vuelo
 constexpr int kBytesPerFrame = 4;       // 16 bits x 2 canales
 constexpr int kMaxFramesPerMicro = 64;  // hasta 512 kHz (176.4 kHz necesita 23)
 

@@ -279,7 +279,7 @@ Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd,
     gUsb.wpos.store(0);
     gUsb.rpos.store(0);
     gUsb.flushPending.store(false);
-    gUsb.paused.store(false);
+    gUsb.paused.store(true);  // empieza en pausa: solo suena al recibir play
     gUsb.relojOk.store(false);
     gUsb.necesitaAlt.store(false);
     gUsb.micro = 0;

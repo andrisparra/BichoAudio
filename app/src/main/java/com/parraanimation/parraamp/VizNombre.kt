@@ -43,6 +43,9 @@ internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
     SpectrumStyle.LED_TWIN -> "LED Twin"
     SpectrumStyle.OFF -> "Off"
     SpectrumStyle.OFF_BLUR -> "Off · blurred background"
+    SpectrumStyle.HEART_EMMA -> "Emma Heart"
+    SpectrumStyle.HEART_NOAH -> "Noah Heart"
+    SpectrumStyle.HEART_MARY -> "Mary Heart"
     else -> s.name
 }
 

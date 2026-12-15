@@ -1,11 +1,5 @@
 package com.parraanimation.parraamp
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
 
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -58,7 +52,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.slideInVertically
@@ -68,8 +61,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -79,7 +70,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -104,7 +94,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.ImageBitmap
@@ -1552,30 +1541,31 @@ private fun StyleTwoInfo(
                 }
             }
         }
-        // Me gusta: corazón de ondas. Sin me gusta solo contorno; al darlo, se pinta rojo y luego queda blanco
-        val likeScale = remember { Animatable(1f) }
-        val likeColor = remember { Animatable(Color.White.copy(alpha = 0.8f)) }
+        // Me gusta: corazón de ondas. Sin me gusta solo contorno; al darlo se pinta rojo, rebota y queda blanco
+        val likeScale = remember { androidx.compose.animation.core.Animatable(1f) }
+        val likeMix = remember { androidx.compose.animation.core.Animatable(0f) }
         var likeVisto by remember { mutableStateOf(isFav) }
-        LaunchedEffect(isFav) {
+        androidx.compose.runtime.LaunchedEffect(isFav) {
             if (isFav == likeVisto) return@LaunchedEffect
             likeVisto = isFav
             if (isFav) {
-                likeColor.snapTo(Color(0xFFFF1A1A))
+                likeMix.snapTo(1f)
                 likeScale.snapTo(0.6f)
                 launch {
-                    likeScale.animateTo(1.25f, tween(180))
-                    likeScale.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 300f))
+                    likeScale.animateTo(1.25f, androidx.compose.animation.core.tween(180))
+                    likeScale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 300f))
                 }
-                likeColor.animateTo(Color.White, tween(900))
+                likeMix.animateTo(0f, androidx.compose.animation.core.tween(900))
             } else {
-                likeColor.snapTo(Color.White.copy(alpha = 0.8f))
+                likeMix.snapTo(0f)
             }
         }
+        val likeTint = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.8f), Color(0xFFFF1A1A), likeMix.value)
         IconButton(onClick = onFav, modifier = Modifier.align(Alignment.TopEnd).size(40.dp)) {
             Image(
                 painter = painterResource(if (isFav) R.drawable.heart_fill else R.drawable.heart_outline),
                 contentDescription = null,
-                colorFilter = ColorFilter.tint(likeColor.value),
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(likeTint),
                 modifier = Modifier.size(26.dp).graphicsLayer { scaleX = likeScale.value; scaleY = likeScale.value }
             )
         }

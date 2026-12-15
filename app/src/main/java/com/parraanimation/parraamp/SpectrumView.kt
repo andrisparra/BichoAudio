@@ -48,7 +48,7 @@ enum class SpectrumStyle(val label: String, val full: Boolean = false, val silen
     LED_GRADIENT("gradient", true), LED_CHECKER("checker", true), LED_TOPDOWN("topdown", true),
     LED_BLOOM("bloom", true), LED_AURORA("aurora", true), LED_PULSE("pulse", true),
     LED_SPARK("spark", true), LED_TWIN("twin", true),
-    HEART_RED("corazon_rojo", true), HEART_PORTADA("corazon_portada", true), HEART_CLAUDE("corazon_claude", true),
+    HEART_EMMA("Emma Heart", true), HEART_NOAH("Noah Heart", true), HEART_MARY("Mary Heart", true),
     OFF("off", silent = true),
     OFF_BLUR("offblur", silent = true);
 
@@ -158,9 +158,9 @@ fun SpectrumView(
             SpectrumStyle.LED_PULSE -> drawVLedPulse(bars, color)
             SpectrumStyle.LED_SPARK -> drawVLedSpark(bars, color)
             SpectrumStyle.LED_TWIN -> drawVLedTwin(bars, color)
-            SpectrumStyle.HEART_RED -> drawCorazonBarras(bars, color, 0)
-            SpectrumStyle.HEART_PORTADA -> drawCorazonBarras(bars, color, 1)
-            SpectrumStyle.HEART_CLAUDE -> drawCorazonBarras(bars, color, 2)
+            SpectrumStyle.HEART_EMMA -> drawCorazonBarras(bars, color, 0)
+            SpectrumStyle.HEART_NOAH -> drawCorazonBarras(bars, color, 1)
+            SpectrumStyle.HEART_MARY -> drawCorazonBarras(bars, color, 2)
             SpectrumStyle.OFF, SpectrumStyle.OFF_BLUR -> Unit
         }
     }

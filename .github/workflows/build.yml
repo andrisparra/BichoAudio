@@ -54,8 +54,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir -p out
-          for f in app/build/outputs/apk/release/*.apk; do cp "$f" out/BichoAudio-release.apk; done
-          for f in app/build/outputs/apk/debug/*.apk; do cp "$f" out/BichoAudio-debug.apk; done
+          for f in app/build/outputs/apk/release/*.apk; do cp "$f" out/Bitnamp-release.apk; done
+          for f in app/build/outputs/apk/debug/*.apk; do cp "$f" out/Bitnamp-debug.apk; done
       - name: Publicar APK en Release
         if: ${{ !cancelled() }}
         env:
@@ -63,10 +63,10 @@ jobs:
         run: |
           TAG="v${{ github.run_number }}"
           ARCHIVOS=""
-          [ -f out/BichoAudio-release.apk ] && ARCHIVOS="$ARCHIVOS out/BichoAudio-release.apk"
-          [ -f out/BichoAudio-debug.apk ] && ARCHIVOS="$ARCHIVOS out/BichoAudio-debug.apk"
+          [ -f out/Bitnamp-release.apk ] && ARCHIVOS="$ARCHIVOS out/Bitnamp-release.apk"
+          [ -f out/Bitnamp-debug.apk ] && ARCHIVOS="$ARCHIVOS out/Bitnamp-debug.apk"
           if [ -z "$ARCHIVOS" ]; then
             echo "No hay APK para publicar"
             exit 0
           fi
-          gh release create "$TAG" $ARCHIVOS --title "BichoAudio $TAG" --notes "Compilación automática"
+          gh release create "$TAG" $ARCHIVOS --title "Bitnamp $TAG" --notes "Compilación automática"

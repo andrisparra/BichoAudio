@@ -1,14 +1,20 @@
 package com.parraanimation.parraamp
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,71 +22,67 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-// Punto del ojo del bicho dentro del logo (0 = izquierda/arriba, 1 = derecha/abajo)
-private const val EYE_X = 0.5f
-private const val EYE_Y = 0.5f
-
-/**
- * Splash de carga: fondo de cuadrícula y logo. La cámara atraviesa muy rápido el ojo del bicho.
- * El logo crece por toda la pantalla (no solo dentro de su imagen), se desenfoca al acercarse
- * y se desvanece. Al terminar llama a [onFinished].
- */
+// Pantalla de carga: logo, aro de carga debajo, y fundido a la pantalla de reproducción.
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val logoIn = remember { Animatable(0f) }
-    val zoom = remember { Animatable(0f) }
-    val finished = rememberUpdatedState(onFinished)
+    val aro = remember { Animatable(0f) }
+    val salida = remember { Animatable(1f) }
+    val actualizado = rememberUpdatedState(onFinished)
+
+    val giro = rememberInfiniteTransition(label = "giro")
+    val angulo by giro.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+        label = "angulo"
+    )
 
     LaunchedEffect(Unit) {
-        logoIn.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
-        delay(1200)
-        zoom.animateTo(1f, tween(350, easing = FastOutLinearInEasing))
-        finished.value()
+        logoIn.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+        aro.animateTo(1f, tween(300))
+        delay(1600)
+        aro.animateTo(0f, tween(300))
+        salida.animateTo(0f, tween(550, easing = FastOutSlowInEasing))
+        actualizado.value()
     }
 
-    Box(Modifier.fillMaxSize()) {
-        // Fondo fijo de cuadrícula
-        Image(
-            painter = painterResource(R.drawable.splash_fondo),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = logoIn.value }
-        )
-
-        // Capa a tamaño de pantalla: el logo puede crecer hasta cubrirla completa
-        Box(
-            Modifier
-                .fillMaxSize()
-                .blur(radius = (20f * zoom.value).dp),
-            contentAlignment = Alignment.Center
-        ) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color.Black).alpha(salida.value),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(
-                painter = painterResource(R.drawable.bitnamp_heart),
-                contentDescription = "Bitnamp",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth(0.55f)
-                    .aspectRatio(1f)
-                    .graphicsLayer {
-                        val z = zoom.value
-                        val sc = (0.92f + 0.08f * logoIn.value) * (1f + 60f * z * z * z)
-                        transformOrigin = TransformOrigin(EYE_X, EYE_Y)
-                        scaleX = sc
-                        scaleY = sc
-                        val fade = ((z - 0.85f) / 0.15f).coerceIn(0f, 1f)
-                        alpha = logoIn.value * (1f - fade)
-                    }
+                painter = painterResource(R.drawable.splash_logo_bitnamp),
+                contentDescription = null,
+                modifier = Modifier.size(240.dp).alpha(logoIn.value)
             )
+            Spacer(Modifier.height(36.dp))
+            Canvas(modifier = Modifier.size(56.dp).alpha(aro.value)) {
+                val grosor = 4.dp.toPx()
+                drawArc(
+                    color = Color.White.copy(alpha = 0.2f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = Stroke(width = grosor)
+                )
+                drawArc(
+                    color = Color(0xFFFF1A1A),
+                    startAngle = angulo,
+                    sweepAngle = 110f,
+                    useCenter = false,
+                    style = Stroke(width = grosor, cap = StrokeCap.Round)
+                )
+            }
         }
     }
 }

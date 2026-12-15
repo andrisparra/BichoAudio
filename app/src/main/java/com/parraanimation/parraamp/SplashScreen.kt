@@ -26,7 +26,7 @@ import kotlinx.coroutines.delay
 
 // Punto del ojo del bicho dentro del logo (0 = izquierda/arriba, 1 = derecha/abajo)
 private const val EYE_X = 0.5f
-private const val EYE_Y = 0.55f
+private const val EYE_Y = 0.5f
 
 /**
  * Splash de carga: fondo de cuadrícula y logo. La cámara atraviesa muy rápido el ojo del bicho.
@@ -65,8 +65,8 @@ fun SplashScreen(onFinished: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(R.drawable.splash_bicho),
-                contentDescription = "BichoAudio",
+                painter = painterResource(R.drawable.bitnamp_heart),
+                contentDescription = "Bitnamp",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth(0.55f)

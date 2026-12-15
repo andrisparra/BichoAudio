@@ -38,7 +38,7 @@ class PlaybackService : MediaSessionService() {
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink? =
                 FidelidacAudioSink( // efectos en alta resolución + visualizador de espectro
-                    BichoAudioSink(DefaultAudioSink.Builder(context)
+                    BitnampAudio(DefaultAudioSink.Builder(context)
                         .setEnableFloatOutput(FidelidacFx.hiResFloat)
                         .setEnableAudioTrackPlaybackParams(false)
                         .setAudioProcessors(arrayOf<AudioProcessor>(FidelidacFx.processor))

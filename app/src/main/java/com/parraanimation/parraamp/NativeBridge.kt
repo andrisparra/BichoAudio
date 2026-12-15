@@ -112,7 +112,7 @@ object NativeAudioBridge {
         val c = appCtx ?: return
         if (wake == null) {
             wake = (c.getSystemService(Context.POWER_SERVICE) as PowerManager)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BichoAudio:usb")
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Bitnamp:usb")
         }
         wake?.let { if (!it.isHeld) it.acquire(4 * 60 * 60 * 1000L) }
     }
@@ -188,10 +188,10 @@ object NativeAudioBridge {
  * que sale se envía al motor de C++ (salida nativa o USB directo). El mostrador de Android va en silencio.
  */
 /**
- * BichoAudioSink: mostrador propio de BichoAudio. En modo USB directo envía la música al DAC
+ * BitnampAudio: mostrador propio de Bitnamp. En modo USB directo envía la música al DAC
  * y calcula su posición con los frames que realmente salen por USB. Sin modo USB, usa el mostrador de Android.
  */
-class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
+class BitnampAudio(sink: AudioSink) : ForwardingAudioSink(sink) {
     private var nativeOn = false
     private var nativeIs16 = false
     private var nativeVol = 1f
@@ -281,7 +281,7 @@ class BichoAudioSink(sink: AudioSink) : ForwardingAudioSink(sink) {
         return done
     }
 
-    // Modo USB directo: el bloque va al búfer del DAC; BichoAudio no usa el mostrador de Android
+    // Modo USB directo: el bloque va al búfer del DAC; Bitnamp no usa el mostrador de Android
     private fun handleUsb(buffer: ByteBuffer, pts: Long): Boolean {
         val remaining = buffer.remaining()
         if (remaining == 0) return true

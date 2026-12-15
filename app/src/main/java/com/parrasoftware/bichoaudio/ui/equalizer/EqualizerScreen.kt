@@ -519,7 +519,7 @@ private fun Banner(painter: Painter, saturation: Float, enabled: Boolean, onTogg
     ) {
         Image(
             painter = painter,
-            contentDescription = "BichoAudio Premium Equalizer",
+            contentDescription = "Bitnamp Premium Equalizer",
             contentScale = ContentScale.FillWidth,
             colorFilter = ColorFilter.colorMatrix(colorMatrix),
             modifier = Modifier.fillMaxSize()

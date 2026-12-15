@@ -283,8 +283,8 @@ private fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Image(
-                painter = painterResource(R.drawable.bichoaudio_logo),
-                contentDescription = "BichoAudio",
+                painter = painterResource(R.drawable.bitnamp_heart),
+                contentDescription = "Bitnamp",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .padding(start = 12.dp)

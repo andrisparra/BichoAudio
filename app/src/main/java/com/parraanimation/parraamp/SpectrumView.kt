@@ -158,9 +158,9 @@ fun SpectrumView(
             SpectrumStyle.LED_PULSE -> drawVLedPulse(bars, color)
             SpectrumStyle.LED_SPARK -> drawVLedSpark(bars, color)
             SpectrumStyle.LED_TWIN -> drawVLedTwin(bars, color)
-            SpectrumStyle.HEART_EMMA -> drawCorazonBarras(bars, color, 0)
-            SpectrumStyle.HEART_NOAH -> drawCorazonBarras(bars, color, 1)
-            SpectrumStyle.HEART_MARY -> drawCorazonBarras(bars, color, 2)
+            SpectrumStyle.HEART_EMMA -> drawEmmaHeart(bars, color)
+            SpectrumStyle.HEART_NOAH -> drawNoahHeart(bars, color)
+            SpectrumStyle.HEART_MARY -> drawMaryHeart(bars, color)
             SpectrumStyle.OFF, SpectrumStyle.OFF_BLUR -> Unit
         }
     }

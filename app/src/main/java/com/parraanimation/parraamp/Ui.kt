@@ -696,7 +696,7 @@ private fun PlayerScreen(
         if (level == 0) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
-            if (st.full && level == 0) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = if (st.name.startsWith("HEART")) Modifier.fillMaxSize().graphicsLayer { alpha = 1f } else Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
+            if (st.full && level == 0) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
         }
         // Carrusel de portadas: la de adelante es la que suena
         Box(

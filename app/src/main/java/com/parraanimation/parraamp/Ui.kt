@@ -1,5 +1,12 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
@@ -1545,12 +1552,31 @@ private fun StyleTwoInfo(
                 }
             }
         }
-        // Favorito: arriba a la derecha, junto a la línea de calidad
+        // Me gusta: corazón de ondas. Sin me gusta solo contorno; al darlo, se pinta rojo y luego queda blanco
+        val likeScale = remember { Animatable(1f) }
+        val likeColor = remember { Animatable(Color.White.copy(alpha = 0.8f)) }
+        var likeVisto by remember { mutableStateOf(isFav) }
+        LaunchedEffect(isFav) {
+            if (isFav == likeVisto) return@LaunchedEffect
+            likeVisto = isFav
+            if (isFav) {
+                likeColor.snapTo(Color(0xFFFF1A1A))
+                likeScale.snapTo(0.6f)
+                launch {
+                    likeScale.animateTo(1.25f, tween(180))
+                    likeScale.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 300f))
+                }
+                likeColor.animateTo(Color.White, tween(900))
+            } else {
+                likeColor.snapTo(Color.White.copy(alpha = 0.8f))
+            }
+        }
         IconButton(onClick = onFav, modifier = Modifier.align(Alignment.TopEnd).size(40.dp)) {
-            Icon(
-                if (isFav) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, null,
-                tint = if (isFav) Color(0xFFF3D468) else Color.White.copy(alpha = 0.8f),
-                modifier = Modifier.size(22.dp)
+            Image(
+                painter = painterResource(if (isFav) R.drawable.heart_fill else R.drawable.heart_outline),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(likeColor.value),
+                modifier = Modifier.size(26.dp).graphicsLayer { scaleX = likeScale.value; scaleY = likeScale.value }
             )
         }
         // Logo Hi-Res: a la derecha de los títulos, solo en canciones Hi-Res

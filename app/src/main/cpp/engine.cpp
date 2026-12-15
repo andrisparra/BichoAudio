@@ -200,6 +200,12 @@ static aaudio_data_callback_result_t onRing(AAudioStream*, void* userData, void*
             cbCalls.load(), static_cast<unsigned long long>(e->wpos.load() - e->rpos.load()));
     }
     const size_t want = static_cast<size_t>(numFrames) * e->channels * e->bytesPerSample;
+    // En pausa: silencio y se descarta lo que llegó, para que no suene el audio precargado al abrir
+    if (!e->playing.load()) {
+        std::memset(out, 0, want);
+        e->rpos.store(e->wpos.load(std::memory_order_acquire), std::memory_order_release);
+        return AAUDIO_CALLBACK_RESULT_CONTINUE;
+    }
     if (e->flushPending.exchange(false)) {
         e->rpos.store(e->wpos.load(std::memory_order_acquire), std::memory_order_release);
     }
@@ -416,12 +422,14 @@ Java_com_parraanimation_parraamp_NativeEngine_setOutputVolume(JNIEnv*, jobject, 
 JNIEXPORT void JNICALL
 Java_com_parraanimation_parraamp_NativeEngine_pauseOutput(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
-    if (e->stream) AAudioStream_requestPause(e->stream);
+    // El flujo sigue activo (vacía el búfer en silencio); solo se deja de sacar audio
+    e->playing.store(false);
 }
 
 JNIEXPORT void JNICALL
 Java_com_parraanimation_parraamp_NativeEngine_resumeOutput(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
+    e->playing.store(true);
     if (e->stream) AAudioStream_requestStart(e->stream);
 }
 

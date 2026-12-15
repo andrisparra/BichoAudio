@@ -48,7 +48,7 @@ enum class SpectrumStyle(val label: String, val full: Boolean = false, val silen
     LED_GRADIENT("gradient", true), LED_CHECKER("checker", true), LED_TOPDOWN("topdown", true),
     LED_BLOOM("bloom", true), LED_AURORA("aurora", true), LED_PULSE("pulse", true),
     LED_SPARK("spark", true), LED_TWIN("twin", true),
-    EMBER_RISE("Ember Rise", true), OCEAN_RIPPLE("Ocean Ripple", true), NEON_GRID("Neon Grid", true), STAR_FALL("Star Fall", true), VINYL_SPIN("Vinyl Spin", true), LIGHTNING("Lightning", true), RING_PULSE("Ring Pulse", true), AURORA_CURTAIN("Aurora Curtain", true), GLASS_BARS("Glass Bars", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
+    EMBER_RISE("Ember Rise", true), AURORA_CURTAIN("Aurora Curtain", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
     OFF("off", silent = true),
     OFF_BLUR("offblur", silent = true);
 
@@ -159,14 +159,7 @@ fun SpectrumView(
             SpectrumStyle.LED_SPARK -> drawVLedSpark(bars, color)
             SpectrumStyle.LED_TWIN -> drawVLedTwin(bars, color)
             SpectrumStyle.EMBER_RISE -> drawEmberRise(bars, color)
-            SpectrumStyle.OCEAN_RIPPLE -> drawOceanRipple(bars, color)
-            SpectrumStyle.NEON_GRID -> drawNeonGrid(bars, color)
-            SpectrumStyle.STAR_FALL -> drawStarFall(bars, color)
-            SpectrumStyle.VINYL_SPIN -> drawVinylSpin(bars, color)
-            SpectrumStyle.LIGHTNING -> drawLightning(bars, color)
-            SpectrumStyle.RING_PULSE -> drawRingPulse(bars, color)
             SpectrumStyle.AURORA_CURTAIN -> drawAuroraCurtain(bars, color)
-            SpectrumStyle.GLASS_BARS -> drawGlassBars(bars, color)
             SpectrumStyle.MOUNTAIN_PEAKS -> drawMountainPeaks(bars, color)
             SpectrumStyle.OFF, SpectrumStyle.OFF_BLUR -> Unit
         }

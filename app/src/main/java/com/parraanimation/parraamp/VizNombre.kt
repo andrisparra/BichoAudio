@@ -43,9 +43,16 @@ internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
     SpectrumStyle.LED_TWIN -> "LED Twin"
     SpectrumStyle.OFF -> "Off"
     SpectrumStyle.OFF_BLUR -> "Off · blurred background"
-    SpectrumStyle.HEART_EMMA -> "Emma Heart"
-    SpectrumStyle.HEART_NOAH -> "Noah Heart"
-    SpectrumStyle.HEART_MARY -> "Mary Heart"
+    SpectrumStyle.AURORA_MIRROR -> "Aurora Mirror"
+    SpectrumStyle.PULSE_SHRINK -> "Pulse Shrink"
+    SpectrumStyle.SPARK_RAIN -> "Spark Rain"
+    SpectrumStyle.TWIN_STAIRS -> "Twin Stairs"
+    SpectrumStyle.RADIAL_SHRINK -> "Radial Shrink"
+    SpectrumStyle.SPLIT_MIRROR -> "Split Mirror"
+    SpectrumStyle.CHECKER_FLIP -> "Checker Flip"
+    SpectrumStyle.TOP_DOWN_SOFT -> "Top Down Soft"
+    SpectrumStyle.GRADIENT_MIRROR -> "Gradient Mirror"
+    SpectrumStyle.DOTS_FLIP -> "Dots Flip"
     else -> s.name
 }
 

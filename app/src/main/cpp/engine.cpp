@@ -348,7 +348,7 @@ Java_com_parraanimation_parraamp_NativeEngine_openOutput(JNIEnv*, jobject, jlong
         return JNI_FALSE;
     }
     e->exclusiveOk.store(AAudioStream_getSharingMode(e->stream) == AAUDIO_SHARING_MODE_EXCLUSIVE);
-    // No arrancar aquí: el flujo empieza solo al recibir play
+    AAudioStream_requestStart(e->stream);
     return JNI_TRUE;
 }
 

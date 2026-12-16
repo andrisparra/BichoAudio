@@ -1,6 +1,7 @@
 package com.parraanimation.parraamp
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.infiniteRepeatable
@@ -9,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -27,16 +27,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-// Pantalla de carga: logo, aro de carga debajo, y fundido a la pantalla de reproducción.
+// Pantalla de carga: logo y aro de carga. Sin fondo propio para que el fundido a la app no deje pantalla negra.
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val logoIn = remember { Animatable(0f) }
     val aro = remember { Animatable(0f) }
-    val salida = remember { Animatable(1f) }
     val actualizado = rememberUpdatedState(onFinished)
 
     val giro = rememberInfiniteTransition(label = "giro")
@@ -48,26 +48,29 @@ fun SplashScreen(onFinished: () -> Unit) {
     )
 
     LaunchedEffect(Unit) {
-        logoIn.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
-        aro.animateTo(1f, tween(300))
-        delay(1600)
-        aro.animateTo(0f, tween(300))
-        salida.animateTo(0f, tween(550, easing = FastOutSlowInEasing))
+        logoIn.animateTo(1f, tween(800, easing = FastOutSlowInEasing))
+        aro.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+        delay(1400)
+        aro.animateTo(0f, tween(500, easing = FastOutLinearInEasing))
         actualizado.value()
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black).alpha(salida.value),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Image(
-                painter = painterResource(R.drawable.splash_logo_bitnamp),
+                painter = painterResource(R.drawable.splash_logo),
                 contentDescription = null,
                 modifier = Modifier.size(240.dp).alpha(logoIn.value)
             )
             Spacer(Modifier.height(36.dp))
-            Canvas(modifier = Modifier.size(56.dp).alpha(aro.value)) {
+            Canvas(
+                modifier = Modifier.size(56.dp).graphicsLayer {
+                    alpha = aro.value
+                    val escala = 0.85f + 0.15f * aro.value
+                    scaleX = escala
+                    scaleY = escala
+                }
+            ) {
                 val grosor = 4.dp.toPx()
                 drawArc(
                     color = Color.White.copy(alpha = 0.2f),

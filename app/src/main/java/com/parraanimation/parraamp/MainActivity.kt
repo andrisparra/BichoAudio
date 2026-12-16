@@ -45,9 +45,7 @@ class MainActivity : ComponentActivity() {
                     animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
                     label = "splash"
                 ) { splash ->
-                    androidx.compose.animation.Crossfade(targetState = splash, animationSpec = androidx.compose.animation.core.tween(durationMillis = 700)) { mostrarSplash ->
-                    androidx.compose.animation.Crossfade(targetState = mostrarSplash, animationSpec = androidx.compose.animation.core.tween(700)) { splash -> if (splash) SplashScreen(onFinished = { showSplash = false }) else Root(state) }
-                }
+                    if (splash) SplashScreen(onFinished = { showSplash = false }) else Root(state)
                 }
             }
         }

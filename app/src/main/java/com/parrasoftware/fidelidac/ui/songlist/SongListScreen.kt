@@ -283,7 +283,7 @@ private fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Image(
-                painter = painterResource(R.drawable.bitnamp_heart),
+                painter = painterResource(R.drawable.app_logo),
                 contentDescription = "Bitnamp",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier

@@ -24,7 +24,7 @@ import com.parraanimation.parraamp.ClipScreen
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Modifier.longPressDemo(onClick: () -> Unit): Modifier {
+fun Modifier.longPressDemo(songId: Any?, onClick: () -> Unit): Modifier {
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     var clipUri by remember { mutableStateOf<Uri?>(null) }
@@ -53,13 +53,18 @@ fun Modifier.longPressDemo(onClick: () -> Unit): Modifier {
     }
 
     val uri = clipUri
-    if (uri != null) {
+    if (uri != null && songId != null) {
         Dialog(onDismissRequest = { clipUri = null }) {
             Surface(Modifier.fillMaxSize()) {
                 ClipScreen(
                     videoUri = uri,
                     onUse = {
-                        Toast.makeText(context, "Clip listo (todavía no se guarda)", Toast.LENGTH_SHORT).show()
+                        val saved = ClipStore.save(context, songId, uri)
+                        Toast.makeText(
+                            context,
+                            if (saved) "Clip guardado" else "No se pudo guardar el clip",
+                            Toast.LENGTH_SHORT
+                        ).show()
                         clipUri = null
                     }
                 )
@@ -69,6 +74,12 @@ fun Modifier.longPressDemo(onClick: () -> Unit): Modifier {
 
     return this.combinedClickable(
         onClick = onClick,
-        onLongClick = { showMenu = true }
+        onLongClick = {
+            if (songId == null) {
+                Toast.makeText(context, "Solo se pueden agregar clips a canciones", Toast.LENGTH_SHORT).show()
+            } else {
+                showMenu = true
+            }
+        }
     )
 }

@@ -128,7 +128,7 @@ private fun GridCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit) 
     Column(
         Modifier
             .fillMaxWidth()
-            .longPressDemo(onClick = onClick)
+            .longPressDemo(songId = entry.songId, onClick = onClick)
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .padding(4.dp),

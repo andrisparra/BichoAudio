@@ -57,7 +57,7 @@ fun clipShift(): Dp {
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
         label = "clipShift"
     )
-    return shift
+    return shift.coerceAtLeast(0.dp)
 }
 
 /** Miniatura de la portada, junto a los títulos, mientras el clip está visible. */

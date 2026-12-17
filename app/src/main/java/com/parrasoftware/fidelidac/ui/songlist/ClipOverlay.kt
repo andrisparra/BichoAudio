@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -81,13 +82,12 @@ fun BoxScope.MiniClipSlot(mediaId: String) {
     }
 }
 
-/** Muestra el clip sobre la portada a los 5 segundos, con crossfade de entrada y salida. */
+/** Muestra el clip sobre la portada: la portada se desvanece para revelar el video. */
 @Composable
 fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
     val context = LocalContext.current
     val file = remember(songId) { ClipStore.fileFor(context, songId) }
     val hasClip = file.exists()
-    CrashLog.install(context)
     CrashLog.install(context)
 
     var elapsedMs by remember { mutableLongStateOf(0L) }
@@ -95,6 +95,10 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
     var ready by remember { mutableStateOf(false) }
     var clipFile by remember { mutableStateOf<File?>(null) }
     val fade = remember { Animatable(0f) }
+
+    val coverUri = remember(songId) {
+        songId.toLongOrNull()?.let { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it) }
+    }
 
     val active = showClip && hasClip && isFront
 
@@ -118,7 +122,7 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
         if (elapsedMs >= 5_000L) showClip = true
     }
 
-    // Cuando el clip está activo se carga; cuando se apaga, se desvanece y luego se libera.
+    // Cuando el clip está activo se carga; cuando se apaga, se libera al terminar el fade.
     LaunchedEffect(active) {
         if (active) {
             clipFile = file
@@ -128,7 +132,7 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
     }
 
     LaunchedEffect(active, ready) {
-        fade.animateTo(if (active && ready) 1f else 0f, tween(700))
+        fade.animateTo(if (active && ready) 1f else 0f, tween(900))
         if (!active) clipFile = null
     }
 
@@ -138,12 +142,20 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
     }
 
     clipFile?.let { f ->
-        ClipPlayer(
-            file = f,
-            playing = playing,
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade.value },
-            onReady = { ready = true }
-        )
+        Box(Modifier.fillMaxSize()) {
+            ClipPlayer(
+                file = f,
+                playing = playing,
+                modifier = Modifier.fillMaxSize(),
+                onReady = { ready = true }
+            )
+            // La portada queda encima y se desvanece para revelar el video
+            CoverImage(
+                uri = coverUri,
+                px = 800,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fade.value }
+            )
+        }
     }
 }
 

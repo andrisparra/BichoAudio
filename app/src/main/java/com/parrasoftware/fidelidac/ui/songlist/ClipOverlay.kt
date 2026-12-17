@@ -88,6 +88,7 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
     val file = remember(songId) { ClipStore.fileFor(context, songId) }
     val hasClip = file.exists()
     CrashLog.install(context)
+    CrashLog.install(context)
 
     var elapsedMs by remember { mutableLongStateOf(0L) }
     var showClip by remember { mutableStateOf(false) }

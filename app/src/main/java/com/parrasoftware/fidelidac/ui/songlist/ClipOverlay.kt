@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,16 +81,28 @@ fun BoxScope.MiniClipSlot(mediaId: String) {
     }
 }
 
-/** Muestra el clip de la canción sobre su portada, a partir de los 5 segundos de reproducción. */
+/** Muestra el clip sobre la portada a los 5 segundos, con crossfade de entrada y salida. */
 @Composable
 fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
     val context = LocalContext.current
     val file = remember(songId) { ClipStore.fileFor(context, songId) }
     val hasClip = file.exists()
 
-    var elapsedMs by remember(songId) { mutableLongStateOf(0L) }
-    var showClip by remember(songId) { mutableStateOf(false) }
+    var elapsedMs by remember { mutableLongStateOf(0L) }
+    var showClip by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    var clipFile by remember { mutableStateOf<File?>(null) }
+    val fade = remember { Animatable(0f) }
 
+    val active = showClip && hasClip && isFront
+
+    // Al cambiar de canción, empieza de nuevo el conteo.
+    LaunchedEffect(songId) {
+        elapsedMs = 0L
+        showClip = false
+    }
+
+    // Cuenta el tiempo solo mientras suena la canción de adelante.
     LaunchedEffect(songId, isFront, playing) {
         if (!isFront) {
             elapsedMs = 0L
@@ -102,32 +116,61 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
         if (elapsedMs >= 5_000L) showClip = true
     }
 
-    LaunchedEffect(showClip, isFront, hasClip) {
-        if (isFront) ClipUi.visible = showClip && hasClip
+    // Cuando el clip está activo se carga; cuando se apaga, se desvanece y luego se libera.
+    LaunchedEffect(active) {
+        if (active) {
+            clipFile = file
+        } else {
+            ready = false
+        }
     }
 
-    AnimatedVisibility(
-        visible = showClip && isFront && hasClip,
-        enter = fadeIn(tween(400)),
-        exit = fadeOut(tween(400))
-    ) {
-        ClipPlayer(file = file, playing = playing)
+    LaunchedEffect(active, ready) {
+        fade.animateTo(if (active && ready) 1f else 0f, tween(700))
+        if (!active) clipFile = null
+    }
+
+    // La miniatura junto a los títulos aparece al mismo tiempo que el video.
+    LaunchedEffect(isFront, active, ready) {
+        if (isFront) ClipUi.visible = active && ready
+    }
+
+    clipFile?.let { f ->
+        ClipPlayer(
+            file = f,
+            playing = playing,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade.value },
+            onReady = { ready = true }
+        )
     }
 }
 
 @Composable
-private fun ClipPlayer(file: File, playing: Boolean) {
+private fun ClipPlayer(
+    file: File,
+    playing: Boolean,
+    modifier: Modifier,
+    onReady: () -> Unit
+) {
     val context = LocalContext.current
     val player = remember(file) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
             volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
+            addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    onReady()
+                }
+            })
             prepare()
         }
     }
     DisposableEffect(player) {
-        onDispose { player.release() }
+        onDispose {
+            player.stop()
+            player.release()
+        }
     }
     LaunchedEffect(playing) {
         if (playing) player.play() else player.pause()
@@ -139,8 +182,10 @@ private fun ClipPlayer(file: File, playing: Boolean) {
                 this.player = player
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
             }
         },
-        modifier = Modifier.fillMaxSize()
+        modifier = modifier
     )
 }

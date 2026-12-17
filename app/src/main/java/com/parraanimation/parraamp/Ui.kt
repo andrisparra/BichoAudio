@@ -124,6 +124,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.sin
 import com.parrasoftware.fidelidac.ui.songlist.NowPlayingUi
+import com.parrasoftware.fidelidac.ui.songlist.ClipOverlay
 import com.parrasoftware.fidelidac.ui.songlist.PlayCounts
 import com.parrasoftware.fidelidac.ui.songlist.SongListScreen
 import com.parrasoftware.fidelidac.ui.songlist.UiSong
@@ -1069,6 +1070,7 @@ private fun StackCover(
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            ClipOverlay(songId = item.mediaId, isFront = index == round(carousel.pos).toInt(), playing = playing)
             CoverHiResBadge(visible = item.mediaId == badgeId)
         }
     }

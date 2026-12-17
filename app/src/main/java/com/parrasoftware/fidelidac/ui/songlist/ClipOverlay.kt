@@ -1,8 +1,10 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
 import android.content.ContentUris
+import android.graphics.Matrix
 import android.net.Uri
 import android.provider.MediaStore
+import android.view.TextureView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -38,9 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -82,7 +83,11 @@ fun BoxScope.MiniClipSlot(mediaId: String) {
     }
 }
 
-/** Muestra el clip sobre la portada: la portada se desvanece para revelar el video. */
+/**
+ * Clip sobre la portada.
+ * Segundo 5: el video empieza debajo. Segundo 7: la portada se desvanece y deja ver el video.
+ * Al pausar o cambiar de canción, la portada vuelve con fade.
+ */
 @Composable
 fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
     val context = LocalContext.current
@@ -92,6 +97,7 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
 
     var elapsedMs by remember { mutableLongStateOf(0L) }
     var showClip by remember { mutableStateOf(false) }
+    var coverHidden by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     var clipFile by remember { mutableStateOf<File?>(null) }
     val fade = remember { Animatable(0f) }
@@ -106,6 +112,7 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
     LaunchedEffect(songId) {
         elapsedMs = 0L
         showClip = false
+        coverHidden = false
     }
 
     // Cuenta el tiempo solo mientras suena la canción de adelante.
@@ -113,16 +120,18 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
         if (!isFront) {
             elapsedMs = 0L
             showClip = false
+            coverHidden = false
             return@LaunchedEffect
         }
-        while (playing && elapsedMs < 5_000L) {
+        while (playing && elapsedMs < 7_000L) {
             delay(100L)
             elapsedMs += 100L
         }
-        if (elapsedMs >= 5_000L) showClip = true
+        showClip = elapsedMs >= 5_000L
+        coverHidden = elapsedMs >= 7_000L
     }
 
-    // Cuando el clip está activo se carga; cuando se apaga, se libera al terminar el fade.
+    // El clip se prepara en el segundo 5, mientras la portada sigue visible.
     LaunchedEffect(active) {
         if (active) {
             clipFile = file
@@ -131,12 +140,14 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
         }
     }
 
-    LaunchedEffect(active, ready) {
-        fade.animateTo(if (active && ready) 1f else 0f, tween(900))
+    // La portada se desvanece en el segundo 7 si suena; vuelve al pausar o al salir.
+    LaunchedEffect(active, ready, coverHidden, playing) {
+        val showVideo = active && ready && coverHidden && playing
+        fade.animateTo(if (showVideo) 1f else 0f, tween(900))
         if (!active) clipFile = null
     }
 
-    // La miniatura junto a los títulos aparece al mismo tiempo que el video.
+    // La miniatura junto a los títulos aparece cuando el video ya está listo.
     LaunchedEffect(isFront, active, ready) {
         if (isFront) ClipUi.visible = active && ready
     }
@@ -159,6 +170,24 @@ fun ClipOverlay(songId: String, isFront: Boolean, playing: Boolean) {
     }
 }
 
+/** Datos compartidos entre el reproductor y la vista de video. */
+private class ClipViewHolder {
+    var texture: TextureView? = null
+    var videoW = 0
+    var videoH = 0
+}
+
+/** Escala el video para llenar la vista sin deformarlo (recorte centrado). */
+private fun cropFill(tv: TextureView, holder: ClipViewHolder) {
+    val vw = tv.width.toFloat()
+    val vh = tv.height.toFloat()
+    if (vw <= 0f || vh <= 0f || holder.videoW <= 0 || holder.videoH <= 0) return
+    val scale = maxOf(vw / holder.videoW, vh / holder.videoH)
+    val sx = holder.videoW * scale / vw
+    val sy = holder.videoH * scale / vh
+    tv.setTransform(Matrix().apply { setScale(sx, sy, vw / 2f, vh / 2f) })
+}
+
 @Composable
 private fun ClipPlayer(
     file: File,
@@ -167,6 +196,7 @@ private fun ClipPlayer(
     onReady: () -> Unit
 ) {
     val context = LocalContext.current
+    val holder = remember(file) { ClipViewHolder() }
     val player = remember(file) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
@@ -175,6 +205,12 @@ private fun ClipPlayer(
             addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() {
                     onReady()
+                }
+
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    holder.videoW = videoSize.width
+                    holder.videoH = videoSize.height
+                    holder.texture?.let { cropFill(it, holder) }
                 }
             })
             prepare()
@@ -190,14 +226,14 @@ private fun ClipPlayer(
         if (playing) player.play() else player.pause()
     }
 
+    // TextureView respeta el orden de capas de Compose: la portada puede taparlo y desvanecerse.
     AndroidView(
-        factory = {
-            PlayerView(it).apply {
-                this.player = player
-                useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        factory = { ctx ->
+            TextureView(ctx).apply {
+                isOpaque = false
+                holder.texture = this
+                player.setVideoTextureView(this)
+                addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cropFill(this, holder) }
             }
         },
         modifier = modifier

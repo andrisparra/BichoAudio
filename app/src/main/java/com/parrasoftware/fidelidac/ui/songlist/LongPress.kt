@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
+import com.parrasoftware.fidelidac.ClipScreen
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

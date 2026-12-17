@@ -125,6 +125,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.sin
 import com.parrasoftware.fidelidac.ui.songlist.NowPlayingUi
 import com.parrasoftware.fidelidac.ui.songlist.ClipOverlay
+import com.parrasoftware.fidelidac.ui.songlist.clipShift
+import com.parrasoftware.fidelidac.ui.songlist.MiniClipSlot
 import com.parrasoftware.fidelidac.ui.songlist.PlayCounts
 import com.parrasoftware.fidelidac.ui.songlist.SongListScreen
 import com.parrasoftware.fidelidac.ui.songlist.UiSong
@@ -858,6 +860,7 @@ private fun PlayerScreen(
                 // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
                 StyleTwoInfo(
                     text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: ""),
+                    mediaId = mediaId,
                     forward = forward,
                     info = infoState,
                     hiRes = hiRes,
@@ -1503,6 +1506,7 @@ private fun boxBlur(px: IntArray, w: Int, h: Int, r: Int) {
 @Composable
 private fun StyleTwoInfo(
     text: TrackText,
+    mediaId: String,
     forward: Boolean,
     info: InfoState,
     hiRes: Boolean,
@@ -1513,7 +1517,8 @@ private fun StyleTwoInfo(
     vizChanged: Int
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
-        Column(Modifier.fillMaxWidth().padding(end = 56.dp)) {
+        MiniClipSlot(mediaId = mediaId)
+        Column(Modifier.fillMaxWidth().padding(start = clipShift(), end = 56.dp)) {
             QualityInfo(info)
             AnimatedContent(
                 targetState = text,

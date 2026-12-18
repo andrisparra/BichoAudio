@@ -27,6 +27,8 @@ class PlaybackService : MediaSessionService() {
     private var xfadeExpectedId: String? = null
     private var xfadeStartMs = 0L
     private val fadeMs = 4000L
+    private var xfadeSpeed = 1f
+    private var speedFor: String? = null
 
     // Ritmo de cada canción, calculado en segundo plano antes de que suene
     private val grids = ConcurrentHashMap<String, BeatGrid>()
@@ -77,6 +79,16 @@ class PlaybackService : MediaSessionService() {
         val g = grids[next.mediaId]
         x.setMediaItem(next, g?.firstBeatMs ?: 0L)
         x.volume = 0f
+        // Igualar el tempo: la canción que entra va a la misma velocidad que la que sale (solo entre 80 % y 125 %)
+        val outTempo = (grids[main.currentMediaItem?.mediaId ?: ""]?.bpm ?: 0.0) * main.playbackParameters.speed
+        val inTempo = g?.bpm ?: 0.0
+        var ratio = 1.0
+        if (outTempo > 0 && inTempo > 0) {
+            val r = outTempo / inTempo
+            if (r in 0.8..1.25) ratio = r
+        }
+        x.setPlaybackSpeed(ratio.toFloat())
+        xfadeSpeed = ratio.toFloat()
         x.prepare()
         x.play()
         xfadePlayer = x
@@ -144,6 +156,8 @@ class PlaybackService : MediaSessionService() {
                             x.volume = k
                             if (k >= 1f) {
                                 val pos = x.currentPosition
+                                speedFor = xfadeExpectedId
+                                player.setPlaybackSpeed(xfadeSpeed)
                                 player.seekTo(player.nextMediaItemIndex, pos)
                                 player.volume = 1f
                                 endXfade()
@@ -178,6 +192,8 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 prefetchAround(player)
+                // Canción que no viene de la mezcla vuelve a velocidad normal
+                if (mediaItem?.mediaId != speedFor) player.setPlaybackSpeed(1f)
                 // Si el usuario cambió de canción durante el fundido, se cancela la superposición
                 if (xfadePlayer != null && mediaItem?.mediaId != xfadeExpectedId) {
                     endXfade()

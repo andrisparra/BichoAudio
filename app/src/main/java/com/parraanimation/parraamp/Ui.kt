@@ -561,6 +561,15 @@ private fun PlayerScreen(
         }
     }
 
+    // Portadas grandes de ±6 canciones alrededor de la posición, en segundo plano
+    val ctxGrandes = LocalContext.current
+    LaunchedEffect(round(carousel.pos).toInt(), covers.size) {
+        val uris = covers.mapNotNull { m ->
+            m.mediaId.toLongOrNull()?.let { id -> ContentUris.withAppendedId(audioCollection(), id) }
+        }
+        PortadasCache.precargarGrandes(ctxGrandes, uris, round(carousel.pos).toInt())
+    }
+
     // Entrar a búsqueda: el carrusel avanza una portada; la que suena se va hacia atrás y se junta con las demás
     fun enterBrowse() {
         browse = true
@@ -700,6 +709,14 @@ private fun PlayerScreen(
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
             if (st.full && level == 0) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 0.9f })
+        }
+        // Miniaturas de todas las canciones, en segundo plano
+        val ctxMini = LocalContext.current
+        LaunchedEffect(covers) {
+            val pares = covers.mapNotNull { m ->
+                m.mediaId.toLongOrNull()?.let { id -> id to ContentUris.withAppendedId(audioCollection(), id) }
+            }
+            PortadasCache.precargarMinis(ctxMini, pares, round(carousel.pos).toInt())
         }
         // Carrusel de portadas: la de adelante es la que suena
         Box(
@@ -1248,7 +1265,7 @@ private val infoCache = LruCache<Long, AudioInfo>(3000)
 
 // Al arrancar se piden muchas portadas y análisis de archivos a la vez y el teléfono se satura (se siente trabado).
 // Estas compuertas dejan pasar pocas tareas a la vez; el resto espera su turno.
-internal val coverGate = Semaphore(3)
+internal val coverGate = Semaphore(4)
 private val probeGate = Semaphore(2)
 
 /** Calidad ya analizada de una canción, o null si aún no se ha analizado (la usa la lista de canciones). */
@@ -1324,7 +1341,7 @@ private fun rateText(sr: Int): String? = when {
 
 
 
-private val artCache = object : LruCache<String, ImageBitmap>(96 * 1024 * 1024) {
+internal val artCache = object : LruCache<String, ImageBitmap>(96 * 1024 * 1024) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
 
@@ -1335,7 +1352,7 @@ private val artScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  * Pide una portada. La carga vive en su propio alcance: si la portada sale de pantalla
  * durante un deslizado, la carga termina igual y queda en el caché (no se vuelve a cargar).
  */
-private fun requestArt(ctx: Context, uri: Uri, px: Int): Deferred<ImageBitmap?> {
+internal fun requestArt(ctx: Context, uri: Uri, px: Int): Deferred<ImageBitmap?> {
     val key = "$uri@$px"
     artInFlight[key]?.let { return it }
     val d = artScope.async {
@@ -1349,12 +1366,12 @@ private fun requestArt(ctx: Context, uri: Uri, px: Int): Deferred<ImageBitmap?> 
 @Composable
 private fun rememberArt(uri: Uri?, px: Int, distance: () -> Int = { 0 }): ImageBitmap? {
     val ctx = LocalContext.current
-    return produceState<ImageBitmap?>(uri?.let { artCache.get("$it@$px") }, uri, px) {
+    return produceState<ImageBitmap?>(uri?.let { artCache.get("$it@$px") ?: PortadasCache.miniEnMemoria(it) }, uri, px) {
         value = if (uri == null) null else {
             val cached = artCache.get("$uri@$px")
             if (cached != null) cached else {
                 val d = distance()
-                if (d > 0) delay(90L * d) // las portadas de atrás esperan un poco: la de adelante carga primero
+                // sin espera fija: la cola de carga ya ordena las portadas
                 requestArt(ctx, uri, px).await()
             }
         }

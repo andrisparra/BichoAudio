@@ -1,42 +1,17 @@
-BichoAudio - Ecualizador conectado + AutoEQ + barra de vocales
-==============================================================
+ACTUALIZACIÓN: precarga de portadas (Bitnamp)
 
-Archivos incluidos (las rutas son las del proyecto):
-
-  app/src/main/java/com/parraanimation/parraamp/Fx.kt          (modificado)
-  app/src/main/java/com/parraanimation/parraamp/AutoEqLibrary.kt (nuevo)
-  app/src/main/java/com/parrasoftware/bichoaudio/ui/equalizer/EqualizerScreen.kt (reemplazado)
-  app/src/main/assets/headphone_iem_eq_presets.txt             (nuevo, 6013 audifonos)
-
-Pasos en Termux
----------------
-1. Copia el ZIP a la carpeta de Descargas (desde el explorador de archivos del telefono).
-
-2. Descomprimelo sobre el proyecto (sobrescribe solo estos 4 archivos):
-
-   cd ~
-   unzip -o ~/storage/downloads/BichoAudio_EQ.zip -d ~/BichoAudio
-
-3. Revisa que todo llego:
-
+1. Copia este ZIP a ~/BichoAudio y descomprímelo:
    cd ~/BichoAudio
-   ls app/src/main/assets/headphone_iem_eq_presets.txt
-   wc -l app/src/main/assets/headphone_iem_eq_presets.txt
+   unzip portadas_update.zip
+   (si unzip no existe: pkg install unzip)
 
-4. Sube los cambios a GitHub para que se compile en Actions:
+2. Aplica los cambios:
+   python3 aplicar_portadas.py
+   (si python3 no existe: pkg install python)
 
-   git add -A
-   git commit -m "EQ conectado al motor, AutoEQ y barra de vocales"
+3. Si dice "Listo", sube los cambios a GitHub como siempre:
+   git add .
+   git commit -m "Precarga de portadas"
    git push
 
-5. Si Actions marca error, copia el mensaje del paso "Build" y mandamelo.
-
-Notas
------
-- El preset AutoEQ no se guarda al cerrar la app. Los ajustes manuales si.
-- Con AutoEQ activo, las bandas quedan en gris. "Quitar AutoEQ" regresa a tus ajustes manuales.
-- Los presets FLAT, BASS, ROCK, POP, JAZZ y VOCAL son valores de ejemplo; se pueden cambiar en EqualizerScreen.kt (PresetGains).
-- La barra de vocales baja el canal central de la mezcla. Quita la voz cuando esta al centro, pero tambien se lleva algo de bajo y bombo.
-- El audio de 16 bits ahora usa dithering al convertir de vuelta a 16 bits.
-- AutoReverb no esta incluido porque aun no tiene funcion definida.
-- El archivo app/src/main/java/com/parraanimation/parraamp/AutoEqCatalog.kt (catalogo viejo de 4 perfiles) puede borrarse; ya no se usa en esta pantalla.
+Si aparece "Cambio no aplicado", no se modificó nada. Pégame el mensaje.

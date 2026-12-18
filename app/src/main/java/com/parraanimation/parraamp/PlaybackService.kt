@@ -19,12 +19,17 @@ import androidx.media3.session.MediaSessionService
 import java.util.concurrent.ConcurrentHashMap
 
 class PlaybackService : MediaSessionService() {
+    companion object {
+        @Volatile var instance: PlaybackService? = null
+    }
+
     @Volatile private var automixStop = false
     private var session: MediaSession? = null
 
-    // Automix: la siguiente canción se prepara 3 s antes y arranca exactamente en el golpe
+    // Automix: la siguiente canción se prepara antes y arranca exactamente en el golpe
     private var xfadePlayer: ExoPlayer? = null
     private var xfadeExpectedId: String? = null
+    private var xfadeIndex = -1
     private var xfadeStartMs = 0L    // 0 = lista pero aún no suena
     private var xfadeTarget = 0L     // posición de la canción que sale donde empieza la mezcla
     private var xfadeSpeed = 1f
@@ -62,15 +67,23 @@ class PlaybackService : MediaSessionService() {
         return g.firstBeatMs + n * g.periodMs
     }
 
+    // Primer golpe que cae después de la posición dada
+    private fun nextBeatMs(g: BeatGrid, pos: Long): Long {
+        if (pos <= g.firstBeatMs) return g.firstBeatMs
+        val n = (pos - g.firstBeatMs) / g.periodMs + 1
+        return g.firstBeatMs + n * g.periodMs
+    }
+
     private fun endXfade() {
         xfadePlayer?.let { try { it.stop(); it.release() } catch (e: Exception) { } }
         xfadePlayer = null
         xfadeExpectedId = null
+        xfadeIndex = -1
         xfadeStartMs = 0L
     }
 
-    private fun startXfade(main: Player, target: Long) {
-        val next = main.getMediaItemAt(main.nextMediaItemIndex)
+    private fun startXfade(main: Player, index: Int, target: Long) {
+        val next = main.getMediaItemAt(index)
         val g = grids[next.mediaId]
         // Igualar el tempo: solo si la diferencia está entre 80 % y 125 %
         val outTempo = (grids[main.currentMediaItem?.mediaId ?: ""]?.bpm ?: 0.0) * main.playbackParameters.speed
@@ -96,12 +109,26 @@ class PlaybackService : MediaSessionService() {
         x.prepare()
         xfadePlayer = x
         xfadeExpectedId = next.mediaId
+        xfadeIndex = index
         xfadeTarget = target
         xfadeStartMs = 0L
     }
 
+    // Llamado desde la pantalla cuando el usuario elige otra canción mientras suena una
+    fun requestMix(index: Int): Boolean {
+        val p = session?.player ?: return false
+        if (xfadePlayer != null || !p.isPlaying || p.playbackState != Player.STATE_READY) return false
+        if (index < 0 || index >= p.mediaItemCount || index == p.currentMediaItemIndex) return false
+        val pos = p.currentPosition
+        val g = grids[p.currentMediaItem?.mediaId ?: ""]
+        val target = if (g != null) nextBeatMs(g, pos) else pos
+        startXfade(p, index, target)
+        return true
+    }
+
     override fun onCreate() {
         super.onCreate()
+        instance = this
         NativeAudioBridge.load(this)
         FidelidacFx.init(this)
         // Una sola vez: borra los ajustes viejos guardados (música, mono, voz, etc.) que pudieron quedar activos
@@ -175,11 +202,12 @@ class PlaybackService : MediaSessionService() {
                             x.volume = k
                             if (k >= 1f) {
                                 val pos = x.currentPosition
+                                val idx = xfadeIndex
                                 speedFor = xfadeExpectedId
                                 player.setPlaybackSpeed(xfadeSpeed)
                                 rampFrom = xfadeSpeed
                                 rampStartMs = now
-                                player.seekTo(player.nextMediaItemIndex, pos)
+                                player.seekTo(idx, pos)
                                 player.volume = 1f
                                 endXfade()
                                 automixFading = false
@@ -192,7 +220,7 @@ class PlaybackService : MediaSessionService() {
                         val target = if (g != null && dur != C.TIME_UNSET) outBeatMs(g, dur) else dur - fadeMs
                         if (dur != C.TIME_UNSET && dur > 2 * fadeMs && pos >= target - 3000 &&
                             player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE) {
-                            startXfade(player, target)
+                            startXfade(player, player.nextMediaItemIndex, target)
                         } else {
                             // Primer fundido de entrada al empezar la canción
                             var v = 1f
@@ -217,7 +245,7 @@ class PlaybackService : MediaSessionService() {
                     endXfade()
                     player.volume = 1f
                 }
-                // Cambio manual: la velocidad vuelve a la normal de inmediato
+                // Cambio manual sin mezcla: la velocidad vuelve a la normal de inmediato
                 if (mediaItem?.mediaId != speedFor) {
                     rampFrom = 1f
                     player.setPlaybackSpeed(1f)
@@ -248,6 +276,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         automixStop = true
         endXfade()
         FidelidacFx.player = null

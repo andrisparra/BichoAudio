@@ -143,6 +143,14 @@ class PlayerState {
 
     fun play(tracks: List<Track>, index: Int) {
         val c = controller ?: return
+        if (c.isPlaying && !pausing) {
+            val tid = tracks.getOrNull(index)?.toMediaItem()?.mediaId
+            if (tid != null) {
+                for (j in 0 until c.mediaItemCount) {
+                    if (c.getMediaItemAt(j).mediaId == tid && PlaybackService.instance?.requestMix(j) == true) return
+                }
+            }
+        }
         val start = {
             setVol(c, 0f)
             c.setMediaItems(tracks.map { it.toMediaItem() }, index, 0L)
@@ -155,7 +163,11 @@ class PlayerState {
     }
 
     // Saltar a otra pista conservando el estado: si estaba en pausa, sigue en pausa
-    fun jumpTo(i: Int) { changeTrack { it.seekToDefaultPosition(i) } }
+    fun jumpTo(i: Int) {
+        val c = controller ?: return
+        if (c.isPlaying && !pausing && PlaybackService.instance?.requestMix(i) == true) return
+        changeTrack { it.seekToDefaultPosition(i) }
+    }
 
     fun removeAt(i: Int) { controller?.removeMediaItem(i) }
     fun togglePlay() {

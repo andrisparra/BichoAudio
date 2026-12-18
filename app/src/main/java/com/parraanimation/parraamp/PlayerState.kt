@@ -61,6 +61,7 @@ class PlayerState {
 
     fun connect(ctx: Context) {
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
+        appContext = ctx
         val f = MediaController.Builder(ctx, token).buildAsync()
         future = f
         f.addListener({

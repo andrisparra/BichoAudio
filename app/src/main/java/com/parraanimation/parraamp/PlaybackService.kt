@@ -18,6 +18,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
 class PlaybackService : MediaSessionService() {
+    @Volatile private var automixStop = false
     private var session: MediaSession? = null
 
     override fun onCreate() {
@@ -61,6 +62,32 @@ class PlaybackService : MediaSessionService() {
             .build()
         session = MediaSession.Builder(this, player).build()
         FidelidacFx.player = player
+        // Automix: baja el volumen al final de cada canción y lo sube al inicio de la siguiente
+        val automixHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var automixFading = false
+        val automixTick = object : Runnable {
+            override fun run() {
+                if (automixStop) return
+                try {
+                    val dur = player.duration
+                    if (player.isPlaying && dur != androidx.media3.common.C.TIME_UNSET && dur > 0) {
+                        val fadeMs = 4000L
+                        val pos = player.currentPosition
+                        val remaining = dur - pos
+                        var v = 1f
+                        if (player.hasNextMediaItem() && remaining < fadeMs) v = minOf(v, (remaining.toFloat() / fadeMs).coerceIn(0f, 1f))
+                        if (pos < fadeMs) v = minOf(v, (pos.toFloat() / fadeMs).coerceIn(0f, 1f))
+                        if (v < 1f || automixFading) {
+                            player.volume = v
+                            automixFading = v < 1f
+                        }
+                    }
+                } catch (e: Exception) { }
+                automixHandler.postDelayed(this, 50)
+            }
+        }
+        automixHandler.post(automixTick)
+
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 FidelidacFx.applyProfileFor(
@@ -89,6 +116,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        automixStop = true
         FidelidacFx.player = null
         session?.run { player.release(); release() }
         session = null

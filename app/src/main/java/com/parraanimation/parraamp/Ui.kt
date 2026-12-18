@@ -665,6 +665,7 @@ private fun PlayerScreen(
         snapshotFlow { settled }.first { it }
         delay(2000)
         logoOverlay = true
+        badgeReady = true
         blurOn = true
         logoAppear.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
         delay(400)
@@ -732,7 +733,6 @@ private fun PlayerScreen(
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor)
-            if (flatT.value < 0.5f) VoiceSlider(trackKey = mediaId, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp))
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -1542,7 +1542,7 @@ private fun StyleTwoInfo(
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         MiniClipSlot(mediaId = mediaId)
-        Column(Modifier.fillMaxWidth().padding(start = clipShift(), end = 56.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = clipShift(), end = 140.dp)) {
             QualityInfo(info)
             AnimatedContent(
                 targetState = text,
@@ -1556,9 +1556,9 @@ private fun StyleTwoInfo(
                 label = "textTwo"
             ) { t ->
                 val titleSize = when {
-                    t.title.length <= 16 -> 27.sp
-                    t.title.length <= 24 -> 23.sp
-                    else -> 20.sp
+                    t.title.length <= 16 -> 23.sp
+                    t.title.length <= 24 -> 20.sp
+                    else -> 17.sp
                 }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                     Text(
@@ -1566,7 +1566,7 @@ private fun StyleTwoInfo(
                         lineHeight = 31.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
                     )
                     Text(
-                        t.artist, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                        t.artist, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         lineHeight = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
                     )
                     Text(
@@ -1577,7 +1577,7 @@ private fun StyleTwoInfo(
             }
         }
         // Deslizador de voz, debajo del corazón
-        VoiceSlider(trackKey = mediaId, modifier = Modifier.align(Alignment.TopEnd).padding(top = 52.dp, end = 4.dp))
+        VoiceSlider(trackKey = mediaId, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 4.dp))
         // Me gusta: corazón de ondas. Sin me gusta solo contorno; al darlo se pinta rojo, rebota y queda blanco
         val likeScale = remember { androidx.compose.animation.core.Animatable(1f) }
         val likeMix = remember { androidx.compose.animation.core.Animatable(0f) }

@@ -53,7 +53,7 @@ object ClipUi {
 /** Desplazamiento de los títulos: se corren a la derecha cuando aparece la miniatura. */
 @Composable
 fun clipShift(): Dp {
-    val target = if (ClipUi.visible) 72.dp else 0.dp
+    val target = 0.dp
     val shift by animateDpAsState(
         targetValue = target,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
@@ -68,7 +68,7 @@ fun BoxScope.MiniClipSlot(mediaId: String) {
     val id = mediaId.toLongOrNull()
     AnimatedVisibility(
         visible = ClipUi.visible && id != null,
-        modifier = Modifier.align(Alignment.CenterStart),
+        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 62.dp),
         enter = fadeIn(tween(420)) +
             slideInHorizontally(tween(520)) { -it / 2 } +
             scaleIn(tween(520), initialScale = 0.7f),

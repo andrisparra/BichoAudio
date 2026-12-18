@@ -1,7 +1,10 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,9 +33,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-// Deslizador de voz (karaoke). Arriba = voz normal (100 %), abajo = sin voz (0 %).
-// Usa la misma perilla que el ecualizador: FidelidacFx.setVoice().
-// Al cambiar de canción vuelve a voz normal. Con BitPerfect activado se ve gris y no responde.
+// Botón de voz (karaoke). Cerrado: un botón pequeño con el icono del cantante.
+// Al tocarlo se despliega hacia arriba; arriba = voz normal, abajo = sin voz.
+// Se cierra solo tras 3 s sin tocarlo. Usa FidelidacFx.setVoice().
+// Al cambiar de canción vuelve a voz normal. Con BitPerfect se ve gris y no responde.
 @Composable
 fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier) {
     val bitPerfect by produceState(NativeAudioBridge.bitPerfect) {
@@ -43,11 +47,10 @@ fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier) {
     }
     val habilitado = !bitPerfect
 
-    // Empieza con el valor que ya tiene la app (no se reinicia al cambiar de carrusel)
     var voz by remember { mutableFloatStateOf(FidelidacFx.voiceGain.coerceIn(0f, 1f)) }
+    var abierto by remember { mutableStateOf(false) }
     val ultimaCancion = remember { mutableStateOf(trackKey) }
 
-    // Solo se reinicia cuando cambia la canción o al activar BitPerfect
     LaunchedEffect(trackKey, bitPerfect) {
         if (ultimaCancion.value != trackKey || bitPerfect) {
             voz = 1f
@@ -55,6 +58,20 @@ fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier) {
         }
         ultimaCancion.value = trackKey
     }
+
+    // Se cierra solo tras 3 s sin tocarlo (cada movimiento reinicia el tiempo)
+    LaunchedEffect(abierto, voz) {
+        if (abierto) {
+            delay(3000)
+            abierto = false
+        }
+    }
+
+    val altura by animateDpAsState(
+        targetValue = if (abierto) 180.dp else 44.dp,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 260f),
+        label = "alturaVoz"
+    )
 
     fun cambiar(v: Float) {
         if (!habilitado) return
@@ -65,12 +82,13 @@ fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier) {
     Box(
         modifier
             .width(44.dp)
-            .height(180.dp)
+            .height(altura)
             .alpha(if (habilitado) 1f else 0.35f)
             .clip(RoundedCornerShape(50))
             .background(Color(0xFF8FA39A))
-            .pointerInput(habilitado) {
-                if (!habilitado) return@pointerInput
+            .clickable(enabled = habilitado && !abierto) { abierto = true }
+            .pointerInput(abierto, habilitado) {
+                if (!abierto || !habilitado) return@pointerInput
                 detectVerticalDragGestures(
                     onDragStart = { p -> cambiar((1f - p.y / size.height).coerceIn(0f, 1f)) },
                     onVerticalDrag = { change, _ ->

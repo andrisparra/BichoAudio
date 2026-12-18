@@ -33,7 +33,7 @@ fun BoxWithConstraintsScope.CoverHiResBadge(visible: Boolean, cd: Boolean = fals
             painter = painterResource(if (cd) R.drawable.cd_quality_logo else R.drawable.hires_audio),
             contentDescription = "Hi-Res Audio",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(w * 0.155f)
+            modifier = Modifier.size(w * 0.105f)
         )
     }
 }

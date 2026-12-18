@@ -127,7 +127,7 @@ class PlayerState {
     private fun analizarBpm(c: Player) {
         val ruta = c.currentMediaItem?.localConfiguration?.uri?.path ?: return
         Thread {
-            val bpm = BpmAnalyzer.analyze(ruta)
+            val bpm = try { BpmAnalyzer.analyze(ruta) } catch (e: Throwable) { android.util.Log.e("BPM", "error", e); null }
             val texto = "BPM: " + (bpm?.let { Math.round(it).toString() } ?: "no detectado")
             main.post {
                 try {

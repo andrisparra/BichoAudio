@@ -570,6 +570,15 @@ private fun PlayerScreen(
         PortadasCache.precargarGrandes(ctxGrandes, uris, round(carousel.pos).toInt())
     }
 
+    // Portadas grandes de ±6 canciones alrededor de la posición, en segundo plano
+    val ctxGrandes = LocalContext.current
+    LaunchedEffect(round(carousel.pos).toInt(), covers.size) {
+        val uris = covers.mapNotNull { m ->
+            m.mediaId.toLongOrNull()?.let { id -> ContentUris.withAppendedId(audioCollection(), it) }
+        }
+        PortadasCache.precargarGrandes(ctxGrandes, uris, round(carousel.pos).toInt())
+    }
+
     // Entrar a búsqueda: el carrusel avanza una portada; la que suena se va hacia atrás y se junta con las demás
     fun enterBrowse() {
         browse = true
@@ -681,10 +690,12 @@ private fun PlayerScreen(
     var cdOverlay by remember { mutableStateOf(false) }
     val cdAppear = remember { Animatable(0f) }
     val cdZoom = remember { Animatable(0f) }
+    var cdBadgeFor by remember { mutableStateOf("") }
     var shownCdFor by remember { mutableStateOf("") }
     LaunchedEffect(mediaId, cdQuality) {
         blurOn = false
         cdOverlay = false
+        cdBadgeFor = ""
         cdAppear.snapTo(0f)
         cdZoom.snapTo(0f)
         if (!cdQuality || mediaId.isEmpty() || shownCdFor == mediaId) return@LaunchedEffect
@@ -697,6 +708,7 @@ private fun PlayerScreen(
         delay(400)
         cdZoom.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
         cdOverlay = false
+        cdBadgeFor = mediaId
         blurOn = false
     }
 
@@ -728,7 +740,8 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, "", Modifier.fillMaxSize(), inputOn = !vizHero)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor)
+            if (flatT.value < 0.5f) VoiceSlider(trackKey = mediaId, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp))
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -929,7 +942,8 @@ private fun CoverStack(
     scope: CoroutineScope,
     badgeId: String,
     modifier: Modifier,
-    inputOn: Boolean = true
+    inputOn: Boolean = true,
+    cdBadgeId: String = ""
 ) {
     val n = queue.size
     if (n == 0) return
@@ -982,7 +996,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId)
+                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId)
                 }
             }
         }
@@ -1035,7 +1049,8 @@ private fun StackCover(
     pauseScale: State<Float>,
     flatT: State<Float>,
     playing: Boolean,
-    badgeId: String
+    badgeId: String,
+    cdBadgeId: String
 ) {
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
@@ -1092,6 +1107,7 @@ private fun StackCover(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             ClipOverlay(songId = item.mediaId, isFront = index == round(carousel.pos).toInt(), playing = playing)
             CoverHiResBadge(visible = item.mediaId == badgeId)
+            CoverHiResBadge(visible = item.mediaId == cdBadgeId, cd = true)
         }
     }
 }
@@ -1569,6 +1585,8 @@ private fun StyleTwoInfo(
                 }
             }
         }
+        // Deslizador de voz, debajo del corazón
+        VoiceSlider(trackKey = mediaId, modifier = Modifier.align(Alignment.TopEnd).padding(top = 52.dp, end = 4.dp))
         // Me gusta: corazón de ondas. Sin me gusta solo contorno; al darlo se pinta rojo, rebota y queda blanco
         val likeScale = remember { androidx.compose.animation.core.Animatable(1f) }
         val likeMix = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -1595,34 +1613,6 @@ private fun StyleTwoInfo(
                 contentDescription = null,
                 colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(likeTint),
                 modifier = Modifier.size(26.dp).graphicsLayer { scaleX = likeScale.value; scaleY = likeScale.value }
-            )
-        }
-        // Logo Hi-Res: a la derecha de los títulos, solo en canciones Hi-Res
-        AnimatedVisibility(
-            visible = hiRes,
-            modifier = Modifier.align(Alignment.BottomEnd),
-            enter = fadeIn(tween(500, delayMillis = 200)) + scaleIn(initialScale = 0.8f, animationSpec = tween(500, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(250))
-        ) {
-            Image(
-                painter = painterResource(R.drawable.hires_logo_gold),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(44.dp)
-            )
-        }
-        // Logo CD QUALITY: misma posición que el Hi-Res, para canciones de 16 bits
-        AnimatedVisibility(
-            visible = cd && !hiRes,
-            modifier = Modifier.align(Alignment.BottomEnd),
-            enter = fadeIn(tween(500, delayMillis = 200)) + scaleIn(initialScale = 0.8f, animationSpec = tween(500, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(250))
-        ) {
-            Image(
-                painter = painterResource(R.drawable.cd_quality_logo),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.height(56.dp)
             )
         }
     }

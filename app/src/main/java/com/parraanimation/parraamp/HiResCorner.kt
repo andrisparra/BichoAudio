@@ -21,7 +21,7 @@ import androidx.compose.ui.res.painterResource
  * Medidas relativas al ancho de la portada (maxWidth).
  */
 @Composable
-fun BoxWithConstraintsScope.CoverHiResBadge(visible: Boolean) {
+fun BoxWithConstraintsScope.CoverHiResBadge(visible: Boolean, cd: Boolean = false) {
     val w = maxWidth
     AnimatedVisibility(
         visible = visible,
@@ -30,7 +30,7 @@ fun BoxWithConstraintsScope.CoverHiResBadge(visible: Boolean) {
         exit = fadeOut(tween(450, easing = FastOutSlowInEasing))
     ) {
         Image(
-            painter = painterResource(R.drawable.hires_audio),
+            painter = painterResource(if (cd) R.drawable.cd_quality_logo else R.drawable.hires_audio),
             contentDescription = "Hi-Res Audio",
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(w * 0.155f)

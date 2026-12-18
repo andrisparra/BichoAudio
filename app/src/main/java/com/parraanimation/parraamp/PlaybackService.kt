@@ -21,6 +21,38 @@ class PlaybackService : MediaSessionService() {
     @Volatile private var automixStop = false
     private var session: MediaSession? = null
 
+    // Automix con superposición: la siguiente canción suena en un segundo reproductor durante el fundido
+    private var xfadePlayer: ExoPlayer? = null
+    private var xfadeExpectedId: String? = null
+    private var xfadeStartMs = 0L
+    private val fadeMs = 4000L
+
+    private fun endXfade() {
+        xfadePlayer?.let { try { it.stop(); it.release() } catch (e: Exception) { } }
+        xfadePlayer = null
+        xfadeExpectedId = null
+    }
+
+    private fun startXfade(main: Player) {
+        val next = main.getMediaItemAt(main.nextMediaItemIndex)
+        val x = ExoPlayer.Builder(this)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                false
+            )
+            .build()
+        x.setMediaItem(next)
+        x.volume = 0f
+        x.prepare()
+        x.play()
+        xfadePlayer = x
+        xfadeExpectedId = next.mediaId
+        xfadeStartMs = System.currentTimeMillis()
+    }
+
     override fun onCreate() {
         super.onCreate()
         NativeAudioBridge.load(this)
@@ -62,24 +94,47 @@ class PlaybackService : MediaSessionService() {
             .build()
         session = MediaSession.Builder(this, player).build()
         FidelidacFx.player = player
-        // Automix: baja el volumen al final de cada canción y lo sube al inicio de la siguiente
+
+        // Automix: cuando quedan 4 s, la siguiente canción empieza en un segundo reproductor y se hace fundido cruzado
         val automixHandler = android.os.Handler(android.os.Looper.getMainLooper())
         var automixFading = false
         val automixTick = object : Runnable {
             override fun run() {
                 if (automixStop) return
                 try {
-                    val dur = player.duration
-                    if (player.isPlaying && dur != androidx.media3.common.C.TIME_UNSET && dur > 0) {
-                        val fadeMs = 4000L
+                    val x = xfadePlayer
+                    if (x != null) {
+                        if (!player.isPlaying) {
+                            endXfade()
+                            player.volume = 1f
+                        } else {
+                            val k = ((System.currentTimeMillis() - xfadeStartMs).toFloat() / fadeMs).coerceIn(0f, 1f)
+                            player.volume = 1f - k
+                            x.volume = k
+                            if (k >= 1f) {
+                                val pos = x.currentPosition
+                                player.seekToNextMediaItem()
+                                player.seekTo(pos)
+                                player.volume = 1f
+                                endXfade()
+                                automixFading = false
+                            }
+                        }
+                    } else if (player.isPlaying && player.playbackState == Player.STATE_READY) {
+                        val dur = player.duration
                         val pos = player.currentPosition
-                        val remaining = dur - pos
-                        var v = 1f
-                        if (player.hasNextMediaItem() && remaining < fadeMs) v = minOf(v, (remaining.toFloat() / fadeMs).coerceIn(0f, 1f))
-                        if (pos < fadeMs) v = minOf(v, (pos.toFloat() / fadeMs).coerceIn(0f, 1f))
-                        if (v < 1f || automixFading) {
-                            player.volume = v
-                            automixFading = v < 1f
+                        val rem = dur - pos
+                        if (dur != C.TIME_UNSET && dur > 2 * fadeMs && rem in 1..fadeMs &&
+                            player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE) {
+                            startXfade(player)
+                        } else {
+                            // Primer fundido de entrada al empezar la canción
+                            var v = 1f
+                            if (pos < fadeMs) v = (pos.toFloat() / fadeMs).coerceIn(0f, 1f)
+                            if (v < 1f || automixFading) {
+                                player.volume = v
+                                automixFading = v < 1f
+                            }
                         }
                     }
                 } catch (e: Exception) { }
@@ -90,6 +145,11 @@ class PlaybackService : MediaSessionService() {
 
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // Si el usuario cambió de canción durante el fundido, se cancela la superposición
+                if (xfadePlayer != null && mediaItem?.mediaId != xfadeExpectedId) {
+                    endXfade()
+                    player.volume = 1f
+                }
                 FidelidacFx.applyProfileFor(
                     mediaItem?.mediaId,
                     mediaItem?.mediaMetadata?.albumTitle?.toString(),
@@ -117,6 +177,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         automixStop = true
+        endXfade()
         FidelidacFx.player = null
         session?.run { player.release(); release() }
         session = null

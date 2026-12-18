@@ -113,8 +113,7 @@ class PlaybackService : MediaSessionService() {
                             x.volume = k
                             if (k >= 1f) {
                                 val pos = x.currentPosition
-                                player.seekToNextMediaItem()
-                                player.seekTo(pos)
+                                player.seekTo(player.nextMediaItemIndex, pos)
                                 player.volume = 1f
                                 endXfade()
                                 automixFading = false

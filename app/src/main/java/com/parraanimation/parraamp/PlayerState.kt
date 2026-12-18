@@ -121,6 +121,15 @@ class PlayerState {
         c.prepare()
     }
 
+    // Calcula el BPM de la canción que suena (solo para pruebas)
+    private fun analizarBpm(c: Player) {
+        val ruta = c.currentMediaItem?.localConfiguration?.uri?.path ?: return
+        Thread {
+            val bpm = BpmAnalyzer.analyze(ruta)
+            android.util.Log.d("BPM", "bpm=$bpm ruta=$ruta")
+        }.start()
+    }
+
     fun play(tracks: List<Track>, index: Int) {
         val c = controller ?: return
         val start = {
@@ -128,6 +137,7 @@ class PlayerState {
             c.setMediaItems(tracks.map { it.toMediaItem() }, index, 0L)
             c.prepare()
             c.play()
+            analizarBpm(c)
             fadeTo(1f, 450)
         }
         if (c.isPlaying && !pausing) fadeTo(0f, 180) { start() } else start()

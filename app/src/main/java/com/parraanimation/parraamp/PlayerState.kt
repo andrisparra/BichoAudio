@@ -32,6 +32,7 @@ class PlayerState {
     private var fadeTick: Runnable? = null
     private var vol = 1f
     private var pausing = false
+    var appContext: android.content.Context? = null
 
     var isPlaying by mutableStateOf(false); private set
     var item by mutableStateOf<MediaItem?>(null); private set
@@ -129,7 +130,7 @@ class PlayerState {
             val texto = "BPM: " + (bpm?.let { Math.round(it).toString() } ?: "no detectado")
             main.post {
                 try {
-                    val ctx = android.app.ActivityThread.currentApplication()
+                    val ctx = appContext ?: throw Exception("sin contexto")
                     android.widget.Toast.makeText(ctx, texto, android.widget.Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
                     Log.d("BPM", texto)

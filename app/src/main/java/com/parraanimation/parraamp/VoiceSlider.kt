@@ -33,12 +33,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-// Botón de voz (karaoke). Cerrado: un botón pequeño con el icono del cantante.
-// Al tocarlo se despliega hacia arriba; arriba = voz normal, abajo = sin voz.
-// Se cierra solo tras 3 s sin tocarlo. Usa FidelidacFx.setVoice().
-// Al cambiar de canción vuelve a voz normal. Con BitPerfect se ve gris y no responde.
+// Botón de voz (karaoke). Cerrado: botón pequeño con el icono del cantante.
+// Al tocarlo se despliega hacia arriba (hasta 130 dp). Arriba = voz normal, abajo = sin voz.
+// Avisa a la pantalla con onAbierto para ocultar el corazón. Se cierra solo tras 3 s sin tocarlo.
 @Composable
-fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier) {
+fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier, onAbierto: (Boolean) -> Unit = {}) {
     val bitPerfect by produceState(NativeAudioBridge.bitPerfect) {
         while (true) {
             value = NativeAudioBridge.bitPerfect
@@ -59,6 +58,8 @@ fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier) {
         ultimaCancion.value = trackKey
     }
 
+    LaunchedEffect(abierto) { onAbierto(abierto) }
+
     // Se cierra solo tras 3 s sin tocarlo (cada movimiento reinicia el tiempo)
     LaunchedEffect(abierto, voz) {
         if (abierto) {
@@ -68,7 +69,7 @@ fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier) {
     }
 
     val altura by animateDpAsState(
-        targetValue = if (abierto) 180.dp else 44.dp,
+        targetValue = if (abierto) 130.dp else 44.dp,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 260f),
         label = "alturaVoz"
     )

@@ -1098,7 +1098,6 @@ private fun StackCover(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             ClipOverlay(songId = item.mediaId, isFront = index == round(carousel.pos).toInt(), playing = playing)
             CoverHiResBadge(visible = item.mediaId == badgeId)
-            CoverHiResBadge(visible = item.mediaId == cdBadgeId, cd = true)
         }
     }
 }
@@ -1542,7 +1541,7 @@ private fun StyleTwoInfo(
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         MiniClipSlot(mediaId = mediaId)
-        Column(Modifier.fillMaxWidth().padding(start = clipShift(), end = 140.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = clipShift(), end = 100.dp)) {
             QualityInfo(info)
             AnimatedContent(
                 targetState = text,
@@ -1563,11 +1562,11 @@ private fun StyleTwoInfo(
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                     Text(
                         t.title, color = Color.White, fontSize = titleSize, fontWeight = FontWeight.Bold,
-                        lineHeight = 31.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
+                        lineHeight = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
                     )
                     Text(
                         t.artist, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                        lineHeight = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
+                        lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
                     )
                     Text(
                         t.album, color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp,
@@ -1576,8 +1575,11 @@ private fun StyleTwoInfo(
                 }
             }
         }
+        var vozAbierta by remember { mutableStateOf(false) }
         // Deslizador de voz, debajo del corazón
-        VoiceSlider(trackKey = mediaId, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 4.dp))
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 4.dp).size(44.dp, 130.dp)) {
+            VoiceSlider(trackKey = mediaId, modifier = Modifier.align(Alignment.BottomEnd), onAbierto = { vozAbierta = it })
+        }
         // Me gusta: corazón de ondas. Sin me gusta solo contorno; al darlo se pinta rojo, rebota y queda blanco
         val likeScale = remember { androidx.compose.animation.core.Animatable(1f) }
         val likeMix = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -1598,13 +1600,20 @@ private fun StyleTwoInfo(
             }
         }
         val likeTint = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.8f), Color(0xFFFF1A1A), likeMix.value)
-        IconButton(onClick = onFav, modifier = Modifier.align(Alignment.TopEnd).size(40.dp)) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !vozAbierta,
+            modifier = Modifier.align(Alignment.TopEnd),
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(350)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))
+        ) {
+        IconButton(onClick = onFav, modifier = Modifier.size(40.dp)) {
             Image(
                 painter = painterResource(if (isFav) R.drawable.heart_fill else R.drawable.heart_outline),
                 contentDescription = null,
                 colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(likeTint),
                 modifier = Modifier.size(26.dp).graphicsLayer { scaleX = likeScale.value; scaleY = likeScale.value }
             )
+        }
         }
     }
 }

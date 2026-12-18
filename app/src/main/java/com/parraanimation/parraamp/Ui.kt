@@ -570,15 +570,6 @@ private fun PlayerScreen(
         PortadasCache.precargarGrandes(ctxGrandes, uris, round(carousel.pos).toInt())
     }
 
-    // Portadas grandes de ±6 canciones alrededor de la posición, en segundo plano
-    val ctxGrandes = LocalContext.current
-    LaunchedEffect(round(carousel.pos).toInt(), covers.size) {
-        val uris = covers.mapNotNull { m ->
-            m.mediaId.toLongOrNull()?.let { id -> ContentUris.withAppendedId(audioCollection(), it) }
-        }
-        PortadasCache.precargarGrandes(ctxGrandes, uris, round(carousel.pos).toInt())
-    }
-
     // Entrar a búsqueda: el carrusel avanza una portada; la que suena se va hacia atrás y se junta con las demás
     fun enterBrowse() {
         browse = true

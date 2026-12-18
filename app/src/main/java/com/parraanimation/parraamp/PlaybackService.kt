@@ -22,15 +22,18 @@ class PlaybackService : MediaSessionService() {
     @Volatile private var automixStop = false
     private var session: MediaSession? = null
 
-    // Automix con superposición: la siguiente canción suena en un segundo reproductor durante el fundido
+    // Automix: la siguiente canción se prepara 3 s antes y arranca exactamente en el golpe
     private var xfadePlayer: ExoPlayer? = null
     private var xfadeExpectedId: String? = null
-    private var xfadeStartMs = 0L
-    private val fadeMs = 4000L
+    private var xfadeStartMs = 0L    // 0 = lista pero aún no suena
+    private var xfadeTarget = 0L     // posición de la canción que sale donde empieza la mezcla
     private var xfadeSpeed = 1f
     private var speedFor: String? = null
+    private var rampFrom = 1f        // velocidad de la que vuelve a la normal después de la mezcla
+    private var rampStartMs = 0L
+    private val rampMs = 8000L
+    private val fadeMs = 4000L
 
-    // Ritmo de cada canción, calculado en segundo plano antes de que suene
     private val grids = ConcurrentHashMap<String, BeatGrid>()
     private val pendingGrids = ConcurrentHashMap.newKeySet<String>()
 
@@ -63,10 +66,21 @@ class PlaybackService : MediaSessionService() {
         xfadePlayer?.let { try { it.stop(); it.release() } catch (e: Exception) { } }
         xfadePlayer = null
         xfadeExpectedId = null
+        xfadeStartMs = 0L
     }
 
-    private fun startXfade(main: Player) {
+    private fun startXfade(main: Player, target: Long) {
         val next = main.getMediaItemAt(main.nextMediaItemIndex)
+        val g = grids[next.mediaId]
+        // Igualar el tempo: solo si la diferencia está entre 80 % y 125 %
+        val outTempo = (grids[main.currentMediaItem?.mediaId ?: ""]?.bpm ?: 0.0) * main.playbackParameters.speed
+        val inTempo = g?.bpm ?: 0.0
+        var ratio = 1.0
+        if (outTempo > 0 && inTempo > 0) {
+            val r = outTempo / inTempo
+            if (r in 0.8..1.25) ratio = r
+        }
+        xfadeSpeed = ratio.toFloat()
         val x = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -76,24 +90,14 @@ class PlaybackService : MediaSessionService() {
                 false
             )
             .build()
-        val g = grids[next.mediaId]
         x.setMediaItem(next, g?.firstBeatMs ?: 0L)
+        x.setPlaybackSpeed(xfadeSpeed)
         x.volume = 0f
-        // Igualar el tempo: la canción que entra va a la misma velocidad que la que sale (solo entre 80 % y 125 %)
-        val outTempo = (grids[main.currentMediaItem?.mediaId ?: ""]?.bpm ?: 0.0) * main.playbackParameters.speed
-        val inTempo = g?.bpm ?: 0.0
-        var ratio = 1.0
-        if (outTempo > 0 && inTempo > 0) {
-            val r = outTempo / inTempo
-            if (r in 0.8..1.25) ratio = r
-        }
-        x.setPlaybackSpeed(ratio.toFloat())
-        xfadeSpeed = ratio.toFloat()
         x.prepare()
-        x.play()
         xfadePlayer = x
         xfadeExpectedId = next.mediaId
-        xfadeStartMs = System.currentTimeMillis()
+        xfadeTarget = target
+        xfadeStartMs = 0L
     }
 
     override fun onCreate() {
@@ -138,26 +142,43 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, player).build()
         FidelidacFx.player = player
 
-        // Automix: cuando quedan 4 s, la siguiente canción empieza en un segundo reproductor y se hace fundido cruzado
         val automixHandler = android.os.Handler(android.os.Looper.getMainLooper())
         var automixFading = false
         val automixTick = object : Runnable {
             override fun run() {
                 if (automixStop) return
                 try {
+                    val now = System.currentTimeMillis()
+                    // Después de la mezcla, la velocidad vuelve a la normal poco a poco
+                    if (rampFrom != 1f) {
+                        val k = ((now - rampStartMs).toFloat() / rampMs).coerceIn(0f, 1f)
+                        player.setPlaybackSpeed(rampFrom + (1f - rampFrom) * k)
+                        if (k >= 1f) rampFrom = 1f
+                    }
                     val x = xfadePlayer
                     if (x != null) {
-                        if (!player.isPlaying) {
+                        if (xfadeStartMs == 0L) {
+                            // Esperando el golpe: la siguiente arranca cuando la actual llegue a él
+                            if (!player.isPlaying) {
+                                endXfade()
+                                player.volume = 1f
+                            } else if (x.playbackState == Player.STATE_READY && player.currentPosition >= xfadeTarget) {
+                                x.play()
+                                xfadeStartMs = now
+                            }
+                        } else if (!player.isPlaying) {
                             endXfade()
                             player.volume = 1f
                         } else {
-                            val k = ((System.currentTimeMillis() - xfadeStartMs).toFloat() / fadeMs).coerceIn(0f, 1f)
+                            val k = ((now - xfadeStartMs).toFloat() / fadeMs).coerceIn(0f, 1f)
                             player.volume = 1f - k
                             x.volume = k
                             if (k >= 1f) {
                                 val pos = x.currentPosition
                                 speedFor = xfadeExpectedId
                                 player.setPlaybackSpeed(xfadeSpeed)
+                                rampFrom = xfadeSpeed
+                                rampStartMs = now
                                 player.seekTo(player.nextMediaItemIndex, pos)
                                 player.volume = 1f
                                 endXfade()
@@ -167,12 +188,11 @@ class PlaybackService : MediaSessionService() {
                     } else if (player.isPlaying && player.playbackState == Player.STATE_READY) {
                         val dur = player.duration
                         val pos = player.currentPosition
-                        val rem = dur - pos
                         val g = grids[player.currentMediaItem?.mediaId ?: ""]
                         val target = if (g != null && dur != C.TIME_UNSET) outBeatMs(g, dur) else dur - fadeMs
-                        if (dur != C.TIME_UNSET && dur > 2 * fadeMs && pos >= target &&
+                        if (dur != C.TIME_UNSET && dur > 2 * fadeMs && pos >= target - 3000 &&
                             player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE) {
-                            startXfade(player)
+                            startXfade(player, target)
                         } else {
                             // Primer fundido de entrada al empezar la canción
                             var v = 1f
@@ -192,12 +212,15 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 prefetchAround(player)
-                // Canción que no viene de la mezcla vuelve a velocidad normal
-                if (mediaItem?.mediaId != speedFor) player.setPlaybackSpeed(1f)
-                // Si el usuario cambió de canción durante el fundido, se cancela la superposición
-                if (xfadePlayer != null && mediaItem?.mediaId != xfadeExpectedId) {
+                // Si el usuario cambió de canción durante la preparación o el fundido, se cancela la mezcla
+                if (xfadePlayer != null && (mediaItem?.mediaId != xfadeExpectedId || xfadeStartMs == 0L)) {
                     endXfade()
                     player.volume = 1f
+                }
+                // Cambio manual: la velocidad vuelve a la normal de inmediato
+                if (mediaItem?.mediaId != speedFor) {
+                    rampFrom = 1f
+                    player.setPlaybackSpeed(1f)
                 }
                 FidelidacFx.applyProfileFor(
                     mediaItem?.mediaId,

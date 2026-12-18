@@ -12,8 +12,8 @@ object BpmAnalyzer {
     private const val MIN_BPM = 60.0
     private const val MAX_BPM = 200.0
 
-    fun analyzeUri(ctx: android.content.Context, uri: android.net.Uri, maxSeconds: Int = 60): Double? {
-        val decoded = decodeToMono({ it.setDataSource(ctx, uri, null) }, maxSeconds) ?: return null
+    fun analyzeUri(ctx: android.content.Context, uri: android.net.Uri, maxSeconds: Int = 30): Double? {
+        val decoded = decodeToMono({ it.setDataSource(ctx, uri, null) }, maxSeconds, 30) ?: return null
         val (samples, sampleRate) = decoded
         val onset = onsetEnvelope(samples)
         if (onset.size < 10) return null
@@ -30,7 +30,7 @@ object BpmAnalyzer {
         return estimateBpm(onset, fps)
     }
 
-    private fun decodeToMono(setSource: (MediaExtractor) -> Unit, maxSeconds: Int): Pair<FloatArray, Int>? {
+    private fun decodeToMono(setSource: (MediaExtractor) -> Unit, maxSeconds: Int, startSeconds: Int = 0): Pair<FloatArray, Int>? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -49,6 +49,9 @@ object BpmAnalyzer {
             if (trackIndex < 0 || format == null) return null
 
             extractor.selectTrack(trackIndex)
+            val durUs = format.getLong(MediaFormat.KEY_DURATION, 0L)
+            val startUs = if (durUs > (startSeconds + maxSeconds) * 1_000_000L) startSeconds * 1_000_000L else 0L
+            extractor.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             val sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
@@ -136,7 +139,7 @@ object BpmAnalyzer {
         while (bpm <= MAX_BPM) {
             val lag = (fps * 60.0 / bpm).toInt()
             if (lag < 1 || lag >= onset.size) {
-                bpm += 0.5
+                bpm += 0.25
                 continue
             }
             var score = 0.0
@@ -145,7 +148,7 @@ object BpmAnalyzer {
                 bestScore = score
                 bestBpm = bpm
             }
-            bpm += 0.5
+            bpm += 0.25
         }
         return bestBpm
     }

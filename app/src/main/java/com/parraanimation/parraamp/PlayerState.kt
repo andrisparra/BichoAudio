@@ -125,9 +125,10 @@ class PlayerState {
 
     // Calcula el BPM de la canción que suena y lo muestra en pantalla (solo para pruebas)
     private fun analizarBpm(c: Player) {
-        val ruta = c.currentMediaItem?.localConfiguration?.uri?.path ?: return
+        val uri0 = c.currentMediaItem?.localConfiguration?.uri ?: return
+        val ctx0 = appContext ?: return
         Thread {
-            val bpm = try { BpmAnalyzer.analyze(ruta) } catch (e: Throwable) { android.util.Log.e("BPM", "error", e); null }
+            val bpm = try { BpmAnalyzer.analyzeUri(ctx0, uri0) } catch (e: Throwable) { android.util.Log.e("BPM", "error", e); null }
             val texto = "BPM: " + (bpm?.let { Math.round(it).toString() } ?: "no detectado")
             main.post {
                 try {

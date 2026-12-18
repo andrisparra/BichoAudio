@@ -12,9 +12,17 @@ object BpmAnalyzer {
     private const val MIN_BPM = 60.0
     private const val MAX_BPM = 200.0
 
+    fun analyzeUri(ctx: android.content.Context, uri: android.net.Uri, maxSeconds: Int = 60): Double? {
+        val decoded = decodeToMono({ it.setDataSource(ctx, uri, null) }, maxSeconds) ?: return null
+        val (samples, sampleRate) = decoded
+        val onset = onsetEnvelope(samples)
+        if (onset.size < 10) return null
+        return estimateBpm(onset, sampleRate.toDouble() / HOP)
+    }
+
     /** Devuelve el BPM estimado, o null si no se pudo leer el audio. */
     fun analyze(path: String, maxSeconds: Int = 60): Double? {
-        val decoded = decodeToMono(path, maxSeconds) ?: return null
+        val decoded = decodeToMono({ it.setDataSource(path) }, maxSeconds) ?: return null
         val (samples, sampleRate) = decoded
         val onset = onsetEnvelope(samples)
         if (onset.size < 10) return null
@@ -22,11 +30,11 @@ object BpmAnalyzer {
         return estimateBpm(onset, fps)
     }
 
-    private fun decodeToMono(path: String, maxSeconds: Int): Pair<FloatArray, Int>? {
+    private fun decodeToMono(setSource: (MediaExtractor) -> Unit, maxSeconds: Int): Pair<FloatArray, Int>? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
-            extractor.setDataSource(path)
+            setSource(extractor)
             var trackIndex = -1
             var format: MediaFormat? = null
             for (i in 0 until extractor.trackCount) {

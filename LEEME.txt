@@ -1,17 +1,6 @@
-ACTUALIZACIÓN: precarga de portadas (Bitnamp)
+PULIDO (karaoke, corazón, títulos, miniatura, logo CD)
 
-1. Copia este ZIP a ~/BichoAudio y descomprímelo:
-   cd ~/BichoAudio
-   unzip portadas_update.zip
-   (si unzip no existe: pkg install unzip)
-
-2. Aplica los cambios:
-   python3 aplicar_portadas.py
-   (si python3 no existe: pkg install python)
-
-3. Si dice "Listo", sube los cambios a GitHub como siempre:
-   git add .
-   git commit -m "Precarga de portadas"
-   git push
-
-Si aparece "Cambio no aplicado", no se modificó nada. Pégame el mensaje.
+1. cd ~/BichoAudio
+2. unzip -o pulido_bitnamp.zip
+3. python3 aplicar_pulido.py
+4. Si dice "Listo": git add app ; git commit -m "Pulido" ; git push

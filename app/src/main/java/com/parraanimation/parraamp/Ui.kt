@@ -1541,7 +1541,7 @@ private fun StyleTwoInfo(
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         MiniClipSlot(mediaId = mediaId)
-        Column(Modifier.fillMaxWidth().padding(start = clipShift(), end = 100.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = clipShift(), end = 100.dp)) {
             QualityInfo(info)
             AnimatedContent(
                 targetState = text,
@@ -1582,7 +1582,7 @@ private fun StyleTwoInfo(
         }
         // Me gusta: corazón de ondas. Sin me gusta solo contorno; al darlo se pinta rojo, rebota y queda blanco
         val likeScale = remember { androidx.compose.animation.core.Animatable(1f) }
-        val likeMix = remember { androidx.compose.animation.core.Animatable(0f) }
+        val likeMix = remember { androidx.compose.animation.core.Animatable(if (isFav) 1f else 0f) }
         var likeVisto by remember { mutableStateOf(isFav) }
         androidx.compose.runtime.LaunchedEffect(isFav) {
             if (isFav == likeVisto) return@LaunchedEffect
@@ -1594,7 +1594,6 @@ private fun StyleTwoInfo(
                     likeScale.animateTo(1.25f, androidx.compose.animation.core.tween(180))
                     likeScale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 300f))
                 }
-                likeMix.animateTo(0f, androidx.compose.animation.core.tween(900))
             } else {
                 likeMix.snapTo(0f)
             }
@@ -1607,10 +1606,10 @@ private fun StyleTwoInfo(
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))
         ) {
         IconButton(onClick = onFav, modifier = Modifier.size(40.dp)) {
-            Image(
-                painter = painterResource(if (isFav) R.drawable.heart_fill else R.drawable.heart_outline),
+            androidx.compose.material3.Icon(
+                imageVector = if (isFav) androidx.compose.material.icons.Icons.Rounded.Favorite else androidx.compose.material.icons.Icons.Outlined.FavoriteBorder,
                 contentDescription = null,
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(likeTint),
+                tint = likeTint,
                 modifier = Modifier.size(26.dp).graphicsLayer { scaleX = likeScale.value; scaleY = likeScale.value }
             )
         }

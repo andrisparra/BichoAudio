@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import java.util.concurrent.ConcurrentHashMap
 
 class PlaybackService : MediaSessionService() {
     @Volatile private var automixStop = false
@@ -26,6 +27,35 @@ class PlaybackService : MediaSessionService() {
     private var xfadeExpectedId: String? = null
     private var xfadeStartMs = 0L
     private val fadeMs = 4000L
+
+    // Ritmo de cada canción, calculado en segundo plano antes de que suene
+    private val grids = ConcurrentHashMap<String, BeatGrid>()
+    private val pendingGrids = ConcurrentHashMap.newKeySet<String>()
+
+    private fun prefetch(item: MediaItem?) {
+        val id = item?.mediaId ?: return
+        val uri = item.localConfiguration?.uri ?: return
+        if (grids.containsKey(id) || !pendingGrids.add(id)) return
+        Thread {
+            try {
+                BpmAnalyzer.grid(this, uri)?.let { grids[id] = it }
+            } catch (e: Throwable) { }
+            pendingGrids.remove(id)
+        }.start()
+    }
+
+    private fun prefetchAround(p: Player) {
+        prefetch(p.currentMediaItem)
+        if (p.hasNextMediaItem()) prefetch(p.getMediaItemAt(p.nextMediaItemIndex))
+    }
+
+    // Último golpe antes de dejar 4 s para el fundido, alineado al ritmo de la canción
+    private fun outBeatMs(g: BeatGrid, dur: Long): Long {
+        val limit = dur - fadeMs - g.firstBeatMs
+        if (limit < 0) return dur - fadeMs
+        val n = limit / g.periodMs
+        return g.firstBeatMs + n * g.periodMs
+    }
 
     private fun endXfade() {
         xfadePlayer?.let { try { it.stop(); it.release() } catch (e: Exception) { } }
@@ -44,7 +74,8 @@ class PlaybackService : MediaSessionService() {
                 false
             )
             .build()
-        x.setMediaItem(next)
+        val g = grids[next.mediaId]
+        x.setMediaItem(next, g?.firstBeatMs ?: 0L)
         x.volume = 0f
         x.prepare()
         x.play()
@@ -123,7 +154,9 @@ class PlaybackService : MediaSessionService() {
                         val dur = player.duration
                         val pos = player.currentPosition
                         val rem = dur - pos
-                        if (dur != C.TIME_UNSET && dur > 2 * fadeMs && rem in 1..fadeMs &&
+                        val g = grids[player.currentMediaItem?.mediaId ?: ""]
+                        val target = if (g != null && dur != C.TIME_UNSET) outBeatMs(g, dur) else dur - fadeMs
+                        if (dur != C.TIME_UNSET && dur > 2 * fadeMs && pos >= target &&
                             player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE) {
                             startXfade(player)
                         } else {
@@ -144,6 +177,7 @@ class PlaybackService : MediaSessionService() {
 
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                prefetchAround(player)
                 // Si el usuario cambió de canción durante el fundido, se cancela la superposición
                 if (xfadePlayer != null && mediaItem?.mediaId != xfadeExpectedId) {
                     endXfade()

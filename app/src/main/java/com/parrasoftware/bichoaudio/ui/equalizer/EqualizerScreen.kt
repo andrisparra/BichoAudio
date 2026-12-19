@@ -265,13 +265,6 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
     val curve = remember(tick, gains.toList(), bass, treble, autoEqName) { buildResponseCurve() }
 
     Box(Modifier.fillMaxSize().background(Black)) {
-    // Visualizador de fondo, opaco para no afectar la lectura
-    SpectrumView(
-        style = VizLive.style,
-        isPlaying = VizLive.playing,
-        color = VizLive.color,
-        modifier = Modifier.fillMaxSize().alpha(0.25f)
-    )
     Column(
         modifier = modifier
             .fillMaxSize()

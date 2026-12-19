@@ -19,4 +19,14 @@
     <string name="eq_descansado">Ya descansé</string>
     <string name="eq_mantener_si">Mantener tono: sí</string>
     <string name="eq_mantener_no">Mantener tono: no</string>
+    <string name="eq_peak">Pico</string>
+    <string name="eq_vu">UV</string>
+    <string name="eq_speed">Velocidad</string>
+    <string name="eq_sleep_timer">Temporizador</string>
+    <string name="eq_profiles">Perfiles</string>
+    <string name="eq_no_dac">Ningún DAC USB conectado</string>
+    <string name="eq_dither_on">Dither: activo</string>
+    <string name="eq_shaping_no">Modelado: no</string>
+    <string name="eq_shaping_yes">Modelado: sí</string>
+    <string name="eq_update_dac">Actualizar DAC</string>
 </resources>

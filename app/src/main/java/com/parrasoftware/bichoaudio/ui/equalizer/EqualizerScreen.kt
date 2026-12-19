@@ -1035,7 +1035,7 @@ private fun DacSection(accent: Color) {
     ) {
         SectionLabel("DAC")
         Text(
-            dac?.productName?.toString() ?: "Ningún DAC USB conectado",
+            dac?.productName?.toString() ?: stringResource(R.string.eq_no_dac),
             color = Color.White,
             fontSize = 15.sp
         )
@@ -1048,18 +1048,18 @@ private fun DacSection(accent: Color) {
         Text(stringResource(R.string.eq_remuestreador), color = Muted, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
             AutoEqButton(
-                label = if (dither) "Dither: activo" else "Dither: apagado",
+                label = if (dither) stringResource(R.string.eq_dither_on) else "Dither: apagado",
                 active = dither,
                 accent = accent
             ) {
                 dither = !dither
                 BichoFX.setDither(dither)
             }
-            AutoEqButton(label = if (shaped) "Modelado: sí" else "Modelado: no", active = shaped, accent = accent) {
+            AutoEqButton(label = if (shaped) stringResource(R.string.eq_shaping_yes) else stringResource(R.string.eq_shaping_no), active = shaped, accent = accent) {
                 shaped = !shaped
                 BichoFX.setDitherShaped(shaped)
             }
-            AutoEqButton(label = "Actualizar DAC", active = false, accent = accent) { refresh++ }
+            AutoEqButton(label = stringResource(R.string.eq_update_dac), active = false, accent = accent) { refresh++ }
         }
     }
 }

@@ -19,4 +19,14 @@
     <string name="eq_descansado">I rested</string>
     <string name="eq_mantener_si">Keep pitch: yes</string>
     <string name="eq_mantener_no">Keep pitch: no</string>
+    <string name="eq_peak">Peak</string>
+    <string name="eq_vu">VU</string>
+    <string name="eq_speed">Speed</string>
+    <string name="eq_sleep_timer">Sleep timer</string>
+    <string name="eq_profiles">Profiles</string>
+    <string name="eq_no_dac">No USB DAC connected</string>
+    <string name="eq_dither_on">Dither: on</string>
+    <string name="eq_shaping_no">Noise shaping: no</string>
+    <string name="eq_shaping_yes">Noise shaping: yes</string>
+    <string name="eq_update_dac">Update DAC</string>
 </resources>

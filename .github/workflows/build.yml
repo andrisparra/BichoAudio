@@ -55,16 +55,18 @@ jobs:
         run: |
           mkdir -p out
           for f in app/build/outputs/apk/release/*.apk; do cp "$f" out/BichoAudio-release.apk; done
-      - name: Publicar APK en Release
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Calcular huella SHA-256
         run: |
-          TAG="v${{ github.run_number }}"
-          ARCHIVOS=""
-          [ -f out/BichoAudio-release.apk ] && ARCHIVOS="$ARCHIVOS out/BichoAudio-release.apk"
-          if [ -z "$ARCHIVOS" ]; then
-            echo "No hay APK para publicar"
-            exit 0
-          fi
-          gh release create "$TAG" $ARCHIVOS --title "BichoAudio $TAG" --notes "Compilación automática"
+          cd out
+          sha256sum BichoAudio-release.apk > BichoAudio-release.apk.sha256
+          echo "SHA-256 del APK:"
+          cat BichoAudio-release.apk.sha256
+      - name: Guardar APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: BichoAudio-release
+          path: |
+            out/BichoAudio-release.apk
+            out/BichoAudio-release.apk.sha256
+          retention-days: 30
+          if-no-files-found: error

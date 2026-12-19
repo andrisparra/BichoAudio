@@ -23,11 +23,11 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         NativeAudioBridge.load(this)
-        FidelidacFx.init(this)
+        BichoFX.init(this)
         // Una sola vez: borra los ajustes viejos guardados (música, mono, voz, etc.) que pudieron quedar activos
         val fxPrefs = getSharedPreferences("fx", Context.MODE_PRIVATE)
         if (!fxPrefs.getBoolean("reset_v7", false)) {
-            FidelidacFx.resetAll()
+            BichoFX.resetAll()
             fxPrefs.edit().putBoolean("reset_v7", true).apply()
         }
         // Ecualizador, graves, agudos, reverb y estéreo SIN conversión a float (la conversión causaba la distorsión en 16 bits)
@@ -37,16 +37,16 @@ class PlaybackService : MediaSessionService() {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink? =
-                FidelidacAudioSink( // efectos en alta resolución + visualizador de espectro
+                BichoAudioSink( // efectos en alta resolución + visualizador de espectro
                     BitnampAudio(DefaultAudioSink.Builder(context)
-                        .setEnableFloatOutput(FidelidacFx.hiResFloat)
+                        .setEnableFloatOutput(BichoFX.hiResFloat)
                         .setEnableAudioTrackPlaybackParams(false)
-                        .setAudioProcessors(arrayOf<AudioProcessor>(FidelidacFx.processor))
+                        .setAudioProcessors(arrayOf<AudioProcessor>(BichoFX.processor))
                         .build()),
-                    FidelidacFx.hiResFloat
+                    BichoFX.hiResFloat
                 )
         }
-        renderers.setEnableAudioFloatOutput(FidelidacFx.hiResFloat)
+        renderers.setEnableAudioFloatOutput(BichoFX.hiResFloat)
         // La velocidad la hace la plataforma (funciona también con salida en float y con alta resolución)
         renderers.setEnableAudioTrackPlaybackParams(false)
         val player = ExoPlayer.Builder(this, renderers)
@@ -60,23 +60,23 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         session = MediaSession.Builder(this, player).build()
-        FidelidacFx.player = player
+        BichoFX.player = player
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                FidelidacFx.applyProfileFor(
+                BichoFX.applyProfileFor(
                     mediaItem?.mediaId,
                     mediaItem?.mediaMetadata?.albumTitle?.toString(),
-                    FidelidacFx.outputKey(this@PlaybackService)
+                    BichoFX.outputKey(this@PlaybackService)
                 )
             }
         })
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         am.registerAudioDeviceCallback(object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-                FidelidacFx.applyProfileFor(null, null, FidelidacFx.outputKey(this@PlaybackService))
+                BichoFX.applyProfileFor(null, null, BichoFX.outputKey(this@PlaybackService))
             }
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-                FidelidacFx.applyProfileFor(null, null, FidelidacFx.outputKey(this@PlaybackService))
+                BichoFX.applyProfileFor(null, null, BichoFX.outputKey(this@PlaybackService))
             }
         }, null)
     }
@@ -89,7 +89,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        FidelidacFx.player = null
+        BichoFX.player = null
         session?.run { player.release(); release() }
         session = null
         super.onDestroy()

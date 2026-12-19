@@ -86,7 +86,7 @@ private fun kHz(hz: Int): String {
 fun DacScreen() {
     val ctx = LocalContext.current
     val salidas = remember { salidasDeAudio(ctx) }
-    var hiRes by remember { mutableStateOf(FidelidacFx.hiResFloat) }
+    var hiRes by remember { mutableStateOf(BichoFX.hiResFloat) }
     val perfiles = ctx.getSharedPreferences("dac_perfiles", Context.MODE_PRIVATE)
     val dacActual = salidas.firstOrNull { it.usb }?.nombre ?: ""
 
@@ -94,7 +94,7 @@ fun DacScreen() {
         if (dacActual.isNotEmpty() && perfiles.contains("hires_" + dacActual)) {
             val v = perfiles.getBoolean("hires_" + dacActual, false)
             hiRes = v
-            FidelidacFx.setHiResFloat(v)
+            BichoFX.setHiResFloat(v)
         }
     }
 
@@ -132,7 +132,7 @@ fun DacScreen() {
             activo = hiRes,
             onChange = { v ->
                 hiRes = v
-                FidelidacFx.setHiResFloat(v)
+                BichoFX.setHiResFloat(v)
                 if (dacActual.isNotEmpty()) perfiles.edit().putBoolean("hires_" + dacActual, v).apply()
             }
         )

@@ -18,7 +18,7 @@ import kotlin.math.max
  *    así que esos archivos se quedaban sin efectos; aquí se convierten a float, se procesan y se entregan.
  *    Los archivos de 16 bits siguen por el camino de siempre (FxAudioProcessor).
  */
-class FidelidacAudioSink(sink: AudioSink, private val floatOutput: Boolean) : ForwardingAudioSink(sink) {
+class BichoAudioSink(sink: AudioSink, private val floatOutput: Boolean) : ForwardingAudioSink(sink) {
     private val engine = FxEngine()
     private var convert = false
     private var inEncoding = C.ENCODING_INVALID

@@ -21,7 +21,7 @@ import kotlin.math.sqrt
 
 // Ajustes de sonido globales: valen para todas las canciones y se guardan en el teléfono.
 // La app y el servicio de reproducción viven en el mismo proceso, por eso comparten este objeto.
-object FidelidacFx {
+object BichoFX {
     const val EQ_BANDS = 10
     val EQ_FREQS = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
     // Tipos de banda: campana, shelf bajo, shelf alto, pasa-bajos, pasa-altos, notch
@@ -519,9 +519,9 @@ private fun setShelf(b: Biquad, rate: Int, f0: Double, gainDb: Double, high: Boo
 // Tipos de banda del ecualizador (fórmulas RBJ): campana, shelves, pasa-altos, pasa-bajos y notch
 private fun applyBand(b: Biquad, rate: Int, type: Int, f0: Double, gainDb: Double, q: Double) {
     when (type) {
-        FidelidacFx.TYPE_LOW_SHELF -> setShelf(b, rate, f0, gainDb, false)
-        FidelidacFx.TYPE_HIGH_SHELF -> setShelf(b, rate, f0, gainDb, true)
-        FidelidacFx.TYPE_LOW_PASS, FidelidacFx.TYPE_HIGH_PASS, FidelidacFx.TYPE_NOTCH -> setFilter(b, rate, f0, q, type)
+        BichoFX.TYPE_LOW_SHELF -> setShelf(b, rate, f0, gainDb, false)
+        BichoFX.TYPE_HIGH_SHELF -> setShelf(b, rate, f0, gainDb, true)
+        BichoFX.TYPE_LOW_PASS, BichoFX.TYPE_HIGH_PASS, BichoFX.TYPE_NOTCH -> setFilter(b, rate, f0, q, type)
         else -> setPeak(b, rate, f0, gainDb, q)
     }
 }
@@ -535,8 +535,8 @@ private fun setFilter(b: Biquad, rate: Int, f0: Double, q: Double, type: Int) {
     val b1: Double
     val b2: Double
     when (type) {
-        FidelidacFx.TYPE_LOW_PASS -> { b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2 }
-        FidelidacFx.TYPE_HIGH_PASS -> { b0 = (1 + cosw) / 2; b1 = -(1 + cosw); b2 = (1 + cosw) / 2 }
+        BichoFX.TYPE_LOW_PASS -> { b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2 }
+        BichoFX.TYPE_HIGH_PASS -> { b0 = (1 + cosw) / 2; b1 = -(1 + cosw); b2 = (1 + cosw) / 2 }
         else -> { b0 = 1.0; b1 = -2 * cosw; b2 = 1.0 } // notch
     }
     val a0 = 1 + alpha
@@ -586,7 +586,7 @@ private class Allpass(size: Int) {
 /**
  * El motor de efectos en sí: graves, agudos, ecualizador de 8 bandas, ensanchado estéreo y reverb.
  * Lo usan dos caminos: el procesador de audio de ExoPlayer (archivos de 16 bits) y la etapa propia de
- * FidelidacAudioSink (alta resolución), porque ExoPlayer no aplica procesadores con salida en float.
+ * BichoAudioSink (alta resolución), porque ExoPlayer no aplica procesadores con salida en float.
  */
 internal class FxEngine {
     private var channels = 2
@@ -621,8 +621,8 @@ internal class FxEngine {
     private val bassR = Biquad()
     private val trebL = Biquad()
     private val trebR = Biquad()
-    private val eqL = Array(FidelidacFx.EQ_BANDS) { Biquad() }
-    private val eqR = Array(FidelidacFx.EQ_BANDS) { Biquad() }
+    private val eqL = Array(BichoFX.EQ_BANDS) { Biquad() }
+    private val eqR = Array(BichoFX.EQ_BANDS) { Biquad() }
     private var combsL = emptyArray<Comb>()
     private var combsR = emptyArray<Comb>()
     private var apL = emptyArray<Allpass>()
@@ -653,43 +653,43 @@ internal class FxEngine {
 
     /** Se llama una vez por bloque de audio: si cambió algún ajuste, recalcula los filtros. */
     fun refresh() {
-        val v = FidelidacFx.version
+        val v = BichoFX.version
         if (v == seenVersion) return
         seenVersion = v
-        val bass = FidelidacFx.bassDb
-        val treble = FidelidacFx.trebleDb
-        val rev = FidelidacFx.reverb
-        feedback = FidelidacFx.reverbRoom
-        damp = FidelidacFx.reverbDamp
-        val st = FidelidacFx.stereo
-        val eq = FidelidacFx.eqDb
-        val pre = FidelidacFx.preampDb
+        val bass = BichoFX.bassDb
+        val treble = BichoFX.trebleDb
+        val rev = BichoFX.reverb
+        feedback = BichoFX.reverbRoom
+        damp = BichoFX.reverbDamp
+        val st = BichoFX.stereo
+        val eq = BichoFX.eqDb
+        val pre = BichoFX.preampDb
         var eqMax = 0f
         var eqFlat = true
         for (i in eq.indices) {
             val g = eq[i]
-            if (abs(g) >= 0.05f || FidelidacFx.eqType[i] != FidelidacFx.TYPE_PEAK) eqFlat = false
+            if (abs(g) >= 0.05f || BichoFX.eqType[i] != BichoFX.TYPE_PEAK) eqFlat = false
             eqMax = max(eqMax, g)
         }
-        voiceG = FidelidacFx.voiceGain
-        musicG = FidelidacFx.musicGain
-        monoOn = FidelidacFx.mono
-        val bal = FidelidacFx.balance
+        voiceG = BichoFX.voiceGain
+        musicG = BichoFX.musicGain
+        monoOn = BichoFX.mono
+        val bal = BichoFX.balance
         balL = if (bal > 0f) 1f - bal else 1f
         balR = if (bal < 0f) 1f + bal else 1f
-        spat = FidelidacFx.espacial
+        spat = BichoFX.espacial
         spatDelay = (spat * 0.010f * rate).toInt().coerceIn(0, spatBuf.size - 1)
-        bypass = !FidelidacFx.enabled || abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
-            voiceG == 1f && musicG == 1f && !monoOn && abs(pre) < 0.05f && !FidelidacFx.limiterOn && FidelidacFx.espacial == 0f && FidelidacFx.balance == 0f
+        bypass = !BichoFX.enabled || abs(bass) < 0.05f && abs(treble) < 0.05f && rev < 0.005f && st < 0.005f && eqFlat &&
+            voiceG == 1f && musicG == 1f && !monoOn && abs(pre) < 0.05f && !BichoFX.limiterOn && BichoFX.espacial == 0f && BichoFX.balance == 0f
         setShelf(bassL, rate, 120.0, bass.toDouble(), false)
         setShelf(bassR, rate, 120.0, bass.toDouble(), false)
         setShelf(trebL, rate, 6000.0, treble.toDouble(), true)
         setShelf(trebR, rate, 6000.0, treble.toDouble(), true)
-        for (i in 0 until FidelidacFx.EQ_BANDS) {
-            val f = FidelidacFx.eqFreq[i].toDouble()
+        for (i in 0 until BichoFX.EQ_BANDS) {
+            val f = BichoFX.eqFreq[i].toDouble()
             val g = eq[i].toDouble()
-            val q = FidelidacFx.eqQ[i].toDouble()
-            val t = FidelidacFx.eqType[i]
+            val q = BichoFX.eqQ[i].toDouble()
+            val t = BichoFX.eqType[i]
             applyBand(eqL[i], rate, t, f, g, q)
             applyBand(eqR[i], rate, t, f, g, q)
         }
@@ -703,7 +703,7 @@ internal class FxEngine {
 
     // Pico de la respuesta total en dB (incluye el preamp, aunque no se aplica a la señal)
     private fun maxResponseDb(pre: Float): Float {
-        val n = FidelidacFx.EQ_BANDS + 2
+        val n = BichoFX.EQ_BANDS + 2
         val coefs = Array(n) { i ->
             val f: Biquad = if (i == 0) bassL else if (i == 1) trebL else eqL[i - 2]
             doubleArrayOf(f.b0, f.b1, f.b2, f.a1, f.a2)
@@ -780,24 +780,24 @@ internal class FxEngine {
         val rr0 = r * outGain * balR
         // Medición antes del limitador: muestra la saturación que el limitador evita
         val pk = max(abs(rl0), abs(rr0))
-        if (pk > FidelidacFx.peakNow) FidelidacFx.peakNow = pk
-        if (pk > 1f) FidelidacFx.clipCount++
+        if (pk > BichoFX.peakNow) BichoFX.peakNow = pk
+        if (pk > 1f) BichoFX.clipCount++
         // Limitador: baja solo lo necesario cuando el pico pasa del umbral; la recuperación es suave
         var g = 1f
-        if (FidelidacFx.limiterOn) {
+        if (BichoFX.limiterOn) {
             val want = if (pk > LIM_THR) LIM_THR / pk else 1f
             limGain = if (want < limGain) want else limGain + (1f - limGain) * LIM_REL
             g = limGain
         }
         outL = (rl0 * g).coerceIn(-1f, 1f)
         outR = (rr0 * g).coerceIn(-1f, 1f)
-        FidelidacFx.rmsSum += (outL * outL + outR * outR).toDouble()
-        FidelidacFx.rmsN += 2
+        BichoFX.rmsSum += (outL * outL + outR * outR).toDouble()
+        BichoFX.rmsN += 2
     }
 }
 
 // Procesador de audio de ExoPlayer: se usa con archivos de 16 bits (con salida en float, ExoPlayer no aplica
-// procesadores; esos archivos de alta resolución los trata FidelidacAudioSink).
+// procesadores; esos archivos de alta resolución los trata BichoAudioSink).
 // Si todos los ajustes están en cero, copia el audio tal cual (sin alterarlo).
 class FxAudioProcessor : BaseAudioProcessor() {
     private val engine = FxEngine()
@@ -868,10 +868,10 @@ class FxAudioProcessor : BaseAudioProcessor() {
                 n++
             }
         }
-        if (pk > FidelidacFx.peakNow) FidelidacFx.peakNow = pk
-        if (pk > 1f) FidelidacFx.clipCount++
-        FidelidacFx.rmsSum += suma
-        FidelidacFx.rmsN += n
+        if (pk > BichoFX.peakNow) BichoFX.peakNow = pk
+        if (pk > 1f) BichoFX.clipCount++
+        BichoFX.rmsSum += suma
+        BichoFX.rmsN += n
     }
 
     // Dithering TPDF: ruido de ±1 LSB que evita la distorsión de cuantización al bajar a 16 bits
@@ -887,16 +887,16 @@ class FxAudioProcessor : BaseAudioProcessor() {
     private fun toPcm16(x: Float, ch: Int): Short {
         if (!x.isFinite()) return 0
         val d = ((nextRand() and 0xFFFF) - (nextRand() and 0xFFFF)) / 65536f
-        val dd = if (FidelidacFx.dither) d else 0f
+        val dd = if (BichoFX.dither) d else 0f
         val v: Float
-        if (FidelidacFx.ditherShaped) {
+        if (BichoFX.ditherShaped) {
             val prev = if (ch == 0) errL else errR
             v = x * 32767f + dd - prev
         } else {
             v = x * 32767f + dd
         }
         val q = v.roundToInt().coerceIn(-32768, 32767)
-        if (FidelidacFx.ditherShaped) {
+        if (BichoFX.ditherShaped) {
             val e = q - v
             if (ch == 0) errL = e else errR = e
         }

@@ -24,7 +24,7 @@ class AutoEqPreset(
     val curve: FloatArray by lazy {
         val rate = 48000
         val coefs = Array(freqs.size) {
-            FidelidacFx.coefficients(types[it], rate, freqs[it].toDouble(), gains[it].toDouble(), qs[it].toDouble())
+            BichoFX.coefficients(types[it], rate, freqs[it].toDouble(), gains[it].toDouble(), qs[it].toDouble())
         }
         FloatArray(64) { k ->
             val hz = 20.0 * 1000.0.pow(k / 63.0)
@@ -36,7 +36,7 @@ class AutoEqPreset(
 
     /** Aplica este perfil al motor de audio. */
     fun activate() {
-        FidelidacFx.activateAutoEq(name, preamp, freqs, gains, types, qs)
+        BichoFX.activateAutoEq(name, preamp, freqs, gains, types, qs)
     }
 }
 
@@ -72,7 +72,7 @@ object AutoEqLibrary {
         var preamp = 0f
         val freqs = FloatArray(BANDS)
         val gains = FloatArray(BANDS)
-        val types = IntArray(BANDS) { FidelidacFx.TYPE_PEAK }
+        val types = IntArray(BANDS) { BichoFX.TYPE_PEAK }
         val qs = FloatArray(BANDS) { 1f }
         var n = 0
 
@@ -103,9 +103,9 @@ object AutoEqLibrary {
                 b.gains[b.n] = gain.toFloat()
                 b.qs[b.n] = q.toFloat()
                 b.types[b.n] = when (type) {
-                    "LSC" -> FidelidacFx.TYPE_LOW_SHELF
-                    "HSC" -> FidelidacFx.TYPE_HIGH_SHELF
-                    else -> FidelidacFx.TYPE_PEAK
+                    "LSC" -> BichoFX.TYPE_LOW_SHELF
+                    "HSC" -> BichoFX.TYPE_HIGH_SHELF
+                    else -> BichoFX.TYPE_PEAK
                 }
                 b.n++
             }

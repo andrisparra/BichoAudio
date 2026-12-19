@@ -77,7 +77,7 @@ import android.media.AudioDeviceInfo
 import androidx.compose.ui.window.Dialog
 import com.parraanimation.parraamp.AutoEqLibrary
 import com.parraanimation.parraamp.AutoEqPreset
-import com.parraanimation.parraamp.FidelidacFx
+import com.parraanimation.parraamp.BichoFX
 import com.parraanimation.parraamp.biquadMagnitudeDb
 import kotlin.math.cos
 import kotlin.math.pow
@@ -130,11 +130,11 @@ private val PresetGains = listOf(
 
 private val FilterTypes = listOf("BELL", "LOW SHELF", "HIGH SHELF", "LOW PASS", "HIGH PASS")
 private val FilterCodes = intArrayOf(
-    FidelidacFx.TYPE_PEAK,
-    FidelidacFx.TYPE_LOW_SHELF,
-    FidelidacFx.TYPE_HIGH_SHELF,
-    FidelidacFx.TYPE_LOW_PASS,
-    FidelidacFx.TYPE_HIGH_PASS
+    BichoFX.TYPE_PEAK,
+    BichoFX.TYPE_LOW_SHELF,
+    BichoFX.TYPE_HIGH_SHELF,
+    BichoFX.TYPE_LOW_PASS,
+    BichoFX.TYPE_HIGH_PASS
 )
 private val BandLabels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 
@@ -161,25 +161,25 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
     val banner = bannerPainter ?: remember(bannerBitmap) { BitmapPainter(bannerBitmap) }
     // Carga los ajustes guardados del motor (es seguro llamarlo varias veces)
     remember(ctx) {
-        FidelidacFx.init(ctx)
-        FidelidacFx.restoreAutoEq()
+        BichoFX.init(ctx)
+        BichoFX.restoreAutoEq()
     }
 
-    var enabled by remember { mutableStateOf(FidelidacFx.enabled) }
-    var presetIndex by remember { mutableIntStateOf(FidelidacFx.loadPref("eq_chip")?.toIntOrNull() ?: 0) }
+    var enabled by remember { mutableStateOf(BichoFX.enabled) }
+    var presetIndex by remember { mutableIntStateOf(BichoFX.loadPref("eq_chip")?.toIntOrNull() ?: 0) }
     var selectedBand by remember { mutableIntStateOf(0) }
     var filterIndex by remember {
-        mutableIntStateOf(FilterCodes.indexOf(FidelidacFx.eqType[0]).coerceAtLeast(0))
+        mutableIntStateOf(FilterCodes.indexOf(BichoFX.eqType[0]).coerceAtLeast(0))
     }
-    val gains = remember { mutableStateListOf<Float>().apply { FidelidacFx.eqDb.forEach { add(it) } } }
-    var bass by remember { mutableFloatStateOf(FidelidacFx.bassDb.coerceIn(0f, 10f)) }
-    var treble by remember { mutableFloatStateOf(FidelidacFx.trebleDb.coerceIn(0f, 10f)) }
-    var reverb by remember { mutableFloatStateOf(FidelidacFx.reverb * 10f) }
-    var atmos by remember { mutableFloatStateOf(FidelidacFx.stereo * 10f) }
-    var vocal by remember { mutableFloatStateOf(FidelidacFx.voiceGain.coerceIn(0f, 1f)) }
-    var autoEqName by remember { mutableStateOf(FidelidacFx.autoEqName) }
+    val gains = remember { mutableStateListOf<Float>().apply { BichoFX.eqDb.forEach { add(it) } } }
+    var bass by remember { mutableFloatStateOf(BichoFX.bassDb.coerceIn(0f, 10f)) }
+    var treble by remember { mutableFloatStateOf(BichoFX.trebleDb.coerceIn(0f, 10f)) }
+    var reverb by remember { mutableFloatStateOf(BichoFX.reverb * 10f) }
+    var atmos by remember { mutableFloatStateOf(BichoFX.stereo * 10f) }
+    var vocal by remember { mutableFloatStateOf(BichoFX.voiceGain.coerceIn(0f, 1f)) }
+    var autoEqName by remember { mutableStateOf(BichoFX.autoEqName) }
     var showSheet by remember { mutableStateOf(false) }
-    var reverbName by remember { mutableStateOf(FidelidacFx.loadPref("reverb_name")) }
+    var reverbName by remember { mutableStateOf(BichoFX.loadPref("reverb_name")) }
     var showReverb by remember { mutableStateOf(false) }
     var presets by remember { mutableStateOf<List<AutoEqPreset>?>(null) }
     // Sube en cada cambio para repintar la curva
@@ -197,68 +197,68 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
 
     fun reloadGains() {
         gains.clear()
-        FidelidacFx.eqDb.forEach { gains.add(it) }
+        BichoFX.eqDb.forEach { gains.add(it) }
     }
 
     fun setBand(i: Int, v: Float) {
         gains[i] = v
-        FidelidacFx.setEq(i, v)
+        BichoFX.setEq(i, v)
         tick++
     }
 
     fun clearAuto() {
         if (autoEqName == null) return
-        FidelidacFx.clearAutoEq()
+        BichoFX.clearAutoEq()
         autoEqName = null
         reloadGains()
-        filterIndex = FilterCodes.indexOf(FidelidacFx.eqType[selectedBand]).coerceAtLeast(0)
+        filterIndex = FilterCodes.indexOf(BichoFX.eqType[selectedBand]).coerceAtLeast(0)
         tick++
     }
 
     fun resetEq() {
-        FidelidacFx.resetEqualizer()
+        BichoFX.resetEqualizer()
         autoEqName = null
         reloadGains()
         bass = 0f
         treble = 0f
-        filterIndex = FilterCodes.indexOf(FidelidacFx.eqType[selectedBand]).coerceAtLeast(0)
+        filterIndex = FilterCodes.indexOf(BichoFX.eqType[selectedBand]).coerceAtLeast(0)
         tick++
     }
 
     fun guardarPerfil(tipo: String): String {
-        val item = FidelidacFx.player?.currentMediaItem
-        return FidelidacFx.guardarPerfil(
+        val item = BichoFX.player?.currentMediaItem
+        return BichoFX.guardarPerfil(
             tipo,
             item?.mediaId,
             item?.mediaMetadata?.albumTitle?.toString(),
-            FidelidacFx.outputKey(ctx)
+            BichoFX.outputKey(ctx)
         )
     }
 
     fun applyReverb(p: ReverbPreset) {
-        FidelidacFx.setReverbPreset(p.room, p.damp, p.wet)
+        BichoFX.setReverbPreset(p.room, p.damp, p.wet)
         reverbName = if (p.wet <= 0f) null else p.name
-        FidelidacFx.savePref("reverb_name", reverbName)
+        BichoFX.savePref("reverb_name", reverbName)
         reverb = p.wet * 10f
         tick++
     }
 
     fun applyPreset(i: Int) {
         presetIndex = i
-        FidelidacFx.savePref("eq_chip", i.toString())
+        BichoFX.savePref("eq_chip", i.toString())
         clearAuto()
         PresetGains[i].forEachIndexed { band, v -> setBand(band, v) }
     }
 
     fun selectBand(i: Int) {
         selectedBand = i
-        filterIndex = FilterCodes.indexOf(FidelidacFx.eqType[i]).coerceAtLeast(0)
+        filterIndex = FilterCodes.indexOf(BichoFX.eqType[i]).coerceAtLeast(0)
     }
 
     fun pickFilter(i: Int) {
         if (locked) return
         filterIndex = i
-        FidelidacFx.setBandType(selectedBand, FilterCodes[i])
+        BichoFX.setBandType(selectedBand, FilterCodes[i])
         tick++
     }
 
@@ -278,7 +278,7 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
             enabled = enabled,
             onToggle = {
                 enabled = !enabled
-                FidelidacFx.setEnabled(enabled)
+                BichoFX.setEnabled(enabled)
                 tick++
             }
         )
@@ -351,12 +351,12 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                 Knob("Bass", bass, 0f, 10f, accent) {
                     bass = it
-                    FidelidacFx.setBass(it)
+                    BichoFX.setBass(it)
                     tick++
                 }
                 Knob("Treble", treble, 0f, 10f, accent) {
                     treble = it
-                    FidelidacFx.setTreble(it)
+                    BichoFX.setTreble(it)
                     tick++
                 }
             }
@@ -364,13 +364,13 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
                 Knob("Reverb", reverb, 0f, 10f, accent) {
                     reverb = it
                     reverbName = null
-                    FidelidacFx.savePref("reverb_name", null)
-                    FidelidacFx.setReverb(it / 10f)
+                    BichoFX.savePref("reverb_name", null)
+                    BichoFX.setReverb(it / 10f)
                     tick++
                 }
                 Knob("Atmos", atmos, 0f, 10f, accent) {
                     atmos = it
-                    FidelidacFx.setStereo(it / 10f)
+                    BichoFX.setStereo(it / 10f)
                     tick++
                 }
             }
@@ -380,7 +380,7 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
                 accent = accent,
                 onChange = {
                     vocal = it
-                    FidelidacFx.setVoice(it)
+                    BichoFX.setVoice(it)
                     tick++
                 }
             )
@@ -481,15 +481,15 @@ private fun ReverbDialog(onPick: (ReverbPreset) -> Unit, onDismiss: () -> Unit) 
 private fun buildResponseCurve(points: Int = 120): FloatArray {
     val rate = 48000
     val coefs = ArrayList<DoubleArray>(12)
-    coefs += FidelidacFx.coefficients(FidelidacFx.TYPE_LOW_SHELF, rate, 120.0, FidelidacFx.bassDb.toDouble(), 1.0)
-    coefs += FidelidacFx.coefficients(FidelidacFx.TYPE_HIGH_SHELF, rate, 6000.0, FidelidacFx.trebleDb.toDouble(), 1.0)
-    for (i in 0 until FidelidacFx.EQ_BANDS) {
-        coefs += FidelidacFx.coefficients(
-            FidelidacFx.eqType[i],
+    coefs += BichoFX.coefficients(BichoFX.TYPE_LOW_SHELF, rate, 120.0, BichoFX.bassDb.toDouble(), 1.0)
+    coefs += BichoFX.coefficients(BichoFX.TYPE_HIGH_SHELF, rate, 6000.0, BichoFX.trebleDb.toDouble(), 1.0)
+    for (i in 0 until BichoFX.EQ_BANDS) {
+        coefs += BichoFX.coefficients(
+            BichoFX.eqType[i],
             rate,
-            FidelidacFx.eqFreq[i].toDouble(),
-            FidelidacFx.eqDb[i].toDouble(),
-            FidelidacFx.eqQ[i].toDouble()
+            BichoFX.eqFreq[i].toDouble(),
+            BichoFX.eqDb[i].toDouble(),
+            BichoFX.eqQ[i].toDouble()
         )
     }
     return FloatArray(points) { k ->
@@ -967,10 +967,10 @@ private fun FlatSlider(
 
 @Composable
 private fun ExtraControls(accent: Color, onResetEq: () -> Unit) {
-    var balance by remember { mutableFloatStateOf(FidelidacFx.balance) }
-    var speed by remember { mutableFloatStateOf(FidelidacFx.speed) }
-    var mono by remember { mutableStateOf(FidelidacFx.mono) }
-    var espacial by remember { mutableFloatStateOf(FidelidacFx.espacial * 10f) }
+    var balance by remember { mutableFloatStateOf(BichoFX.balance) }
+    var speed by remember { mutableFloatStateOf(BichoFX.speed) }
+    var mono by remember { mutableStateOf(BichoFX.mono) }
+    var espacial by remember { mutableFloatStateOf(BichoFX.espacial * 10f) }
     val balanceTexto = when {
         balance < -0.01f -> "Izquierda ${(-balance * 100).roundToInt()}%"
         balance > 0.01f -> "Derecha ${(balance * 100).roundToInt()}%"
@@ -980,18 +980,18 @@ private fun ExtraControls(accent: Color, onResetEq: () -> Unit) {
         Row(Modifier.fillMaxWidth(), Arrangement.Center) {
             Knob("Espacial", espacial, 0f, 10f, accent) {
                 espacial = it
-                FidelidacFx.setEspacial(it / 10f)
+                BichoFX.setEspacial(it / 10f)
             }
         }
         SectionLabel("BALANCE")
         FlatSlider(balance, -1f, 1f, accent, balanceTexto) {
             balance = it
-            FidelidacFx.setBalance(it)
+            BichoFX.setBalance(it)
         }
         SectionLabel("VELOCIDAD")
         FlatSlider(speed, 0.5f, 2f, accent, String.format("%.2fx", speed)) {
             speed = it
-            FidelidacFx.setSpeed(it)
+            BichoFX.setSpeed(it)
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
             AutoEqButton(
@@ -1000,7 +1000,7 @@ private fun ExtraControls(accent: Color, onResetEq: () -> Unit) {
                 accent = accent
             ) {
                 mono = !mono
-                FidelidacFx.setMono(mono)
+                BichoFX.setMono(mono)
             }
             AutoEqButton(label = "Restablecer EQ", active = false, accent = accent, onClick = onResetEq)
         }
@@ -1019,8 +1019,8 @@ private fun DacSection(accent: Color) {
                 it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY
         }
     }
-    var dither by remember { mutableStateOf(FidelidacFx.dither) }
-    var shaped by remember { mutableStateOf(FidelidacFx.ditherShaped) }
+    var dither by remember { mutableStateOf(BichoFX.dither) }
+    var shaped by remember { mutableStateOf(BichoFX.ditherShaped) }
     val rates = dac?.sampleRates?.filter { it > 0 }?.distinct()?.sorted()
     Column(
         modifier = Modifier
@@ -1050,11 +1050,11 @@ private fun DacSection(accent: Color) {
                 accent = accent
             ) {
                 dither = !dither
-                FidelidacFx.setDither(dither)
+                BichoFX.setDither(dither)
             }
             AutoEqButton(label = if (shaped) "Modelado: sí" else "Modelado: no", active = shaped, accent = accent) {
                 shaped = !shaped
-                FidelidacFx.setDitherShaped(shaped)
+                BichoFX.setDitherShaped(shaped)
             }
             AutoEqButton(label = "Actualizar DAC", active = false, accent = accent) { refresh++ }
         }
@@ -1067,11 +1067,11 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
     var peakDb by remember { mutableFloatStateOf(-120f) }
     var uvPico by remember { mutableFloatStateOf(-40f) }
     var uvRms by remember { mutableFloatStateOf(-40f) }
-    var clips by remember { mutableIntStateOf(FidelidacFx.clipCount) }
-    var minutes by remember { mutableIntStateOf(FidelidacFx.listenMinutes) }
+    var clips by remember { mutableIntStateOf(BichoFX.clipCount) }
+    var minutes by remember { mutableIntStateOf(BichoFX.listenMinutes) }
     var sleepIdx by remember { mutableIntStateOf(0) }
-    var keepPitch by remember { mutableStateOf(FidelidacFx.keepPitch) }
-    var limiter by remember { mutableStateOf(FidelidacFx.limiterOn) }
+    var keepPitch by remember { mutableStateOf(BichoFX.keepPitch) }
+    var limiter by remember { mutableStateOf(BichoFX.limiterOn) }
     var aviso by remember { mutableStateOf("") }
     val sleepOpciones = listOf(0, 15, 30, 60)
     // Se actualiza en cada cuadro de la pantalla: 120 Hz, o 60 Hz si el panel baja
@@ -1081,20 +1081,20 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
             withFrameNanos { now ->
                 val dt = if (ultimo == 0L) 0.0083f else ((now - ultimo) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
                 ultimo = now
-                val pk = FidelidacFx.peakNow
-                FidelidacFx.peakNow = 0f
-                val sumaRms = FidelidacFx.rmsSum
-                val nRms = FidelidacFx.rmsN
-                FidelidacFx.rmsSum = 0.0
-                FidelidacFx.rmsN = 0L
+                val pk = BichoFX.peakNow
+                BichoFX.peakNow = 0f
+                val sumaRms = BichoFX.rmsSum
+                val nRms = BichoFX.rmsN
+                BichoFX.rmsSum = 0.0
+                BichoFX.rmsN = 0L
                 val pkDb = if (pk <= 0f) -120f else (20f * log10(pk)).coerceIn(-60f, 6f)
                 val rmsDb = if (nRms <= 0L) -120f
                 else (10.0 * log10((sumaRms / nRms).coerceAtLeast(1e-12))).toFloat().coerceIn(-60f, 6f)
                 peakDb = pkDb
                 uvPico = suavizar(uvPico, pkDb.coerceAtLeast(-40f), dt, 0.02f, 0.3f)
                 uvRms = suavizar(uvRms, rmsDb.coerceAtLeast(-40f), dt, 0.3f, 0.3f)
-                clips = FidelidacFx.clipCount
-                minutes = FidelidacFx.listenMinutes
+                clips = BichoFX.clipCount
+                minutes = BichoFX.listenMinutes
             }
         }
     }
@@ -1111,7 +1111,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
                 fontSize = 12.sp
             )
             AutoEqButton(label = "Clips: $clips", active = clips > 0, accent = accent) {
-                FidelidacFx.clipCount = 0
+                BichoFX.clipCount = 0
                 clips = 0
             }
         }
@@ -1121,7 +1121,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
             accent = accent
         ) {
             limiter = !limiter
-            FidelidacFx.setLimiter(limiter)
+            BichoFX.setLimiter(limiter)
         }
 
         SectionLabel("PERFILES")
@@ -1142,7 +1142,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
             accent = accent
         ) {
             sleepIdx = (sleepIdx + 1) % sleepOpciones.size
-            FidelidacFx.setSleepTimer(sleepOpciones[sleepIdx])
+            BichoFX.setSleepTimer(sleepOpciones[sleepIdx])
         }
 
         AutoEqButton(
@@ -1151,7 +1151,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
             accent = accent
         ) {
             keepPitch = !keepPitch
-            FidelidacFx.setKeepPitch(keepPitch)
+            BichoFX.setKeepPitch(keepPitch)
         }
 
         if (minutes >= 60) {
@@ -1161,7 +1161,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
                 fontSize = 13.sp
             )
             AutoEqButton(label = "Ya descansé", active = false, accent = accent) {
-                FidelidacFx.resetListenMinutes()
+                BichoFX.resetListenMinutes()
                 minutes = 0
             }
         }

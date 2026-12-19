@@ -63,7 +63,7 @@ object SpectrumTap {
     private var fCount = 0
 
     @Volatile private var posUs = Long.MIN_VALUE
-    @Volatile var speed = 1f   // velocidad de reproducción actual (la fija FidelidacAudioSink)
+    @Volatile var speed = 1f   // velocidad de reproducción actual (la fija BichoAudioSink)
     @Volatile private var posNs = 0L
 
     internal fun configure(f: Format) {

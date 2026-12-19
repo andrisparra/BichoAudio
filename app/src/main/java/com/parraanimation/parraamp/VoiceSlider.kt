@@ -46,14 +46,14 @@ fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier, onAbierto: (Boole
     }
     val habilitado = !bitPerfect
 
-    var voz by remember { mutableFloatStateOf(FidelidacFx.voiceGain.coerceIn(0f, 1f)) }
+    var voz by remember { mutableFloatStateOf(BichoFX.voiceGain.coerceIn(0f, 1f)) }
     var abierto by remember { mutableStateOf(false) }
     val ultimaCancion = remember { mutableStateOf(trackKey) }
 
     LaunchedEffect(trackKey, bitPerfect) {
         if (ultimaCancion.value != trackKey || bitPerfect) {
             voz = 1f
-            FidelidacFx.setVoice(1f)
+            BichoFX.setVoice(1f)
         }
         ultimaCancion.value = trackKey
     }
@@ -77,7 +77,7 @@ fun VoiceSlider(trackKey: Any?, modifier: Modifier = Modifier, onAbierto: (Boole
     fun cambiar(v: Float) {
         if (!habilitado) return
         voz = v
-        FidelidacFx.setVoice(v)
+        BichoFX.setVoice(v)
     }
 
     Box(

@@ -32,7 +32,6 @@ class PlayerState {
     private var fadeTick: Runnable? = null
     private var vol = 1f
     private var pausing = false
-    var appContext: android.content.Context? = null
 
     var isPlaying by mutableStateOf(false); private set
     var item by mutableStateOf<MediaItem?>(null); private set
@@ -61,7 +60,6 @@ class PlayerState {
 
     fun connect(ctx: Context) {
         val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
-        appContext = ctx
         val f = MediaController.Builder(ctx, token).buildAsync()
         future = f
         f.addListener({
@@ -123,51 +121,20 @@ class PlayerState {
         c.prepare()
     }
 
-    // Calcula el BPM de la canción que suena y lo muestra en pantalla (solo para pruebas)
-    private fun analizarBpm(c: Player) {
-        val uri0 = c.currentMediaItem?.localConfiguration?.uri ?: return
-        val ctx0 = appContext ?: return
-        Thread {
-            val bpm = try { BpmAnalyzer.analyzeUri(ctx0, uri0) } catch (e: Throwable) { android.util.Log.e("BPM", "error", e); null }
-            val texto = "BPM: " + (bpm?.let { Math.round(it).toString() } ?: "no detectado")
-            main.post {
-                try {
-                    val ctx = appContext ?: throw Exception("sin contexto")
-                    android.widget.Toast.makeText(ctx, texto, android.widget.Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    Log.d("BPM", texto)
-                }
-            }
-        }.start()
-    }
-
     fun play(tracks: List<Track>, index: Int) {
         val c = controller ?: return
-        if (c.isPlaying && !pausing) {
-            val tid = tracks.getOrNull(index)?.toMediaItem()?.mediaId
-            if (tid != null) {
-                for (j in 0 until c.mediaItemCount) {
-                    if (c.getMediaItemAt(j).mediaId == tid && PlaybackService.instance?.requestMix(j) == true) return
-                }
-            }
-        }
         val start = {
             setVol(c, 0f)
             c.setMediaItems(tracks.map { it.toMediaItem() }, index, 0L)
             c.prepare()
             c.play()
-            analizarBpm(c)
             fadeTo(1f, 450)
         }
         if (c.isPlaying && !pausing) fadeTo(0f, 180) { start() } else start()
     }
 
     // Saltar a otra pista conservando el estado: si estaba en pausa, sigue en pausa
-    fun jumpTo(i: Int) {
-        val c = controller ?: return
-        if (c.isPlaying && !pausing && PlaybackService.instance?.requestMix(i) == true) return
-        changeTrack { it.seekToDefaultPosition(i) }
-    }
+    fun jumpTo(i: Int) { changeTrack { it.seekToDefaultPosition(i) } }
 
     fun removeAt(i: Int) { controller?.removeMediaItem(i) }
     fun togglePlay() {

@@ -8,7 +8,7 @@
     <string name="eq_mono_on">Mono: on</string>
     <string name="eq_mono">Mono</string>
     <string name="eq_reset">Reset EQ</string>
-    <string name="eq_remuestreador">Resampler: pending implementation</string>
+    <string name="eq_remuestreador">Resampler: not implemented yet</string>
     <string name="eq_limitador_si">Limiter: yes</string>
     <string name="eq_limitador_no">Limiter: no</string>
     <string name="eq_cancion">Song</string>

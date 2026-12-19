@@ -1109,7 +1109,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(
-                if (peakDb <= -120f) "Pico: --" else String.format("Pico: %.1f dB", peakDb),
+                if (peakDb <= -120f) stringResource(R.string.eq_peak) + ": --" else String.format("Pico: %.1f dB", peakDb),
                 color = Muted,
                 fontSize = 12.sp
             )

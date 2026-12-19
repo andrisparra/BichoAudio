@@ -49,13 +49,12 @@ jobs:
       - name: Compilar
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: gradle assembleDebug assembleRelease --continue --no-daemon
+        run: gradle assembleRelease --no-daemon
       - name: Renombrar APK
         if: ${{ !cancelled() }}
         run: |
           mkdir -p out
           for f in app/build/outputs/apk/release/*.apk; do cp "$f" out/Bitnamp-release.apk; done
-          for f in app/build/outputs/apk/debug/*.apk; do cp "$f" out/Bitnamp-debug.apk; done
       - name: Publicar APK en Release
         if: ${{ !cancelled() }}
         env:
@@ -64,7 +63,6 @@ jobs:
           TAG="v${{ github.run_number }}"
           ARCHIVOS=""
           [ -f out/Bitnamp-release.apk ] && ARCHIVOS="$ARCHIVOS out/Bitnamp-release.apk"
-          [ -f out/Bitnamp-debug.apk ] && ARCHIVOS="$ARCHIVOS out/Bitnamp-debug.apk"
           if [ -z "$ARCHIVOS" ]; then
             echo "No hay APK para publicar"
             exit 0

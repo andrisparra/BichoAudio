@@ -1,5 +1,6 @@
 package com.parrasoftware.bichoaudio.ui.equalizer
 
+import com.parraanimation.parraamp.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.animation.animateColorAsState

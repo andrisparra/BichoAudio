@@ -1,4 +1,5 @@
 package com.parrasoftware.fidelidac.ui.songlist
+import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -121,10 +122,7 @@ internal fun SongListPage(
 
 @Composable
 private fun GridCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit) {
-    val bg by animateColorAsState(
-        targetValue = if (isPlaying) FidelColors.PlayingRow else Color.Transparent,
-        label = "cellBg",
-    )
+    val bg = if (isPlaying) FidelColors.PlayingRow else Color.Transparent
     Column(
         Modifier
             .fillMaxWidth()
@@ -151,7 +149,7 @@ private fun GridCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit) 
                 )
             }
         }
-        MarqueeText(
+        BasicText(
             text = entry.title,
             style = TextStyle(
                 color = FidelColors.TextPrimary,
@@ -159,44 +157,31 @@ private fun GridCell(entry: GridEntry, isPlaying: Boolean, onClick: () -> Unit) 
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.Default,
             ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
-        MarqueeText(
+        BasicText(
             text = entry.subtitle,
             style = TextStyle(color = FidelColors.TextSecondary, fontSize = 11.sp, fontFamily = FontFamily.Default),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 1.dp),
         )
     }
 }
 
-/** Insignia Hi-Res sobre la portada; solo aparece si la canción es HiRes. */
+/** Insignia Hi-Res sobre la portada; solo aparece si la canción es HiRes. Sin animaciones. */
 @Composable
 private fun HiResBadge(songId: Long?, mime: String?, modifier: Modifier = Modifier) {
     if (songId == null) return
     val info = rememberAudioInfo(songId, mime)
-    val show = info?.quality == Quality.HIRES
-    val badgeScale by animateFloatAsState(
-        targetValue = if (show) 1f else 0.6f,
-        animationSpec = spring(dampingRatio = 0.6f),
-        label = "badgeScale",
-    )
-    val badgeAlpha by animateFloatAsState(
-        targetValue = if (show) 1f else 0f,
-        animationSpec = tween(250),
-        label = "badgeAlpha",
-    )
-    if (badgeAlpha <= 0f) return
+    if (info?.quality != Quality.HIRES) return
     Image(
         painter = painterResource(R.drawable.hires_audio),
         contentDescription = "Hi-Res Audio",
         contentScale = ContentScale.Fit,
-        modifier = modifier
-            .size(BadgeSize)
-            .graphicsLayer {
-                scaleX = badgeScale
-                scaleY = badgeScale
-                alpha = badgeAlpha
-            },
+        modifier = modifier.size(BadgeSize),
     )
 }
 

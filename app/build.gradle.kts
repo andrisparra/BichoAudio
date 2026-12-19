@@ -9,7 +9,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.parrasoftware.bitnamp"
+        applicationId = "com.parrasoftware.bichoaudio"
         minSdk = 29
         targetSdk = 35
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1

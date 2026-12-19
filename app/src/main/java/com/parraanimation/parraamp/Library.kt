@@ -58,8 +58,8 @@ fun loadTracks(ctx: Context): List<Track> {
             val iGenre = if (Build.VERSION.SDK_INT >= 30) c.getColumnIndex(MediaStore.Audio.Media.GENRE) else -1
             while (c.moveToNext()) {
                 val artist = c.getString(iArtist)?.takeIf { it != "<unknown>" } ?: "Artista desconocido"
-                val album = c.getString(iAlbum)?.takeIf { it != "<unknown>" } ?: "Álbum desconocido"
-                out += Track(c.getLong(iId), c.getString(iTitle) ?: "Sin título", artist, album, c.getLong(iDur), c.getString(iMime), c.getLong(iAlbumId), c.getInt(iYear),
+                val album = c.getString(iAlbum)?.takeIf { it != "<unknown>" } ?: "Unknown album"
+                out += Track(c.getLong(iId), c.getString(iTitle) ?: "Untitled", artist, album, c.getLong(iDur), c.getString(iMime), c.getLong(iAlbumId), c.getInt(iYear),
                     c.getLong(iDate), if (iGenre >= 0) c.getString(iGenre)?.takeIf { it.isNotBlank() && it != "<unknown>" } else null)
             }
         }

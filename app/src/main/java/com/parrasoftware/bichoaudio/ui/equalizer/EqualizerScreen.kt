@@ -977,7 +977,7 @@ private fun ExtraControls(accent: Color, onResetEq: () -> Unit) {
     val balanceTexto = when {
         balance < -0.01f -> "Izquierda ${(-balance * 100).roundToInt()}%"
         balance > 0.01f -> "Derecha ${(balance * 100).roundToInt()}%"
-        else -> "Centro"
+        else -> stringResource(R.string.eq_center)
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.Center) {
@@ -986,12 +986,12 @@ private fun ExtraControls(accent: Color, onResetEq: () -> Unit) {
                 BichoFX.setEspacial(it / 10f)
             }
         }
-        SectionLabel("BALANCE")
+        SectionLabel(stringResource(R.string.eq_balance))
         FlatSlider(balance, -1f, 1f, accent, balanceTexto) {
             balance = it
             BichoFX.setBalance(it)
         }
-        SectionLabel("VELOCIDAD")
+        SectionLabel(stringResource(R.string.eq_speed_label))
         FlatSlider(speed, 0.5f, 2f, accent, String.format("%.2fx", speed)) {
             speed = it
             BichoFX.setSpeed(it)
@@ -1040,7 +1040,7 @@ private fun DacSection(accent: Color) {
             fontSize = 15.sp
         )
         Text(
-            if (rates.isNullOrEmpty()) "Frecuencias: no reportadas por el DAC"
+            if (rates.isNullOrEmpty()) stringResource(R.string.eq_rates)
             else "Frecuencias: " + rates.joinToString(" · ") { String.format("%.1f kHz", it / 1000f) },
             color = Muted,
             fontSize = 12.sp
@@ -1102,10 +1102,10 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionLabel("UV")
+        SectionLabel(stringResource(R.string.eq_uv))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            UvMeter(valor = uvPico, titulo = "PICO", accent = accent, modifier = Modifier.weight(1f))
-            UvMeter(valor = uvRms, titulo = "RMS", accent = accent, modifier = Modifier.weight(1f))
+            UvMeter(valor = uvPico, titulo = stringResource(R.string.eq_pico), accent = accent, modifier = Modifier.weight(1f))
+            UvMeter(valor = uvRms, titulo = stringResource(R.string.eq_rms), accent = accent, modifier = Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(
@@ -1127,7 +1127,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
             BichoFX.setLimiter(limiter)
         }
 
-        SectionLabel("PERFILES")
+        SectionLabel(stringResource(R.string.eq_profiles_label))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
             AutoEqButton(label = stringResource(R.string.eq_cancion), active = false, accent = accent) { aviso = onPerfil("cancion") }
             AutoEqButton(label = stringResource(R.string.eq_album), active = false, accent = accent) { aviso = onPerfil("album") }
@@ -1138,7 +1138,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
         }
         if (aviso.isNotEmpty()) Text(aviso, color = Muted, fontSize = 12.sp)
 
-        SectionLabel("TEMPORIZADOR")
+        SectionLabel(stringResource(R.string.eq_timer_label))
         AutoEqButton(
             label = if (sleepIdx == 0) stringResource(R.string.eq_apagado) else "${sleepOpciones[sleepIdx]} min",
             active = sleepIdx != 0,

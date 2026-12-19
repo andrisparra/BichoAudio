@@ -29,4 +29,13 @@
     <string name="eq_shaping_no">Noise shaping: no</string>
     <string name="eq_shaping_yes">Noise shaping: yes</string>
     <string name="eq_update_dac">Update DAC</string>
+    <string name="eq_balance">Balance</string>
+    <string name="eq_speed_label">Speed</string>
+    <string name="eq_uv">VU</string>
+    <string name="eq_profiles_label">Profiles</string>
+    <string name="eq_timer_label">Sleep timer</string>
+    <string name="eq_center">Center</string>
+    <string name="eq_rates">Frequencies: not reported by the DAC</string>
+    <string name="eq_pico">PEAK</string>
+    <string name="eq_rms">RMS</string>
 </resources>

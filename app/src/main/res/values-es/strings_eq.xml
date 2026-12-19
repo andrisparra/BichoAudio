@@ -29,4 +29,13 @@
     <string name="eq_shaping_no">Modelado: no</string>
     <string name="eq_shaping_yes">Modelado: sí</string>
     <string name="eq_update_dac">Actualizar DAC</string>
+    <string name="eq_balance">Balance</string>
+    <string name="eq_speed_label">Velocidad</string>
+    <string name="eq_uv">UV</string>
+    <string name="eq_profiles_label">Perfiles</string>
+    <string name="eq_timer_label">Temporizador</string>
+    <string name="eq_center">Centro</string>
+    <string name="eq_rates">Frecuencias: no reportadas por el DAC</string>
+    <string name="eq_pico">PICO</string>
+    <string name="eq_rms">RMS</string>
 </resources>

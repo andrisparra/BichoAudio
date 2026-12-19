@@ -1,5 +1,7 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -57,8 +59,8 @@ fun AjustesOverlay() {
         Spacer(Modifier.height(28.dp))
 
         Interruptor(
-            "Motor nativo (C++)",
-            "Sonido por el motor de audio nuevo. Para que se aplique, toca otra canción.",
+            stringResource(R.string.ajustes_motor),
+            stringResource(R.string.ajustes_motor_desc),
             nativo
         ) {
             nativo = it
@@ -69,7 +71,7 @@ fun AjustesOverlay() {
 
         Interruptor(
             "BitPerfect",
-            "Sin efectos ni cambio de volumen. Requiere el motor nativo.",
+            stringResource(R.string.ajustes_bitperfect_desc),
             bit
         ) {
             bit = it
@@ -79,8 +81,8 @@ fun AjustesOverlay() {
         Spacer(Modifier.height(24.dp))
 
         Interruptor(
-            "USB directo (DAC)",
-            "La música va directo al DAC por USB, sin pasar por Android. Aplica desde la siguiente canción.",
+            stringResource(R.string.ajustes_usb),
+            stringResource(R.string.ajustes_usb_desc),
             usb
         ) {
             usb = it
@@ -91,19 +93,19 @@ fun AjustesOverlay() {
         Spacer(Modifier.height(16.dp))
         Text(
             when (ex) {
-                null -> "Salida exclusiva: sin datos todavía (reproduce una canción)"
-                true -> "Salida exclusiva: concedida"
-                false -> "Salida exclusiva: no concedida, se usa modo compartido"
+                null -> stringResource(R.string.ajustes_excl_nodata)
+                true -> stringResource(R.string.ajustes_excl_ok)
+                false -> stringResource(R.string.ajustes_excl_no)
             },
             color = Muted, fontSize = 13.sp
         )
 
         Spacer(Modifier.height(24.dp))
         TextButton(onClick = { DacUsb.probar(ctx) { resultado = it } }) {
-            Text("Probar conexión con el DAC", color = Accent)
+            Text(stringResource(R.string.ajustes_probar_dac), color = Accent)
         }
         TextButton(onClick = { DacUsb.tono(ctx) { resultado = it } }) {
-            Text("Tono de prueba 1 kHz (3 s)", color = Accent)
+            Text(stringResource(R.string.ajustes_tono), color = Accent)
         }
         if (resultado.isNotEmpty()) {
             Text(resultado, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp))
@@ -112,7 +114,7 @@ fun AjustesOverlay() {
         TextButton(onClick = {
             DiagUsb.guardar(ctx, NativeAudioBridge.diagTexto() + "\n" + NativeEngine.usbStatus()) { resultado = it }
         }) {
-            Text("Guardar diagnóstico USB", color = Accent)
+            Text(stringResource(R.string.ajustes_diag), color = Accent)
         }
 
         Spacer(Modifier.weight(1f))

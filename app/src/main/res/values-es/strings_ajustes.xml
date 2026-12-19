@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ajustes_motor">Motor nativo (C++)</string>
+    <string name="ajustes_motor_desc">Sonido por el motor de audio nuevo. Para que se aplique, toca otra canción.</string>
+    <string name="ajustes_bitperfect_desc">Sin efectos ni cambio de volumen. Requiere el motor nativo.</string>
+    <string name="ajustes_usb">USB directo (DAC)</string>
+    <string name="ajustes_usb_desc">La música va directo al DAC por USB, sin pasar por Android. Aplica desde la siguiente canción.</string>
+    <string name="ajustes_excl_nodata">Salida exclusiva: sin datos todavía (reproduce una canción)</string>
+    <string name="ajustes_excl_ok">Salida exclusiva: concedida</string>
+    <string name="ajustes_excl_no">Salida exclusiva: no concedida, se usa modo compartido</string>
+    <string name="ajustes_probar_dac">Probar conexión con el DAC</string>
+    <string name="ajustes_tono">Tono de prueba 1 kHz (3 s)</string>
+    <string name="ajustes_diag">Guardar diagnóstico USB</string>
+</resources>

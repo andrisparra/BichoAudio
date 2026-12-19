@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ajustes_motor">Native engine (C++)</string>
+    <string name="ajustes_motor_desc">Sound from the new audio engine. To apply it, tap another song.</string>
+    <string name="ajustes_bitperfect_desc">No effects or volume change. Requires the native engine.</string>
+    <string name="ajustes_usb">Direct USB (DAC)</string>
+    <string name="ajustes_usb_desc">Music goes straight to the DAC over USB, bypassing Android. Applies from the next song.</string>
+    <string name="ajustes_excl_nodata">Exclusive output: no data yet (play a song)</string>
+    <string name="ajustes_excl_ok">Exclusive output: granted</string>
+    <string name="ajustes_excl_no">Exclusive output: not granted, shared mode is used</string>
+    <string name="ajustes_probar_dac">Test DAC connection</string>
+    <string name="ajustes_tono">Test tone 1 kHz (3 s)</string>
+    <string name="ajustes_diag">Save USB diagnostics</string>
+</resources>

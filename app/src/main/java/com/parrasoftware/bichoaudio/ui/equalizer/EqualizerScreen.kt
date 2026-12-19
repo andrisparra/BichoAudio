@@ -1,5 +1,7 @@
 package com.parrasoftware.bichoaudio.ui.equalizer
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -361,14 +363,14 @@ private fun EqualizerContent(bannerPainter: Painter? = null, modifier: Modifier 
                 }
             }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                Knob("Reverb", reverb, 0f, 10f, accent) {
+                Knob(stringResource(R.string.eq_reverb), reverb, 0f, 10f, accent) {
                     reverb = it
                     reverbName = null
                     BichoFX.savePref("reverb_name", null)
                     BichoFX.setReverb(it / 10f)
                     tick++
                 }
-                Knob("Atmos", atmos, 0f, 10f, accent) {
+                Knob(stringResource(R.string.eq_atmos), atmos, 0f, 10f, accent) {
                     atmos = it
                     BichoFX.setStereo(it / 10f)
                     tick++
@@ -731,7 +733,7 @@ private fun VocalBar(value: Float, accent: Color, onChange: (Float) -> Unit) {
                 cornerRadius = CornerRadius(th / 2f)
             )
         }
-        Text("vocals", color = Muted, fontSize = 13.sp)
+        Text(stringResource(R.string.eq_vocals), color = Muted, fontSize = 13.sp)
     }
 }
 
@@ -978,7 +980,7 @@ private fun ExtraControls(accent: Color, onResetEq: () -> Unit) {
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.Center) {
-            Knob("Espacial", espacial, 0f, 10f, accent) {
+            Knob(stringResource(R.string.eq_espacial), espacial, 0f, 10f, accent) {
                 espacial = it
                 BichoFX.setEspacial(it / 10f)
             }
@@ -995,14 +997,14 @@ private fun ExtraControls(accent: Color, onResetEq: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
             AutoEqButton(
-                label = if (mono) "Mono: activo" else "Mono",
+                label = if (mono) stringResource(R.string.eq_mono_on) else stringResource(R.string.eq_mono),
                 active = mono,
                 accent = accent
             ) {
                 mono = !mono
                 BichoFX.setMono(mono)
             }
-            AutoEqButton(label = "Restablecer EQ", active = false, accent = accent, onClick = onResetEq)
+            AutoEqButton(label = stringResource(R.string.eq_reset), active = false, accent = accent, onClick = onResetEq)
         }
     }
 }
@@ -1042,7 +1044,7 @@ private fun DacSection(accent: Color) {
             color = Muted,
             fontSize = 12.sp
         )
-        Text("Remuestreador: pendiente de implementar", color = Muted, fontSize = 12.sp)
+        Text(stringResource(R.string.eq_remuestreador), color = Muted, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
             AutoEqButton(
                 label = if (dither) "Dither: activo" else "Dither: apagado",
@@ -1116,7 +1118,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
             }
         }
         AutoEqButton(
-            label = if (limiter) "Limitador: sí" else "Limitador: no",
+            label = if (limiter) stringResource(R.string.eq_limitador_si) else stringResource(R.string.eq_limitador_no),
             active = limiter,
             accent = accent
         ) {
@@ -1126,18 +1128,18 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
 
         SectionLabel("PERFILES")
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            AutoEqButton(label = "Canción", active = false, accent = accent) { aviso = onPerfil("cancion") }
-            AutoEqButton(label = "Álbum", active = false, accent = accent) { aviso = onPerfil("album") }
+            AutoEqButton(label = stringResource(R.string.eq_cancion), active = false, accent = accent) { aviso = onPerfil("cancion") }
+            AutoEqButton(label = stringResource(R.string.eq_album), active = false, accent = accent) { aviso = onPerfil("album") }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            AutoEqButton(label = "Salida", active = false, accent = accent) { aviso = onPerfil("salida") }
-            AutoEqButton(label = "General", active = false, accent = accent) { aviso = onPerfil("general") }
+            AutoEqButton(label = stringResource(R.string.eq_salida), active = false, accent = accent) { aviso = onPerfil("salida") }
+            AutoEqButton(label = stringResource(R.string.eq_general), active = false, accent = accent) { aviso = onPerfil("general") }
         }
         if (aviso.isNotEmpty()) Text(aviso, color = Muted, fontSize = 12.sp)
 
         SectionLabel("TEMPORIZADOR")
         AutoEqButton(
-            label = if (sleepIdx == 0) "Apagado" else "${sleepOpciones[sleepIdx]} min",
+            label = if (sleepIdx == 0) stringResource(R.string.eq_apagado) else "${sleepOpciones[sleepIdx]} min",
             active = sleepIdx != 0,
             accent = accent
         ) {
@@ -1146,7 +1148,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
         }
 
         AutoEqButton(
-            label = if (keepPitch) "Mantener tono: sí" else "Mantener tono: no",
+            label = if (keepPitch) stringResource(R.string.eq_mantener_si) else stringResource(R.string.eq_mantener_no),
             active = keepPitch,
             accent = accent
         ) {
@@ -1160,7 +1162,7 @@ private fun EasyTools(accent: Color, onPerfil: (String) -> String) {
                 color = accent,
                 fontSize = 13.sp
             )
-            AutoEqButton(label = "Ya descansé", active = false, accent = accent) {
+            AutoEqButton(label = stringResource(R.string.eq_descansado), active = false, accent = accent) {
                 BichoFX.resetListenMinutes()
                 minutes = 0
             }

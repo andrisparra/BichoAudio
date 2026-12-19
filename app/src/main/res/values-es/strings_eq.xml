@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="eq_vocals">Voces</string>
+    <string name="eq_reverb">Reverb</string>
+    <string name="eq_atmos">Atmos</string>
+    <string name="eq_espacial">Espacial</string>
+    <string name="eq_centro">Centro</string>
+    <string name="eq_mono_on">Mono: activo</string>
+    <string name="eq_mono">Mono</string>
+    <string name="eq_reset">Restablecer EQ</string>
+    <string name="eq_remuestreador">Remuestreador: pendiente de implementar</string>
+    <string name="eq_limitador_si">Limitador: sí</string>
+    <string name="eq_limitador_no">Limitador: no</string>
+    <string name="eq_cancion">Canción</string>
+    <string name="eq_album">Álbum</string>
+    <string name="eq_salida">Salida</string>
+    <string name="eq_general">General</string>
+    <string name="eq_apagado">Apagado</string>
+    <string name="eq_descansado">Ya descansé</string>
+    <string name="eq_mantener_si">Mantener tono: sí</string>
+    <string name="eq_mantener_no">Mantener tono: no</string>
+</resources>

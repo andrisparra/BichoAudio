@@ -180,3 +180,28 @@ internal fun DrawScope.drawVLedTwin(bars: FloatArray, color: Color) {
     ledPaint(color) { c, r -> if (r < lit[c]) (if (c % 2 == 0) 0.8f else 0.4f) else 0f }
     ledPaint(Color.White) { c, r -> if (lit[c] > 0 && r == lit[c] - 1 && c % 2 == 0) 0.5f else 0f }
 }
+
+// LED_PULSE_LIMPIO: igual que LED Pulse, pero solo dibuja las celdas encendidas (sin rejilla gris)
+internal fun DrawScope.drawVLedPulseLimpio(bars: FloatArray, color: Color) {
+    val lit = IntArray(LED_COLS) { c ->
+        (ledLevel(bars, c * bars.size / LED_COLS) * LED_ROWS).roundToInt()
+    }
+    val cw = size.width / LED_COLS
+    val rh = size.height / LED_ROWS
+    val pad = 1.5f.dp.toPx()
+    val mid = (LED_ROWS - 1) / 2f
+    for (c in 0 until LED_COLS) {
+        for (r in 0 until LED_ROWS) {
+            val d = kotlin.math.abs(r - mid)
+            val topLeft = Offset(c * cw + pad, size.height - (r + 1) * rh + pad)
+            val sz = Size(cw - 2 * pad, rh - 2 * pad)
+            if (d < lit[c] / 2f) {
+                val a = 0.3f + 0.6f * (1f - d / (LED_ROWS / 2f))
+                drawRect(color.copy(alpha = a), topLeft, sz)
+            }
+            if (lit[c] > 0 && kotlin.math.abs(d - (lit[c] / 2f - 0.5f)) < 0.5f) {
+                drawRect(Color.White.copy(alpha = 0.6f), topLeft, sz)
+            }
+        }
+    }
+}

@@ -39,6 +39,7 @@ internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
     SpectrumStyle.LED_BLOOM -> "LED Bloom"
     SpectrumStyle.LED_AURORA -> "LED Aurora"
     SpectrumStyle.LED_PULSE -> "LED Pulse"
+    SpectrumStyle.LED_PULSE_LIMPIO -> "LED Pulse Limpio"
     SpectrumStyle.LED_SPARK -> "LED Spark"
     SpectrumStyle.LED_TWIN -> "LED Twin"
     SpectrumStyle.OFF -> "Off"

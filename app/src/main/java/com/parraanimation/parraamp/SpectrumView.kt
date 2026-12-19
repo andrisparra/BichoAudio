@@ -48,6 +48,7 @@ enum class SpectrumStyle(val label: String, val full: Boolean = false, val silen
     LED_GRADIENT("gradient", true), LED_CHECKER("checker", true), LED_TOPDOWN("topdown", true),
     LED_BLOOM("bloom", true), LED_AURORA("aurora", true), LED_PULSE("pulse", true),
     LED_SPARK("spark", true), LED_TWIN("twin", true),
+    LED_PULSE_LIMPIO("pulse_limpio", true),
     EMBER_RISE("Ember Rise", true), AURORA_CURTAIN("Aurora Curtain", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
     OFF("off", silent = true),
     OFF_BLUR("offblur", silent = true);
@@ -156,6 +157,7 @@ fun SpectrumView(
             SpectrumStyle.LED_BLOOM -> drawVLedBloom(bars, color)
             SpectrumStyle.LED_AURORA -> drawVLedAurora(bars, color)
             SpectrumStyle.LED_PULSE -> drawVLedPulse(bars, color)
+            SpectrumStyle.LED_PULSE_LIMPIO -> drawVLedPulseLimpio(bars, color)
             SpectrumStyle.LED_SPARK -> drawVLedSpark(bars, color)
             SpectrumStyle.LED_TWIN -> drawVLedTwin(bars, color)
             SpectrumStyle.EMBER_RISE -> drawEmberRise(bars, color)

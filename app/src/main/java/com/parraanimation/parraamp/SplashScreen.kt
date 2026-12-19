@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,7 +67,6 @@ fun SplashScreen(onFinished: () -> Unit) {
             Image(
                 painter = painterResource(R.drawable.splash_bicho),
                 contentDescription = null,
-                filterQuality = FilterQuality.None,
                 modifier = Modifier.size(240.dp).alpha(logoIn.value).graphicsLayer {
                     // Movimiento por pasos: saltos cortos de lado a lado, cada vez más chicos
                     val pasos = 6

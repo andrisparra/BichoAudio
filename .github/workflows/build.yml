@@ -14,7 +14,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Clave de firma fija
+      - name: Signing key
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -30,16 +30,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Compilar
+      - name: Build
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: gradle assembleRelease --no-daemon
-      - name: Renombrar APK
+      - name: Rename APK
         if: ${{ !cancelled() }}
         run: |
           mkdir -p out
           for f in app/build/outputs/apk/release/*.apk; do cp "$f" out/BichoAudio-release.apk; done
-      - name: Publicar en Release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

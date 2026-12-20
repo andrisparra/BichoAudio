@@ -1696,7 +1696,7 @@ private fun SlimProgressBar(state: PlayerState) {
                 val cx = left + f * width
                 drawImage(
                     image = if (paso == 0) bichoPaso1 else bichoPaso2,
-                    topLeft = Offset(cx - tam / 2f, y - tam / 2f + bob),
+                    dstOffset = androidx.compose.ui.unit.IntOffset((cx - tam / 2f).toInt(), (y - tam / 2f + bob).toInt()),
                     dstSize = androidx.compose.ui.unit.IntSize(tam.toInt(), tam.toInt())
                 )
             }

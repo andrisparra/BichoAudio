@@ -732,9 +732,6 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            // Carruseles laterales: misma pila, otro tramo de la cola; van detrás del central
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = -SIDE_DX, seqShift = -STRIP_SHIFT)
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = SIDE_DX, seqShift = STRIP_SHIFT)
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor)
             // Destello de pausa o reproducción
             Box(
@@ -937,9 +934,7 @@ private fun CoverStack(
     badgeId: String,
     modifier: Modifier,
     inputOn: Boolean = true,
-    cdBadgeId: String = "",
-    sideDx: Float = 0f,
-    seqShift: Int = 0
+    cdBadgeId: String = ""
 ) {
     val n = queue.size
     if (n == 0) return
@@ -991,7 +986,7 @@ private fun CoverStack(
         content = {
             for (i in first until first + count) {
                 key(i) {
-                    val item = queue[Math.floorMod(i + seqShift, n)]
+                    val item = queue[Math.floorMod(i, n)]
                     StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId)
                 }
             }
@@ -1026,7 +1021,7 @@ private fun CoverStack(
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
                     val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front)
-                    pl.placeWithLayer((w - s) / 2 + (sideDx * w).roundToInt(), (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
+                    pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         scaleX = k
                         scaleY = k
                         this.alpha = layerAlpha
@@ -1434,8 +1429,6 @@ private fun coverFrac(t: Float): Float = 0.79f - 0.07f * t
 
 // Cuánto se acerca a la cámara la portada que suena
 private const val FRONT_BOOST = 0.06f
-private const val SIDE_DX = 0.7f
-private const val STRIP_SHIFT = 10
 
 // Fondo: la portada que suena, reducida y muy suavizada, ocupando toda la pantalla.
 // Al cambiar de canción, el fondo nuevo entra con un fundido lento y un leve acercamiento.

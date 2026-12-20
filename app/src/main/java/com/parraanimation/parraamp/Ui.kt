@@ -1,4 +1,5 @@
 package com.parraanimation.parraamp
+import androidx.compose.ui.res.imageResource
 
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -1687,7 +1688,6 @@ private fun SlimProgressBar(state: PlayerState) {
                     cornerRadius = CornerRadius(r, r)
                 )
                 // Bicho fijo sobre la posición actual (paso 1: sin animación)
-                val bichoImg = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_1)
                 val tam = 28.dp.toPx()
                 drawImage(
                     image = bichoImg,

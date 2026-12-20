@@ -467,8 +467,9 @@ private fun PlayerScreen(
             }
         }
     }
-    val covers = remember(browse, query, state.queue) {
-        if (!browse || query.isBlank()) state.queue else state.queue.filter { matchesQuery(it, query) }
+    val covers = remember(browse, query, state.queue, tracks) {
+        val base = if (state.queue.isEmpty()) tracks else state.queue
+        if (!browse || query.isBlank()) base else base.filter { matchesQuery(it, query) }
     }
     val n = covers.size
     val md = state.item?.mediaMetadata

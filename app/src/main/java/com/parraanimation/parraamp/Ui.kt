@@ -1675,15 +1675,15 @@ private fun SlimProgressBar(state: PlayerState) {
                 val left = inset
                 val width = size.width - 2 * inset
                 val y = size.height / 2f
-                // Pista
-                drawRoundRect(
+                // Pista (solo visible mientras el dedo toca la barra)
+                if (drag != null) drawRoundRect(
                     color = Color.White.copy(alpha = 0.30f),
                     topLeft = Offset(left, y - r),
                     size = androidx.compose.ui.geometry.Size(width, trackH),
                     cornerRadius = CornerRadius(r, r)
                 )
-                // Parte ya reproducida
-                drawRoundRect(
+                // Parte ya reproducida (solo mientras el dedo toca la barra)
+                if (drag != null) drawRoundRect(
                     color = Color.White,
                     topLeft = Offset(left, y - r),
                     size = androidx.compose.ui.geometry.Size(max(f * width, trackH), trackH),

@@ -311,7 +311,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
                 } else {
                     PermissionScreen(onRequestPermission)
                 }
-                Screen.PLAYER -> NowPlayingScreen(state, openLibrary, eqDrawer)
+                Screen.PLAYER -> NowPlayingScreen(state, tracks, openLibrary, eqDrawer)
             }
             }
             }
@@ -400,7 +400,7 @@ private class CarouselState(initial: Float) {
 }
 
 @Composable
-private fun NowPlayingScreen(state: PlayerState, onOpenLibrary: () -> Unit, drawer: EqualizerDrawer) {
+private fun NowPlayingScreen(state: PlayerState, tracks: List<Track>, onOpenLibrary: () -> Unit, drawer: EqualizerDrawer) {
     val ctx = LocalContext.current
     val favs = remember { Favorites(ctx) }
 
@@ -411,13 +411,13 @@ private fun NowPlayingScreen(state: PlayerState, onOpenLibrary: () -> Unit, draw
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(PlayerBg)) {
-        PlayerScreen(state, favs, maxWidth, maxHeight, drawer, onOpenLibrary)
+        PlayerScreen(state, tracks, favs, maxWidth, maxHeight, drawer, onOpenLibrary)
     }
 }
 
 @Composable
 private fun PlayerScreen(
-    state: PlayerState, favs: Favorites, screenW: Dp, screenH: Dp, drawer: EqualizerDrawer, onOpenLibrary: () -> Unit
+    state: PlayerState, tracks: List<Track>, favs: Favorites, screenW: Dp, screenH: Dp, drawer: EqualizerDrawer, onOpenLibrary: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current

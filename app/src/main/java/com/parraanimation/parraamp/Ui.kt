@@ -1,5 +1,6 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.res.imageResource
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableIntStateOf
@@ -1621,8 +1622,8 @@ private fun StyleTwoInfo(
 // Se toca o se arrastra para adelantar o retroceder.
 @Composable
 private fun SlimProgressBar(state: PlayerState) {
-    val bichoPaso1 = androidx.compose.ui.res.imageResource(R.drawable.bicho_caminando_1)
-    val bichoPaso2 = androidx.compose.ui.res.imageResource(R.drawable.bicho_caminando_2)
+    val bichoPaso1 = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_1)
+    val bichoPaso2 = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_2)
     var livePos by remember { mutableLongStateOf(state.positionMs) }
     LaunchedEffect(Unit) {
         while (true) {

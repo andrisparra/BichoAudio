@@ -1623,6 +1623,7 @@ private fun StyleTwoInfo(
 @Composable
 private fun SlimProgressBar(state: PlayerState) {
     val bichoImg = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_1)
+    val bichoImg2 = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_2)
     var livePos by remember { mutableLongStateOf(state.positionMs) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1691,7 +1692,7 @@ private fun SlimProgressBar(state: PlayerState) {
                 // Bicho fijo sobre la posición actual (paso 1: sin animación)
                 val tam = 28.dp.toPx()
                 drawImage(
-                    image = bichoImg,
+                    image = if ((livePos / 350L) % 2L == 0L) bichoImg else bichoImg2,
                     dstOffset = androidx.compose.ui.unit.IntOffset((left + f * width - tam / 2f).toInt(), (y - tam / 2f).toInt()),
                     dstSize = androidx.compose.ui.unit.IntSize(tam.toInt(), tam.toInt())
                 )

@@ -1621,6 +1621,8 @@ private fun StyleTwoInfo(
 // Se toca o se arrastra para adelantar o retroceder.
 @Composable
 private fun SlimProgressBar(state: PlayerState) {
+    val bichoPaso1 = androidx.compose.ui.res.imageResource(R.drawable.bicho_caminando_1)
+    val bichoPaso2 = androidx.compose.ui.res.imageResource(R.drawable.bicho_caminando_2)
     var livePos by remember { mutableLongStateOf(state.positionMs) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1686,8 +1688,16 @@ private fun SlimProgressBar(state: PlayerState) {
                     size = androidx.compose.ui.geometry.Size(max(f * width, trackH), trackH),
                     cornerRadius = CornerRadius(r, r)
                 )
-                // Perilla
-                drawCircle(color = Color.White, radius = thumb.toPx() / 2f, center = Offset(left + f * width, y))
+                // Bicho caminando: cambia de cuadro y rebota un poco mientras la canción avanza
+                val paso = ((state.positionMs / 350L) % 2L).toInt()
+                val bob = if (paso == 0) 0f else -2.dp.toPx()
+                val tam = 28.dp.toPx()
+                val cx = left + f * width
+                drawImage(
+                    image = if (paso == 0) bichoPaso1 else bichoPaso2,
+                    topLeft = Offset(cx - tam / 2f, y - tam / 2f + bob),
+                    dstSize = androidx.compose.ui.unit.IntSize(tam.toInt(), tam.toInt())
+                )
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {

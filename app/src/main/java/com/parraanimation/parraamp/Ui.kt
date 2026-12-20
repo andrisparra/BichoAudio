@@ -1684,7 +1684,7 @@ private fun SlimProgressBar(state: PlayerState) {
                 )
                 // Parte ya reproducida (solo mientras el dedo toca la barra)
                 if (drag != null) drawRoundRect(
-                    color = Color.White,
+                    color = Color.White.copy(alpha = 0.30f),
                     topLeft = Offset(left, y - r),
                     size = androidx.compose.ui.geometry.Size(max(f * width, trackH), trackH),
                     cornerRadius = CornerRadius(r, r)

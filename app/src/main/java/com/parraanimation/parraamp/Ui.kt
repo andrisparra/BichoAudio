@@ -733,8 +733,8 @@ private fun PlayerScreen(
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
             // Carruseles laterales: misma pila, otro tramo de la cola; van detrás del central
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = -SIDE_DX, seqShift = -STRIP_SHIFT, depthK = 0.94f)
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = SIDE_DX, seqShift = STRIP_SHIFT, depthK = 0.88f)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = -SIDE_DX, seqShift = -STRIP_SHIFT)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = SIDE_DX, seqShift = STRIP_SHIFT)
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor)
             // Destello de pausa o reproducción
             Box(
@@ -939,8 +939,7 @@ private fun CoverStack(
     inputOn: Boolean = true,
     cdBadgeId: String = "",
     sideDx: Float = 0f,
-    seqShift: Int = 0,
-    depthK: Float = 1f
+    seqShift: Int = 0
 ) {
     val n = queue.size
     if (n == 0) return
@@ -1004,7 +1003,7 @@ private fun CoverStack(
         val cyPx = s * 0.95f
         val placeables = measurables.map { it.measure(Constraints.fixed(s, s)) }
         layout(w, h) {
-            val pos = carousel.pos - (if (sideDx == 0f) 0f else if (sideDx < 0f) 0.08f * (carousel.pos - carousel.pos) else 0f)
+            val pos = carousel.pos
             val ps = pauseScale.value
             val t = flatT.value
             placeables.forEachIndexed { idx, pl ->
@@ -1012,10 +1011,10 @@ private fun CoverStack(
                 val ap = abs(p)
                 if (ap < 4.8f) {
                     // Clásico: pila vertical con perspectiva
-                    val cSc = depthK / (1f + 0.38f * ap)
+                    val cSc = 1f / (1f + 0.38f * ap)
                     // Sin solapes: cada portada queda justo después de la anterior, al tamaño que tiene en ese punto
                     val cDy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
-                    val cAlpha = (depthK * ((4.8f - ap) / 1.4f)).coerceIn(0f, 1f)
+                    val cAlpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
                     // Estilo 2: pila con perspectiva; cada portada asoma como una franja que se achica con la distancia
                     val fSc = 1f / (1f + 0.22f * ap)
                     val fDy = sign(p) * s * (0.39f * ap / (1f + 0.266f * ap))
@@ -1024,7 +1023,7 @@ private fun CoverStack(
                     val dy = cDy + (fDy - cDy) * t
                     val layerAlpha = cAlpha
                     // La portada de adelante respira: crece y decrece muy poco
-                    val front = if (sideDx == 0f) max(0f, 1f - ap) else 0f
+                    val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
                     val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front)
                     pl.placeWithLayer((w - s) / 2 + (sideDx * w).roundToInt(), (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {

@@ -1686,8 +1686,14 @@ private fun SlimProgressBar(state: PlayerState) {
                     size = androidx.compose.ui.geometry.Size(max(f * width, trackH), trackH),
                     cornerRadius = CornerRadius(r, r)
                 )
-                // Perilla
-                drawCircle(color = Color.White, radius = thumb.toPx() / 2f, center = Offset(left + f * width, y))
+                // Bicho fijo sobre la posición actual (paso 1: sin animación)
+                val bichoImg = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_1)
+                val tam = 28.dp.toPx()
+                drawImage(
+                    image = bichoImg,
+                    dstOffset = androidx.compose.ui.unit.IntOffset((left + f * width - tam / 2f).toInt(), (y - tam / 2f).toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(tam.toInt(), tam.toInt())
+                )
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {

@@ -821,6 +821,9 @@ private fun PlayerScreen(
         // Nombre del visualizador al cambiar (se muestra 2 segundos)
         
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
+        if (vizStyle == SpectrumStyle.OFF_BLUR) {
+            CoverBackdrop(vizArt, Modifier.fillMaxSize().blur(24.dp))
+        }
         if (!vizStyle.silent) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)

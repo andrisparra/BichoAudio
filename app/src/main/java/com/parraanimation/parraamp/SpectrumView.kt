@@ -60,7 +60,7 @@ class SpectrumSettings(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("visualizer", Context.MODE_PRIVATE)
 
     var style by mutableStateOf(
-        SpectrumStyle.entries.firstOrNull { it.name == prefs.getString("style", "") } ?: SpectrumStyle.LED_GRID
+        SpectrumStyle.entries.firstOrNull { it.name == prefs.getString("style", "") } ?: SpectrumStyle.OFF_BLUR
     )
         private set
 

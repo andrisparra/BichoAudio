@@ -43,7 +43,7 @@ internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
     SpectrumStyle.LED_SPARK -> "LED Spark"
     SpectrumStyle.LED_TWIN -> "LED Twin"
     SpectrumStyle.OFF -> "Off"
-    SpectrumStyle.OFF_BLUR -> "Off · blurred background"
+    SpectrumStyle.OFF_BLUR -> "OFF"
     SpectrumStyle.EMBER_RISE -> "Ember Rise"
     SpectrumStyle.AURORA_CURTAIN -> "Aurora Curtain"
     SpectrumStyle.MOUNTAIN_PEAKS -> "Mountain Peaks"
@@ -87,7 +87,7 @@ internal fun VizNameBanner(style: SpectrumStyle, changed: Int, modifier: Modifie
 
 // Estado compartido del visualizador: lo leen el ecualizador (fondo) y el nombre en pantalla.
 object VizLive {
-    var style by mutableStateOf(SpectrumStyle.LED_GRID)
+    var style by mutableStateOf(SpectrumStyle.OFF_BLUR)
     var changed by mutableStateOf(0)
     var color by mutableStateOf(Color.White)
     var playing by mutableStateOf(false)

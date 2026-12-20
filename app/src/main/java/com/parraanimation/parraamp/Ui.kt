@@ -1686,17 +1686,8 @@ private fun SlimProgressBar(state: PlayerState) {
                     size = androidx.compose.ui.geometry.Size(max(f * width, trackH), trackH),
                     cornerRadius = CornerRadius(r, r)
                 )
-                // Bicho caminando: cambia de cuadro y rebota un poco mientras la canción avanza
-                val paso = ((livePosNow() / 350L) % 2L).toInt()
-                val bob = if (paso == 0) 0f else -2.dp.toPx()
-                val tam = 28.dp.toPx()
-                val cx = left + f * width
-                drawImage(
-                    image = (if (paso == 0) bichoPaso1 else bichoPaso2),
-                    dstOffset = IntOffset((cx - tam / 2f).roundToInt(), (y - tam / 2f + bob).roundToInt()),
-                    dstSize = IntSize(tam.roundToInt(), tam.roundToInt()),
-                    filterQuality = FilterQuality.None
-                )
+                // Perilla
+                drawCircle(color = Color.White, radius = thumb.toPx() / 2f, center = Offset(left + f * width, y))
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {

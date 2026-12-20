@@ -733,8 +733,8 @@ private fun PlayerScreen(
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
             // Carruseles laterales: misma pila, otro tramo de la cola; van detrás del central
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = -SIDE_DX, seqShift = -STRIP_SHIFT, depthK = 1.12f, lagMs = 80L)
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = SIDE_DX, seqShift = STRIP_SHIFT, depthK = 1.25f, lagMs = 160L)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = -SIDE_DX, seqShift = -STRIP_SHIFT, depthK = 0.94f)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, { _ -> }, {}, scope, badgeId, Modifier.fillMaxSize(), inputOn = false, cdBadgeId = cdBadgeFor, sideDx = SIDE_DX, seqShift = STRIP_SHIFT, depthK = 0.88f)
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor)
             // Destello de pausa o reproducción
             Box(
@@ -940,8 +940,7 @@ private fun CoverStack(
     cdBadgeId: String = "",
     sideDx: Float = 0f,
     seqShift: Int = 0,
-    depthK: Float = 1f,
-    lagMs: Long = 0L
+    depthK: Float = 1f
 ) {
     val n = queue.size
     if (n == 0) return
@@ -950,14 +949,6 @@ private fun CoverStack(
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
     val count = if (n >= 2) 10 else 1
     val first = if (n >= 2) base - 4 else 0
-    val lagPos = remember { mutableStateOf(carousel.pos) }
-    LaunchedEffect(lagMs) {
-        if (lagMs == 0L) return@LaunchedEffect
-        snapshotFlow { carousel.pos }.collect { target ->
-            delay(lagMs)
-            lagPos.value = target
-        }
-    }
 
     Layout(
         modifier = modifier.pointerInput(n, inputOn) {
@@ -1013,7 +1004,7 @@ private fun CoverStack(
         val cyPx = s * 0.95f
         val placeables = measurables.map { it.measure(Constraints.fixed(s, s)) }
         layout(w, h) {
-            val pos = lagPos.value
+            val pos = carousel.pos - (if (sideDx == 0f) 0f else if (sideDx < 0f) 0.08f * (carousel.pos - carousel.pos) else 0f)
             val ps = pauseScale.value
             val t = flatT.value
             placeables.forEachIndexed { idx, pl ->

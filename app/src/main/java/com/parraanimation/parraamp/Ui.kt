@@ -1696,14 +1696,15 @@ private fun SlimProgressBar(state: PlayerState) {
             val cx = inset + f * width
             val bob = if (paso == 0) 0f else -2.dp.toPx()
             val img = if (paso == 0) paso1 else paso2
-            withTransform({
-                if (mirando < 0) scale(-1f, 1f, pivot = Offset(cx, y)) else scale(1f, 1f, pivot = Offset(cx, y))
-            }) {
-                drawImage(
-                    image = img,
-                    dstOffset = androidx.compose.ui.unit.IntOffset((cx - tam / 2f).toInt(), (y - tam / 2f + bob).toInt()),
-                    dstSize = androidx.compose.ui.unit.IntSize(tam.toInt(), tam.toInt())
-                )
+            val sx = if (mirando < 0) -1f else 1f
+            translate(left = cx, top = y) {
+                scale(scaleX = sx, scaleY = 1f, pivot = Offset.Zero) {
+                    drawImage(
+                        image = img,
+                        dstOffset = androidx.compose.ui.unit.IntOffset((-tam / 2f).toInt(), (-tam / 2f + bob).toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(tam.toInt(), tam.toInt())
+                    )
+                }
             }
         }
     }

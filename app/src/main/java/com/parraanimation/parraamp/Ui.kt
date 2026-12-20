@@ -1618,11 +1618,12 @@ private fun StyleTwoInfo(
     }
 }
 
-// Barra de progreso oculta: el bicho camina como indicador; al tocar aparece la barra con fade.
+// Barra de progreso del estilo 2: pista redondeada con relleno blanco y perilla; tiempos debajo (izquierda y derecha).
+// Se toca o se arrastra para adelantar o retroceder.
 @Composable
 private fun SlimProgressBar(state: PlayerState) {
-    val paso1 = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_1)
-    val paso2 = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_2)
+    val bichoPaso1 = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_1)
+    val bichoPaso2 = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_2)
     var livePos by remember { mutableLongStateOf(state.positionMs) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -1631,36 +1632,18 @@ private fun SlimProgressBar(state: PlayerState) {
         }
     }
     var drag by remember { mutableStateOf<Float?>(null) }
-    var lastX by remember { mutableFloatStateOf(0f) }
-    var mirando by remember { mutableIntStateOf(1) }
     val dur = state.durationMs.coerceAtLeast(1L)
-    val mostrarBarra = drag != null
-
-    Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp).height(44.dp)) {
-        AnimatedVisibility(visible = mostrarBarra, enter = fadeIn(tween(280)), exit = fadeOut(tween(420))) {
-            Canvas(Modifier.fillMaxSize()) {
-                val inset = 8.dp.toPx()
-                val trackH = 8.dp.toPx()
-                val r = trackH / 2f
-                val width = size.width - 2 * inset
-                val y = size.height / 2f
-                val f = (drag ?: 0f).coerceIn(0f, 1f)
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.30f),
-                    topLeft = Offset(inset, y - r),
-                    size = androidx.compose.ui.geometry.Size(width, trackH),
-                    cornerRadius = CornerRadius(r, r)
-                )
-                drawRoundRect(
-                    color = Color.White,
-                    topLeft = Offset(inset, y - r),
-                    size = androidx.compose.ui.geometry.Size(max(f * width, trackH), trackH),
-                    cornerRadius = CornerRadius(r, r)
-                )
-            }
+    val elapsed by remember(dur) {
+        derivedStateOf {
+            val f = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
+            fmt((f * dur).toLong())
         }
-        Canvas(
-            Modifier.fillMaxSize()
+    }
+    val thumb by animateDpAsState(if (drag != null) 22.dp else 14.dp, tween(160), label = "thumb")
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(36.dp)
                 .pointerInput(Unit) {
                     val inset = 8.dp.toPx()
                     detectTapGestures { o ->
@@ -1669,42 +1652,64 @@ private fun SlimProgressBar(state: PlayerState) {
                 }
                 .pointerInput(Unit) {
                     val inset = 8.dp.toPx()
+                    var last = 0f
                     detectHorizontalDragGestures(
                         onDragStart = { o ->
-                            lastX = o.x
-                            drag = ((o.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
+                            last = ((o.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
+                            drag = last
                         },
-                        onDragEnd = {
-                            state.seekToFraction(drag ?: 0f)
-                            drag = null
-                        },
+                        onDragEnd = { state.seekToFraction(last); drag = null },
                         onDragCancel = { drag = null },
-                        onHorizontalDrag = { change, amount ->
-                            if (amount < 0f) mirando = -1 else if (amount > 0f) mirando = 1
-                            lastX = change.position.x
-                            drag = ((change.position.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
+                        onHorizontalDrag = { change, _ ->
+                            last = ((change.position.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f)
+                            drag = last
                         }
                     )
                 }
         ) {
-            val f = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
-            val inset = 8.dp.toPx()
-            val width = size.width - 2 * inset
-            val y = size.height / 2f
-            val paso = ((livePos / 350L) % 2L).toInt()
-            val tam = 28.dp.toPx()
-            val cx = inset + f * width
-            val bob = if (paso == 0) 0f else -2.dp.toPx()
-            val img = if (paso == 0) paso1 else paso2
-            withTransform({
-                if (mirando < 0) scale(-1f, 1f, pivot = Offset(cx, y)) else scale(1f, 1f, pivot = Offset(cx, y))
-            }) {
+            Canvas(Modifier.fillMaxSize()) {
+                val f = (drag ?: (livePos.toFloat() / dur)).coerceIn(0f, 1f)
+                val inset = 8.dp.toPx()
+                val trackH = 8.dp.toPx()
+                val r = trackH / 2f
+                val left = inset
+                val width = size.width - 2 * inset
+                val y = size.height / 2f
+                // Pista
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.30f),
+                    topLeft = Offset(left, y - r),
+                    size = androidx.compose.ui.geometry.Size(width, trackH),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                // Parte ya reproducida
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(left, y - r),
+                    size = androidx.compose.ui.geometry.Size(max(f * width, trackH), trackH),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                // Bicho caminando: cambia de cuadro y rebota un poco mientras la canción avanza
+                val paso = ((state.positionMs / 350L) % 2L).toInt()
+                val bob = if (paso == 0) 0f else -2.dp.toPx()
+                val tam = 28.dp.toPx()
+                val cx = left + f * width
                 drawImage(
-                    image = img,
+                    image = if (paso == 0) bichoPaso1 else bichoPaso2,
                     dstOffset = androidx.compose.ui.unit.IntOffset((cx - tam / 2f).toInt(), (y - tam / 2f + bob).toInt()),
                     dstSize = androidx.compose.ui.unit.IntSize(tam.toInt(), tam.toInt())
                 )
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            Text(
+                elapsed, color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
+                fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)
+            )
+            Text(
+                fmt(state.durationMs), color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
+                fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
+            )
         }
     }
 }

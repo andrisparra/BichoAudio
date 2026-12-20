@@ -1698,7 +1698,7 @@ private fun SlimProgressBar(state: PlayerState) {
                 )
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).offset(y = (-36).dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 elapsed, color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)

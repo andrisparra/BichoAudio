@@ -1622,6 +1622,7 @@ private fun StyleTwoInfo(
 // Se toca o se arrastra para adelantar o retroceder.
 @Composable
 private fun SlimProgressBar(state: PlayerState) {
+    val bichoImg = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_1)
     var livePos by remember { mutableLongStateOf(state.positionMs) }
     LaunchedEffect(Unit) {
         while (true) {

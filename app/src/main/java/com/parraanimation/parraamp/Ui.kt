@@ -1428,7 +1428,7 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (I
 private fun coverFrac(t: Float): Float = 0.79f - 0.07f * t
 
 // Cuánto se acerca a la cámara la portada que suena
-private const val FRONT_BOOST = 0.12f
+private const val FRONT_BOOST = 0.06f
 
 // Fondo: la portada que suena, reducida y muy suavizada, ocupando toda la pantalla.
 // Al cambiar de canción, el fondo nuevo entra con un fundido lento y un leve acercamiento.

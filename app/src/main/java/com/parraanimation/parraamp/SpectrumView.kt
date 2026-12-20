@@ -50,8 +50,8 @@ enum class SpectrumStyle(val label: String, val full: Boolean = false, val silen
     LED_SPARK("spark", true), LED_TWIN("twin", true),
     LED_PULSE_LIMPIO("pulse_limpio", true),
     EMBER_RISE("Ember Rise", true), AURORA_CURTAIN("Aurora Curtain", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
-    OFF("off", silent = true),
-    OFF_BLUR("offblur", silent = true);
+    OFF_BLUR("offblur", silent = true),
+    OFF("off", silent = true);
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
 }

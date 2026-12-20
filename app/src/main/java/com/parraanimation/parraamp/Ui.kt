@@ -1,9 +1,4 @@
 package com.parraanimation.parraamp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.res.imageResource
 
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -1625,16 +1620,7 @@ private fun StyleTwoInfo(
 // Barra de progreso del estilo 2: pista redondeada con relleno blanco y perilla; tiempos debajo (izquierda y derecha).
 // Se toca o se arrastra para adelantar o retroceder.
 @Composable
-private fun bichoPasos(): Pair<ImageBitmap, ImageBitmap> {
-    val p1 = imageResource(R.drawable.bicho_caminando_1)
-    val p2 = imageResource(R.drawable.bicho_caminando_2)
-    return p1 to p2
-}
-
-@Composable
 private fun SlimProgressBar(state: PlayerState) {
-    val (bichoPaso1, bichoPaso2) = bichoPasos()
-    fun livePosNow(): Long = state.positionMs
     var livePos by remember { mutableLongStateOf(state.positionMs) }
     LaunchedEffect(Unit) {
         while (true) {

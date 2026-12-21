@@ -946,7 +946,7 @@ private fun CoverStack(
     val settleU = rememberUpdatedState(onSettle)
     val tapU = rememberUpdatedState(onTapFront)
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
-    val count = if (n >= 2) 24 else 1
+    val count = if (n >= 2) 10 else 1
     val first = if (n >= 2) base - 4 else 0
 
     Layout(
@@ -1009,7 +1009,7 @@ private fun CoverStack(
             placeables.forEachIndexed { idx, pl ->
                 val p = (first + idx) - pos
                 val ap = abs(p)
-                if (ap < 4.8f + 6f * flatT.value) {
+                if (ap < 4.8f) {
                     // Clásico: pila vertical con perspectiva
                     val cSc = 1f / (1f + 0.38f * ap)
                     // Sin solapes: cada portada queda justo después de la anterior, al tamaño que tiene en ese punto

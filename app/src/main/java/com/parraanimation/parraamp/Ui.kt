@@ -1033,7 +1033,9 @@ private fun CoverStack(
                     val fSc = 1f / (1f + 0.22f * ap)
                     val fDy = sign(p) * s * (0.39f * ap / (1f + 0.266f * ap))
                     // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
-                    val sc = cSc + (fSc - cSc) * t
+                    val scBase = cSc + (fSc - cSc) * t
+                    val tailK = 1f / (1f + 0.3f * max(0f, ap - 3f) * et)
+                    val sc = scBase * tailK
                     val dyBase = cDy + (fDy - cDy) * t
                     val eDy = sign(p) * s * (0.39f * ap / (1f + 0.266f * ap) + 0.05f * ap)
                     val dy = dyBase + (eDy - dyBase) * et

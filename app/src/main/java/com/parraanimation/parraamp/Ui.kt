@@ -944,6 +944,7 @@ private fun CoverStack(
     val n = queue.size
     if (n == 0) return
     val settleU = rememberUpdatedState(onSettle)
+    val pulseTick = produceState(0f) { while (true) { withFrameNanos { value = it / 1_000_000f } } }
     val tapU = rememberUpdatedState(onTapFront)
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
     val count = if (n >= 2) 10 else 1
@@ -1027,7 +1028,8 @@ private fun CoverStack(
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
                     val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
-                        val latido = 0.5f + 0.5f * kotlin.math.sin(System.currentTimeMillis() / 180.0).toFloat()
+                        val frameTick = pulseTick.value
+                        val latido = 0.5f + 0.5f * kotlin.math.sin(frameTick * 0.035).toFloat()
                         val pulso = if (front > 0f) 1f + 0.06f * front * (0.4f * SpectrumTap.bassLevel() + 0.6f * latido) else 1f
                         scaleX = k * pulso
                         scaleY = k * pulso

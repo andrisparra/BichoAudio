@@ -33,45 +33,6 @@ object SpectrumTap {
     // ---- La pantalla avisa que está viva; si deja de avisar (app en segundo plano) no se analiza nada ----
     @Volatile private var lastSeenNs = 0L
     fun heartbeat() { lastSeenNs = System.nanoTime() }
-    // Energía de graves (0 a 1) para que la portada de adelante pulse con la música
-    @Volatile private var lastBass = 0f
-    fun outBand(i: Int): Float = if (i in 0 until BANDS) out[i] else 0f
-    // Compensación de retraso del análisis (ms). Positivo adelanta la portada, negativo la atrasa.
-    @Volatile var pulseOffsetMs = 0
-    @Volatile var songId: String? = null
-    @Volatile var posMs: Long = 0L
-    @Volatile private var lastHitMs = -1000L
-    @Volatile private var lastHitVal = 0f
-    fun bassLevel(): Float {
-        val id = songId
-        if (id != null) {
-            val prof = BassProfile.get(id)
-            if (prof != null && prof.size > 3) {
-                val t = posMs + pulseOffsetMs
-                val idx = (t / 10L).toInt().coerceIn(1, prof.size - 2)
-                val rise = prof[idx] - prof[idx - 1]
-                val avg = (prof[idx - 1] + prof[idx] + prof[idx + 1]) / 3f
-                if (rise > 0.08f && prof[idx] > avg * 1.25f && t - lastHitMs > 120L) {
-                    lastHitMs = t
-                    lastHitVal = prof[idx].coerceIn(0f, 1f)
-                }
-                val age = (t - lastHitMs).coerceAtLeast(0L)
-                return lastHitVal * kotlin.math.exp(-age / 140.0).toFloat()
-            }
-        }
-        if (id != null) {
-            val prof = BassProfile.get(id)
-            if (prof != null && prof.isNotEmpty()) {
-                val idx = ((posMs + pulseOffsetMs) / 10L).toInt().coerceIn(0, prof.size - 1)
-                return prof[idx].coerceIn(0f, 1f)
-            }
-        }
-        var sum = 0f
-        for (i in 0 until 6) sum += out[i]
-        val v = (sum / 6f).coerceIn(0f, 1f)
-        if (v > lastBass) lastBass = v else lastBass *= 0.92f
-        return lastBass
-    }
     fun isActive(): Boolean = System.nanoTime() - lastSeenNs < ACTIVE_NS
 
     // ---- Estado del hilo de audio ----

@@ -731,14 +731,7 @@ private fun PlayerScreen(
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 
-                .pointerInput(Unit) {
-                    var acc = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { acc = 0f },
-                        onHorizontalDrag = { _, dragAmount -> acc += dragAmount },
-                        onDragEnd = { if (abs(acc) >= 90.dp.toPx()) swipeToU.value(if (acc < 0f) 1 else -1) }
-                    )
-                }
+                .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor)

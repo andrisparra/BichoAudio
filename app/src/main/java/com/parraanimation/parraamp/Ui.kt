@@ -742,7 +742,8 @@ private fun PlayerScreen(
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor)
-            // Destello de pausa o reproducción
+            Text("nivel=$level", color = Color.Yellow, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
+        // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
                     .graphicsLayer {

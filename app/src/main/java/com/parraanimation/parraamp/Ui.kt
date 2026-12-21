@@ -875,8 +875,8 @@ private fun PlayerScreen(
 
         // Degradado oscuro bajo los textos para que se lean sobre cualquier color de portada
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.42f)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.46f)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.5f), 0.65f to Color.Black.copy(alpha = 0.85f), 1f to Color.Black.copy(alpha = 0.92f)))
         )
         // Datos, título y barra
         // Botones de abajo: siempre visibles en los dos estilos

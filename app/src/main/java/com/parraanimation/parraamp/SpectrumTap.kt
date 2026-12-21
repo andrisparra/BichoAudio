@@ -38,7 +38,17 @@ object SpectrumTap {
     fun outBand(i: Int): Float = if (i in 0 until BANDS) out[i] else 0f
     // Compensación de retraso del análisis (ms). Positivo adelanta la portada, negativo la atrasa.
     @Volatile var pulseOffsetMs = 0
+    @Volatile var songId: String? = null
+    @Volatile var posMs: Long = 0L
     fun bassLevel(): Float {
+        val id = songId
+        if (id != null) {
+            val prof = BassProfile.get(id)
+            if (prof != null && prof.isNotEmpty()) {
+                val idx = ((posMs + pulseOffsetMs) / 10L).toInt().coerceIn(0, prof.size - 1)
+                return prof[idx].coerceIn(0f, 1f)
+            }
+        }
         var sum = 0f
         for (i in 0 until 6) sum += out[i]
         val v = (sum / 6f).coerceIn(0f, 1f)

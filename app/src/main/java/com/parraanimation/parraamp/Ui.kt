@@ -1029,8 +1029,7 @@ private fun CoverStack(
                     val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         val frameTick = pulseTick.value
-                        val latido = 0.5f + 0.5f * kotlin.math.sin(frameTick * 0.035).toFloat()
-                        val pulso = if (front > 0f) 1f + 0.06f * front * (0.4f * SpectrumTap.bassLevel() + 0.6f * latido) else 1f
+                        val pulso = if (front > 0f) 1f + 0.06f * front * SpectrumTap.bassLevel() + 0f * frameTick else 1f
                         scaleX = k * pulso
                         scaleY = k * pulso
                         this.alpha = layerAlpha

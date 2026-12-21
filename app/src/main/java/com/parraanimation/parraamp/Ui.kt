@@ -1025,7 +1025,8 @@ private fun CoverStack(
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front)
+                    val pulso = 1f + 0.06f * front * SpectrumTap.bassLevel()
+                    val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front) * pulso
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         scaleX = k
                         scaleY = k

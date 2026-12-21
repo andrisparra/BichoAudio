@@ -33,6 +33,12 @@ object SpectrumTap {
     // ---- La pantalla avisa que está viva; si deja de avisar (app en segundo plano) no se analiza nada ----
     @Volatile private var lastSeenNs = 0L
     fun heartbeat() { lastSeenNs = System.nanoTime() }
+    // Energía de graves (0 a 1) para que la portada de adelante pulse con la música
+    fun bassLevel(): Float {
+        var sum = 0f
+        for (i in 0 until 6) sum += out[i]
+        return (sum / 6f).coerceIn(0f, 1f)
+    }
     fun isActive(): Boolean = System.nanoTime() - lastSeenNs < ACTIVE_NS
 
     // ---- Estado del hilo de audio ----

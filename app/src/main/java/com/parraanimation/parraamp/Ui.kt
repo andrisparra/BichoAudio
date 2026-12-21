@@ -441,6 +441,8 @@ private fun PlayerScreen(
     var level by remember { mutableIntStateOf(0) }
     val flat = level == 0
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
+    // Estilo largo (level 2): la pila baja hasta el borde inferior
+    val longT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "longT")
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -450,7 +452,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(if (level == 0) 1 else 0) }
+    val swipeTo: (Int) -> Unit = { d -> setLevel(Math.floorMod(level + d, 3)) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -711,7 +713,7 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (level == 0) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
+        if (level != 1) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
             if (st.full && level == 0 && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY })
@@ -727,14 +729,14 @@ private fun PlayerScreen(
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
-            Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
+            Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * max(flatT.value, longT.value))
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -939,15 +941,18 @@ private fun CoverStack(
     badgeId: String,
     modifier: Modifier,
     inputOn: Boolean = true,
-    cdBadgeId: String = ""
+    cdBadgeId: String = "",
+    longT: State<Float>
 ) {
     val n = queue.size
     if (n == 0) return
     val settleU = rememberUpdatedState(onSettle)
     val tapU = rememberUpdatedState(onTapFront)
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
-    val count = if (n >= 2) 10 else 1
-    val first = if (n >= 2) base - 4 else 0
+    // Alcance de portadas: 4 a cada lado normalmente, 8 en el estilo largo
+    val reach by remember { derivedStateOf { if (longT.value > 0.5f) 8 else 4 } }
+    val count = if (n >= 2) reach * 2 + 2 else 1
+    val first = if (n >= 2) base - reach else 0
 
     Layout(
         modifier = modifier.pointerInput(n, inputOn) {
@@ -1006,15 +1011,21 @@ private fun CoverStack(
             val pos = carousel.pos
             val ps = pauseScale.value
             val t = flatT.value
+            val lt = longT.value
+            val limit = 4.8f + 3.2f * lt
             placeables.forEachIndexed { idx, pl ->
                 val p = (first + idx) - pos
                 val ap = abs(p)
-                if (ap < 4.8f) {
+                if (ap < limit) {
                     // Clásico: pila vertical con perspectiva
-                    val cSc = 1f / (1f + 0.38f * ap)
-                    // Sin solapes: cada portada queda justo después de la anterior, al tamaño que tiene en ese punto
-                    val cDy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
-                    val cAlpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
+                    val cSc0 = 1f / (1f + 0.38f * ap)
+                    val cDy0 = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
+                    // Largo: la pila baja hasta el borde inferior y las portadas se achican más despacio
+                    val lSc = 1f / (1f + 0.14f * ap)
+                    val lDy = sign(p) * s * 0.28f * ap
+                    val cSc = cSc0 + (lSc - cSc0) * lt
+                    val cDy = cDy0 + (lDy - cDy0) * lt
+                    val cAlpha = ((limit - ap) / 1.4f).coerceIn(0f, 1f)
                     // Estilo 2: pila con perspectiva; cada portada asoma como una franja que se achica con la distancia
                     val fSc = 1f / (1f + 0.22f * ap)
                     val fDy = sign(p) * s * (0.39f * ap / (1f + 0.266f * ap))

@@ -439,10 +439,11 @@ private fun PlayerScreen(
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     // Se abre siempre en el clásico, que lleva el visualizador de fondo; deslizar lleva al plano (desenfocado)
     var level by remember { mutableIntStateOf(0) }
-    val flat = level == 0
+    val flat = level == 0 || level == 3
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     // Estilo largo (level 2): la pila baja hasta el borde inferior
     val longT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "longT")
+    val extT = animateFloatAsState(if (level == 3) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "extT")
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -452,7 +453,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(Math.floorMod(level + d, 3)) }
+    val swipeTo: (Int) -> Unit = { d -> setLevel(Math.floorMod(level + d, 4)) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -716,7 +717,7 @@ private fun PlayerScreen(
         if (level != 1) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
-            if (st.full && level == 0 && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY })
+            if (st.full && (level == 0 || level == 3) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY })
         }
         // Miniaturas de todas las canciones, en segundo plano
         val ctxMini = LocalContext.current
@@ -736,7 +737,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -814,7 +815,7 @@ private fun PlayerScreen(
         LaunchedEffect(Unit) { var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } }
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
-        if (!vizStyle.full && level == 0) SpectrumView(
+        if (!vizStyle.full && (level == 0 || level == 3)) SpectrumView(
             style = vizStyle,
             isPlaying = state.isPlaying,
             color = vizColor,
@@ -910,8 +911,8 @@ private fun PlayerScreen(
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
-                onViz = { if (level == 0) { viz.step(1); var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } } },
-                onVizLong = { if (level == 0) fondoNegro = !fondoNegro },
+                onViz = { if (level == 0 || level == 3) { viz.step(1); var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } } },
+                onVizLong = { if (level == 0 || level == 3) fondoNegro = !fondoNegro },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
@@ -942,7 +943,8 @@ private fun CoverStack(
     modifier: Modifier,
     inputOn: Boolean = true,
     cdBadgeId: String = "",
-    longT: State<Float>
+    longT: State<Float>,
+    extT: State<Float>
 ) {
     val n = queue.size
     if (n == 0) return
@@ -950,7 +952,7 @@ private fun CoverStack(
     val tapU = rememberUpdatedState(onTapFront)
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
     // Alcance de portadas: 4 a cada lado normalmente, 8 en el estilo largo
-    val reach by remember { derivedStateOf { if (longT.value > 0.5f) 8 else 4 } }
+    val reach by remember { derivedStateOf { if (extT.value > 0.5f) 16 else if (longT.value > 0.5f) 8 else 4 } }
     val count = if (n >= 2) reach * 2 + 2 else 1
     val first = if (n >= 2) base - reach else 0
 
@@ -1012,7 +1014,8 @@ private fun CoverStack(
             val ps = pauseScale.value
             val t = flatT.value
             val lt = longT.value
-            val limit = 4.8f + 3.2f * lt
+            val et = extT.value
+            val limit = 4.8f + 3.2f * lt + 11.2f * et
             placeables.forEachIndexed { idx, pl ->
                 val p = (first + idx) - pos
                 val ap = abs(p)
@@ -1031,7 +1034,9 @@ private fun CoverStack(
                     val fDy = sign(p) * s * (0.39f * ap / (1f + 0.266f * ap))
                     // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
                     val sc = cSc + (fSc - cSc) * t
-                    val dy = cDy + (fDy - cDy) * t
+                    val dyBase = cDy + (fDy - cDy) * t
+                    val eDy = sign(p) * s * (0.39f * ap / (1f + 0.266f * ap) + 0.05f * ap)
+                    val dy = dyBase + (eDy - dyBase) * et
                     val layerAlpha = cAlpha
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)

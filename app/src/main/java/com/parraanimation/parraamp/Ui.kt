@@ -727,7 +727,7 @@ private fun PlayerScreen(
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
-            Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
+            Modifier.fillMaxWidth().height(screenH)
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 

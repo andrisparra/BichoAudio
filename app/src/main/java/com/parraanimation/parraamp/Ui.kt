@@ -946,14 +946,13 @@ private fun CoverStack(
     val settleU = rememberUpdatedState(onSettle)
     val pulseTick = produceState(0f) { while (true) { withFrameNanos { value = it / 1_000_000f } } }
     val pulseCtx = LocalContext.current
-    LaunchedEffect(state.item?.mediaId) {
-        val it0 = state.item
-        val id = it0?.mediaId ?: return@LaunchedEffect
-        val uri = it0.localConfiguration?.uri ?: return@LaunchedEffect
+    LaunchedEffect(queue.getOrNull(floor(carousel.pos).toInt().coerceIn(0, queue.size - 1))?.mediaId) {
+        val item = queue.getOrNull(floor(carousel.pos).toInt().coerceIn(0, queue.size - 1)) ?: return@LaunchedEffect
+        val id = item.mediaId
+        val uri = item.localConfiguration?.uri ?: return@LaunchedEffect
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BassProfile.compute(pulseCtx, id, uri) }
         SpectrumTap.songId = id
     }
-    SideEffect { SpectrumTap.posMs = state.positionMs }
     val tapU = rememberUpdatedState(onTapFront)
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
     val count = if (n >= 2) 10 else 1

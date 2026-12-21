@@ -35,6 +35,7 @@ object SpectrumTap {
     fun heartbeat() { lastSeenNs = System.nanoTime() }
     // Energía de graves (0 a 1) para que la portada de adelante pulse con la música
     @Volatile private var lastBass = 0f
+    fun outBand(i: Int): Float = if (i in 0 until BANDS) out[i] else 0f
     fun bassLevel(): Float {
         var sum = 0f
         for (i in 0 until 6) sum += out[i]

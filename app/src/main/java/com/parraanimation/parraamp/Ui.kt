@@ -1021,7 +1021,7 @@ private fun CoverStack(
                     // Clásico: pila vertical con perspectiva
                     val cSc = 1f / (1f + 0.38f * ap)
                     // Sin solapes: cada portada queda justo después de la anterior, al tamaño que tiene en ese punto
-                    val cDy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
+                    val cDy = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap)) + sign(p) * (h - s) * 0.5f * flatT.value * ap / (1f + 0.5f * ap)
                     val cAlpha = ((4.8f - ap) / 1.4f).coerceIn(0f, 1f)
                     // Estilo 2: pila con perspectiva; cada portada asoma como una franja que se achica con la distancia
                     val fSc = 1f / (1f + 0.22f * ap)

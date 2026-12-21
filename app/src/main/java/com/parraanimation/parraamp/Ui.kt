@@ -1000,7 +1000,7 @@ private fun CoverStack(
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val s = (w * coverFrac(flatT.value)).roundToInt()
-        val cyPx = s * 0.95f + (h - s) * 0.25f
+        val cyPx = s * 0.95f
         val placeables = measurables.map { it.measure(Constraints.fixed(s, s)) }
         layout(w, h) {
             val pos = carousel.pos

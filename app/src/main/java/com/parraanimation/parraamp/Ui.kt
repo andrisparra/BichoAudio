@@ -467,6 +467,15 @@ private fun PlayerScreen(
             }
         }
     }
+    val pulseCtx0 = LocalContext.current
+    LaunchedEffect(state.item?.mediaId) {
+        val item = state.item ?: return@LaunchedEffect
+        val id = item.mediaId
+        val uri = item.localConfiguration?.uri ?: return@LaunchedEffect
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BassProfile.compute(pulseCtx0, id, uri) }
+        SpectrumTap.songId = id
+    }
+    SideEffect { SpectrumTap.posMs = state.positionMs }
     val covers = remember(browse, query, state.queue, tracks) {
         val base = tracks.map { it.toMediaItem() }
         if (!browse || query.isBlank()) base else base.filter { matchesQuery(it, query) }

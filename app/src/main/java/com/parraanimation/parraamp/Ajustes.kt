@@ -112,7 +112,7 @@ fun AjustesOverlay() {
         }
 
         TextButton(onClick = {
-            DiagUsb.guardar(ctx, NativeAudioBridge.diagTexto() + "\n" + NativeEngine.usbStatus() + "\nBass: " + SpectrumTap.bassLevel() + " out0-5: " + (0 until 6).joinToString { SpectrumTap.outBand(it).toString() }) { resultado = it }
+            DiagUsb.guardar(ctx, NativeAudioBridge.diagTexto() + "\n" + NativeEngine.usbStatus()) { resultado = it }
         }) {
             Text(stringResource(R.string.ajustes_diag), color = Accent)
         }

@@ -1034,10 +1034,10 @@ private fun CoverStack(
                     val fDy = sign(p) * s * (0.39f * ap / (1f + 0.266f * ap))
                     // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
                     val scBase = cSc + (fSc - cSc) * t
-                    val tailK = 1f / (1f + (if (p > 0f) 0.5f else 0f) * ap * et)
-                    val sc = scBase * tailK
+                    val tailK = 1f
+                    val sc = if (p > 0f) scBase + (Math.pow(0.9, ap.toDouble()).toFloat() - scBase) * et else scBase * tailK
                     val dyBase = cDy + (fDy - cDy) * t
-                    val eDy = if (p > 0f) sign(p) * s * 0.5f * ap else sign(p) * s * (0.39f * ap / (1f + 0.266f * ap) + 0.05f * ap)
+                    val eDy = if (p > 0f) sign(p) * s * 4.2f * (1f - Math.pow(0.9, ap.toDouble()).toFloat()) else sign(p) * s * (0.39f * ap / (1f + 0.266f * ap) + 0.05f * ap)
                     val dy = dyBase + (eDy - dyBase) * et
                     val layerAlpha = cAlpha
                     // La portada de adelante respira: crece y decrece muy poco

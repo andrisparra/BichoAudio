@@ -34,10 +34,13 @@ object SpectrumTap {
     @Volatile private var lastSeenNs = 0L
     fun heartbeat() { lastSeenNs = System.nanoTime() }
     // Energía de graves (0 a 1) para que la portada de adelante pulse con la música
+    @Volatile private var lastBass = 0f
     fun bassLevel(): Float {
         var sum = 0f
         for (i in 0 until 6) sum += out[i]
-        return (sum / 6f).coerceIn(0f, 1f)
+        val v = (sum / 6f).coerceIn(0f, 1f)
+        if (v > lastBass) lastBass = v else lastBass *= 0.92f
+        return lastBass
     }
     fun isActive(): Boolean = System.nanoTime() - lastSeenNs < ACTIVE_NS
 

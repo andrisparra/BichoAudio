@@ -1027,7 +1027,7 @@ private fun CoverStack(
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
                     val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
-                        val pulso = if (front > 0f) 1f + 0.06f * front * SpectrumTap.bassLevel() else 1f
+                        val pulso = if (front > 0f) 1f + 0.25f * front * SpectrumTap.bassLevel() else 1f
                         scaleX = k * pulso
                         scaleY = k * pulso
                         this.alpha = layerAlpha

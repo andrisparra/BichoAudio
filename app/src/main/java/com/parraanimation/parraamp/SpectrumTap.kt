@@ -40,8 +40,25 @@ object SpectrumTap {
     @Volatile var pulseOffsetMs = 0
     @Volatile var songId: String? = null
     @Volatile var posMs: Long = 0L
+    @Volatile private var lastHitMs = -1000L
+    @Volatile private var lastHitVal = 0f
     fun bassLevel(): Float {
         val id = songId
+        if (id != null) {
+            val prof = BassProfile.get(id)
+            if (prof != null && prof.size > 3) {
+                val t = posMs + pulseOffsetMs
+                val idx = (t / 10L).toInt().coerceIn(1, prof.size - 2)
+                val rise = prof[idx] - prof[idx - 1]
+                val avg = (prof[idx - 1] + prof[idx] + prof[idx + 1]) / 3f
+                if (rise > 0.08f && prof[idx] > avg * 1.25f && t - lastHitMs > 120L) {
+                    lastHitMs = t
+                    lastHitVal = prof[idx].coerceIn(0f, 1f)
+                }
+                val age = (t - lastHitMs).coerceAtLeast(0L)
+                return lastHitVal * kotlin.math.exp(-age / 140.0).toFloat()
+            }
+        }
         if (id != null) {
             val prof = BassProfile.get(id)
             if (prof != null && prof.isNotEmpty()) {

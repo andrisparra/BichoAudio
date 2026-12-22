@@ -744,7 +744,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = level == 1)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -958,7 +958,8 @@ private fun CoverStack(
     inputOn: Boolean = true,
     cdBadgeId: String = "",
     longT: State<Float>,
-    extT: State<Float>
+    extT: State<Float>,
+    clasico: Boolean = false
 ) {
     val n = queue.size
     if (n == 0) return
@@ -1027,7 +1028,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && level != 1)
+                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && !clasico)
                 }
             }
         }

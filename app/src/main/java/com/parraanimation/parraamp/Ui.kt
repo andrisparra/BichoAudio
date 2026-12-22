@@ -1,5 +1,7 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.runtime.State
+
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
@@ -556,11 +558,12 @@ private fun PlayerScreen(
             awakeR = false
         }
     }
-    val riseT by animateFloatAsState(
+    val riseS = animateFloatAsState(
         if (state.isPlaying && !awakeR && level == 3) 1f else 0f,
         spring(dampingRatio = 0.42f, stiffness = 260f),
         label = "rise"
     )
+    val riseT by riseS
     val shownMd = if (browse) focusItem?.mediaMetadata ?: md else md
 
     // Cambios que no vienen del dedo (termina una canción, notificación...): el carrusel se mueve solo
@@ -773,7 +776,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = level != 3)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = level != 3, impacto = riseS)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -994,7 +997,8 @@ private fun CoverStack(
     cdBadgeId: String = "",
     longT: State<Float>,
     extT: State<Float>,
-    clasico: Boolean = false
+    clasico: Boolean = false,
+    impacto: State<Float>? = null
 ) {
     val n = queue.size
     if (n == 0) return
@@ -1078,6 +1082,8 @@ private fun CoverStack(
             val ps = pauseScale.value
             val t = flatT.value
             val lt = longT.value
+            // Choque: cuando los controles pasan de largo y empujan la portada
+            val imp = max(0f, (impacto?.value ?: 0f) - 1f) * 4f
             val et = extT.value
             val limit = 4.8f + 3.2f * lt + 11.2f * et
             placeables.forEachIndexed { idx, pl ->
@@ -1108,7 +1114,7 @@ private fun CoverStack(
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
                     val k = sc * (1f + FRONT_BOOST * front) * (1f + 0.12f * front) * (1f - (1f - ps) * front)
-                    pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy - front * 0.05f * s).roundToInt(), if (ap < 0.5f) 100f else -ap) {
+                    pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy - front * 0.05f * s + imp * front * s * 0.10f).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         val pulso = 1f
                         scaleX = k * pulso
                         scaleY = k * pulso
@@ -1171,7 +1177,7 @@ private fun StackCover(
         Modifier.fillMaxSize()
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles
-                val amp = if (playing) max(0f, 1f - abs(index - carousel.pos)) else 0f
+                val amp = 0f
                 translationY = levY * 7.dp.toPx() * amp
                 val br = 1f + 0.012f * breath * amp
                 alpha = 1f - hide
@@ -1770,25 +1776,30 @@ private fun SlimProgressBar(state: PlayerState) {
                 val left = inset
                 val width = size.width - 2 * inset
                 val y = size.height / 2f
-                // Pista (solo visible mientras el dedo toca la barra)
-                if (drag != null) drawRoundRect(
+                // Barra estilo imagen: pista gris, parte reproducida blanca, bolita blanca y el bicho encima
+                drawRoundRect(
                     color = Color.White.copy(alpha = 0.30f),
                     topLeft = Offset(left, y - r),
                     size = androidx.compose.ui.geometry.Size(width, trackH),
                     cornerRadius = CornerRadius(r, r)
                 )
-                // Parte ya reproducida (solo mientras el dedo toca la barra)
-                if (drag != null) drawRoundRect(
-                    color = Color.White.copy(alpha = 0.30f),
+                val kx = left + f * width
+                drawRoundRect(
+                    color = Color.White,
                     topLeft = Offset(left, y - r),
-                    size = androidx.compose.ui.geometry.Size(max(f * width, trackH), trackH),
+                    size = androidx.compose.ui.geometry.Size(max(kx - left, trackH), trackH),
                     cornerRadius = CornerRadius(r, r)
                 )
-                // Bicho fijo sobre la posición actual (paso 1: sin animación)
-                val tam = 28.dp.toPx()
+                drawCircle(
+                    color = Color.White,
+                    radius = if (drag != null) 11.dp.toPx() else 9.dp.toPx(),
+                    center = Offset(kx, y)
+                )
+                // Bicho caminando sobre la bolita blanca
+                val tam = 26.dp.toPx()
                 drawImage(
                     image = if ((livePos / 350L) % 2L == 0L) bichoImg else bichoImg2,
-                    dstOffset = androidx.compose.ui.unit.IntOffset((left + f * width - tam / 2f).toInt(), (y - tam / 2f).toInt()),
+                    dstOffset = androidx.compose.ui.unit.IntOffset((kx - tam / 2f).toInt(), (y - tam / 2f).toInt()),
                     dstSize = androidx.compose.ui.unit.IntSize(tam.toInt(), tam.toInt())
                 )
             }

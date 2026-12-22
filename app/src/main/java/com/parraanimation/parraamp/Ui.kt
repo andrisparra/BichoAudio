@@ -992,7 +992,7 @@ private fun CoverStack(
         }
     }
     val backAlpha = animateFloatAsState(
-        if (awake) 1f else 0.5f,
+        if (awake) 1f else 0f,
         tween(900, easing = FastOutSlowInEasing),
         label = "backAlpha"
     )

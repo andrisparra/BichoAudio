@@ -1,5 +1,9 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.res.imageResource
@@ -978,6 +982,20 @@ private fun CoverStack(
     val tapU = rememberUpdatedState(onTapFront)
     val base by remember { derivedStateOf { floor(carousel.pos).toInt() } }
     // Alcance de portadas: 4 a cada lado normalmente, 8 en el estilo largo
+    // Opacidad de atrás: 100% al deslizar o cambiar de pista; tras 3 s, 50% con transición suave
+    var awake by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { carousel.pos }.collectLatest {
+            awake = true
+            delay(3000)
+            awake = false
+        }
+    }
+    val backAlpha = animateFloatAsState(
+        if (awake) 1f else 0.5f,
+        tween(900, easing = FastOutSlowInEasing),
+        label = "backAlpha"
+    )
     val reach by remember { derivedStateOf { if (extT.value > 0.5f) 16 else if (longT.value > 0.5f) 8 else 4 } }
     val count = if (n >= 2) reach * 2 + 2 else 1
     val first = if (n >= 2) base - reach else 0
@@ -1065,12 +1083,12 @@ private fun CoverStack(
                     val dyBase = cDy + (fDy - cDy) * t
                     val eDy = if (p > 0f) sign(p) * s * 4.2f * (1f - Math.pow(0.9, ap.toDouble()).toFloat()) else sign(p) * s * (0.39f * ap / (1f + 0.266f * ap) + 0.05f * ap)
                     val dy = dyBase + (eDy - dyBase) * et
-                    val layerAlpha = cAlpha
+                    val layerAlpha = cAlpha * (1f - (1f - backAlpha.value) * min(1f, ap))
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f + FRONT_BOOST * front) * (1f - (1f - ps) * front)
-                    pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy).roundToInt(), if (ap < 0.5f) 100f else -ap) {
+                    val k = sc * (1f + FRONT_BOOST * front) * (1f + 0.12f * front) * (1f - (1f - ps) * front)
+                    pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy - front * 0.05f * s).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         val pulso = 1f
                         scaleX = k * pulso
                         scaleY = k * pulso

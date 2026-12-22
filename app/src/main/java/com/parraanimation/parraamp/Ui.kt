@@ -441,7 +441,7 @@ private fun PlayerScreen(
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     // Se abre siempre en el clásico, que lleva el visualizador de fondo; deslizar lleva al plano (desenfocado)
-    var level by remember { mutableIntStateOf(0) }
+    var level by remember { mutableIntStateOf(3) }
     val flat = level == 0 || level == 3
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     // Estilo largo (level 2): la pila baja hasta el borde inferior
@@ -1123,8 +1123,9 @@ private fun StackCover(
         Modifier.fillMaxSize()
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles
-                translationY = levY * 7.dp.toPx()
-                val br = 1f + 0.012f * breath
+                val amp = max(0f, 1f - abs(index - carousel.pos))
+                translationY = levY * 7.dp.toPx() * amp
+                val br = 1f + 0.012f * breath * amp
                 scaleX = br
                 scaleY = br
             }
@@ -1618,10 +1619,7 @@ private fun StyleTwoInfo(
                         t.artist, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
                     )
-                    Text(
-                        t.album, color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp,
-                        lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start
-                    )
+                    
                 }
             }
         }

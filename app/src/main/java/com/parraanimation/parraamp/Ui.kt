@@ -558,9 +558,14 @@ private fun PlayerScreen(
             awakeR = false
         }
     }
+    // Subida con retraso de dos segundos: después de que desaparece el carrusel, los controles suben
+    var riseGo by remember { mutableStateOf(false) }
+    LaunchedEffect(awakeR) {
+        if (awakeR) riseGo = false else { delay(2000); riseGo = true }
+    }
     val riseS = animateFloatAsState(
-        if (state.isPlaying && !awakeR && level == 3) 1f else 0f,
-        spring(dampingRatio = 0.42f, stiffness = 260f),
+        if (state.isPlaying && riseGo && level == 3) 1f else 0f,
+        spring(dampingRatio = 0.5f, stiffness = 200f),
         label = "rise"
     )
     val riseT by riseS
@@ -933,7 +938,7 @@ private fun PlayerScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Corrección: sube solo la información (título, me gusta, karaoke, progreso y calidad)
-            Box(Modifier.fillMaxWidth().offset { IntOffset(0, -(riseT * screenH.toPx() * 0.31f).roundToInt()) }) {
+            Box(Modifier.fillMaxWidth().offset { IntOffset(0, -(riseT * screenH.toPx() * 0.27f).roundToInt()) }) {
             Column(Modifier.fillMaxWidth()) {
                 // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
                 StyleTwoInfo(
@@ -1744,7 +1749,7 @@ private fun SlimProgressBar(state: PlayerState) {
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         Box(
-            Modifier.fillMaxWidth().height(36.dp)
+            Modifier.fillMaxWidth().height(22.dp)
                 .pointerInput(Unit) {
                     val inset = 8.dp.toPx()
                     detectTapGestures { o ->
@@ -1790,11 +1795,6 @@ private fun SlimProgressBar(state: PlayerState) {
                     size = androidx.compose.ui.geometry.Size(max(kx - left, trackH), trackH),
                     cornerRadius = CornerRadius(r, r)
                 )
-                drawCircle(
-                    color = Color.White,
-                    radius = if (drag != null) 11.dp.toPx() else 9.dp.toPx(),
-                    center = Offset(kx, y)
-                )
                 // Bicho caminando sobre la bolita blanca
                 val tam = 26.dp.toPx()
                 drawImage(
@@ -1804,7 +1804,7 @@ private fun SlimProgressBar(state: PlayerState) {
                 )
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).offset(y = (-36).dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 elapsed, color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f)

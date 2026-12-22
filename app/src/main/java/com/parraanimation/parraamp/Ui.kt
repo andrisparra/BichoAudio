@@ -929,6 +929,9 @@ private fun PlayerScreen(
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Corrección: sube solo la información (título, me gusta, karaoke, progreso y calidad)
+            Box(Modifier.fillMaxWidth().offset { IntOffset(0, -(riseT * screenH.toPx() * 0.31f).roundToInt()) }) {
+            Column(Modifier.fillMaxWidth()) {
                 // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
                 StyleTwoInfo(
                     text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: ""),
@@ -945,9 +948,10 @@ private fun PlayerScreen(
             Spacer(Modifier.height(18.dp))
             SlimProgressBar(state)
             QualityRow(info = infoState, hiRes = hiRes)
+            }
+            }
             Spacer(Modifier.height(16.dp))
             // Lista, ecualizador, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
-            Box(Modifier.offset { IntOffset(0, -(riseT * screenH.toPx() * 0.46f).roundToInt()) }) {
             PlayerIconRow(
                 browseOn = browse,
                 vizOn = false,
@@ -961,7 +965,6 @@ private fun PlayerScreen(
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
-            }
 
         }
     }

@@ -750,7 +750,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = level != 3, glow = level == 3)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = level != 3)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -965,8 +965,7 @@ private fun CoverStack(
     cdBadgeId: String = "",
     longT: State<Float>,
     extT: State<Float>,
-    clasico: Boolean = false,
-    glow: Boolean = false
+    clasico: Boolean = false
 ) {
     val n = queue.size
     if (n == 0) return
@@ -1035,7 +1034,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && !clasico, glow = glow)
+                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && !clasico)
                 }
             }
         }
@@ -1102,13 +1101,10 @@ private fun StackCover(
     playing: Boolean,
     badgeId: String,
     cdBadgeId: String,
-    hideBack: Boolean,
-    glow: Boolean = false
+    hideBack: Boolean
 ) {
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
-    // Color más predominante de la portada (solo se usa en el carrusel predeterminado)
-    val dominant = remember(bmp) { bmp?.let { dominantColorOf(it) } ?: Color.Transparent }
     // Esquinas: redondeadas en el estilo plano; el clásico se queda como estaba
     val cornerShape = RoundedCornerShape(16.dp)
     // Levitación y respiración: cada portada tiene su propio ritmo (solo en el estilo 2)
@@ -1144,22 +1140,6 @@ private fun StackCover(
     )
     Box(
         Modifier.fillMaxSize()
-            // Resplandor borroso con el color dominante, solo alrededor de la portada que suena
-            .drawBehind {
-                val f = max(0f, 1f - abs(index - carousel.pos))
-                if (glow && f > 0.01f && dominant != Color.Transparent) {
-                    val blur = size.minDimension * 0.14f
-                    val corner = 16.dp.toPx()
-                    val p = android.graphics.Paint().apply {
-                        isAntiAlias = true
-                        color = dominant.copy(alpha = 1f * f).toArgb()
-                        maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
-                    }
-                    drawContext.canvas.nativeCanvas.drawRoundRect(
-                        0f, -blur * 0.12f, size.width, size.height + blur * 0.05f, corner, corner, p
-                    )
-                }
-            }
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles
                 val amp = if (playing) max(0f, 1f - abs(index - carousel.pos)) else 0f
@@ -1872,44 +1852,3 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, onLong: 
 // Estados del visualizador sin visualizador: se saltan al presionar el botón
 private fun sinVisualizador(st: SpectrumStyle): Boolean =
     st == SpectrumStyle.OFF || st == SpectrumStyle.OFF_BLUR
-
-
-// Color más predominante de una portada, con peso a los colores vivos y realzado para que se vea sobre negro
-private fun dominantColorOf(src: ImageBitmap): Color {
-    val b = src.asAndroidBitmap()
-    val step = max(1, min(b.width, b.height) / 32)
-    val weights = HashMap<Int, Float>()
-    var y = 0
-    while (y < b.height) {
-        var x = 0
-        while (x < b.width) {
-            val c = b.getPixel(x, y)
-            val r = (c shr 16) and 0xFF
-            val g = (c shr 8) and 0xFF
-            val bl = c and 0xFF
-            val mx = max(r, max(g, bl)).toFloat()
-            val mn = min(r, min(g, bl)).toFloat()
-            val sat = if (mx == 0f) 0f else (mx - mn) / mx
-            val bright = mx / 255f
-            // Los grises casi no cuentan; los colores saturados y luminosos pesan mucho
-            val w = sat * sat * (0.3f + bright)
-            if (w > 0.02f) {
-                val q = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (bl shr 4)
-                weights[q] = (weights[q] ?: 0f) + w
-            }
-            x += step
-        }
-        y += step
-    }
-    // Portada casi en blanco y negro: acento cian para que el resplandor siempre tenga color
-    val best = weights.maxByOrNull { it.value }?.key ?: return Color(0f, 0.85f, 1f)
-    val r = (((best shr 8) and 0xF) * 16 + 8)
-    val g = (((best shr 4) and 0xF) * 16 + 8)
-    val bl = ((best and 0xF) * 16 + 8)
-    // Realce: más saturación y brillo mínimo, sin cambiar el tono
-    val hsv = FloatArray(3)
-    android.graphics.Color.RGBToHSV(r, g, bl, hsv)
-    hsv[1] = min(1f, hsv[1] * 1.4f + 0.15f)
-    hsv[2] = max(hsv[2], 0.85f)
-    return Color(android.graphics.Color.HSVToColor(hsv))
-}

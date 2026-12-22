@@ -460,7 +460,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> setLevel(Math.floorMod(level + d, 4)) }
+    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(1, 3); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -885,29 +885,17 @@ private fun PlayerScreen(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.46f)
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.5f), 0.65f to Color.Black.copy(alpha = 0.85f), 1f to Color.Black.copy(alpha = 0.92f)))
         )
-        // Capa de vidrio: arte desenfocado en la franja inferior, se desvanece hacia arriba y tiene sombra
+        // Sombra desvanecida sin desenfoque, para que los controles se lean
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.40f)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black),
-                        blendMode = BlendMode.DstIn
-                    )
-                }
-        ) {
-            CoverBackdrop(vizArt, Modifier.fillMaxSize().blur(28.dp))
-            Box(
-                Modifier.fillMaxSize().background(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.42f)
+                .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.5f to Color.Black.copy(alpha = 0.35f),
-                        1f to Color.Black.copy(alpha = 0.72f)
+                        0.45f to Color.Black.copy(alpha = 0.5f),
+                        1f to Color.Black.copy(alpha = 0.85f)
                     )
                 )
-            )
-        }
+        )
         // Datos, título y barra
         // Botones de abajo: siempre visibles en los dos estilos
         Column(
@@ -1143,6 +1131,7 @@ private fun StackCover(
     val hide by animateFloatAsState(
         if (hideBack && dist > 0) 1f else 0f,
         if (hideBack && dist > 0) tween(380, delayMillis = dist * 90, easing = FastOutSlowInEasing)
+        else if (!playing) tween(300, delayMillis = 1500, easing = FastOutSlowInEasing)
         else tween(300, easing = FastOutSlowInEasing),
         label = "hide$index"
     )

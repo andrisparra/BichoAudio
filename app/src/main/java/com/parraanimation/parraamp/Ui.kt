@@ -908,7 +908,7 @@ private fun PlayerScreen(
                         }
                 ) {
                     CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId,
-                        Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT)
+                        Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT)
                 }
             }
             // Sombra suave sobre los textos

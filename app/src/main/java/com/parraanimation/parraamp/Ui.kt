@@ -1152,7 +1152,7 @@ private fun StackCover(
                     val corner = 16.dp.toPx()
                     val p = android.graphics.Paint().apply {
                         isAntiAlias = true
-                        color = dominant.copy(alpha = 0.85f * f).toArgb()
+                        color = dominant.copy(alpha = 1f * f).toArgb()
                         maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
                     }
                     drawContext.canvas.nativeCanvas.drawRoundRect(
@@ -1874,11 +1874,11 @@ private fun sinVisualizador(st: SpectrumStyle): Boolean =
     st == SpectrumStyle.OFF || st == SpectrumStyle.OFF_BLUR
 
 
-// Color más predominante de una portada: cuenta colores cuantizados, prefiere los vivos
+// Color más predominante de una portada, con peso a los colores vivos y realzado para que se vea sobre negro
 private fun dominantColorOf(src: ImageBitmap): Color {
     val b = src.asAndroidBitmap()
-    val step = max(1, min(b.width, b.height) / 24)
-    val counts = HashMap<Int, Float>()
+    val step = max(1, min(b.width, b.height) / 32)
+    val weights = HashMap<Int, Float>()
     var y = 0
     while (y < b.height) {
         var x = 0
@@ -1887,19 +1887,29 @@ private fun dominantColorOf(src: ImageBitmap): Color {
             val r = (c shr 16) and 0xFF
             val g = (c shr 8) and 0xFF
             val bl = c and 0xFF
-            val q = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (bl shr 4)
             val mx = max(r, max(g, bl)).toFloat()
             val mn = min(r, min(g, bl)).toFloat()
             val sat = if (mx == 0f) 0f else (mx - mn) / mx
-            counts[q] = (counts[q] ?: 0f) + (0.4f + sat)
+            val bright = mx / 255f
+            // Los grises casi no cuentan; los colores saturados y luminosos pesan mucho
+            val w = sat * sat * (0.3f + bright)
+            if (w > 0.02f) {
+                val q = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (bl shr 4)
+                weights[q] = (weights[q] ?: 0f) + w
+            }
             x += step
         }
         y += step
     }
-    val best = counts.maxByOrNull { it.value }?.key ?: return Color.Gray
-    return Color(
-        red = (((best shr 8) and 0xF) * 16 + 8) / 255f,
-        green = (((best shr 4) and 0xF) * 16 + 8) / 255f,
-        blue = ((best and 0xF) * 16 + 8) / 255f
-    )
+    // Portada casi en blanco y negro: acento cian para que el resplandor siempre tenga color
+    val best = weights.maxByOrNull { it.value }?.key ?: return Color(0f, 0.85f, 1f)
+    val r = (((best shr 8) and 0xF) * 16 + 8)
+    val g = (((best shr 4) and 0xF) * 16 + 8)
+    val bl = ((best and 0xF) * 16 + 8)
+    // Realce: más saturación y brillo mínimo, sin cambiar el tono
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV(r, g, bl, hsv)
+    hsv[1] = min(1f, hsv[1] * 1.4f + 0.15f)
+    hsv[2] = max(hsv[2], 0.85f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }

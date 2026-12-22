@@ -1043,7 +1043,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId)
+                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake)
                 }
             }
         }
@@ -1083,7 +1083,7 @@ private fun CoverStack(
                     val dyBase = cDy + (fDy - cDy) * t
                     val eDy = if (p > 0f) sign(p) * s * 4.2f * (1f - Math.pow(0.9, ap.toDouble()).toFloat()) else sign(p) * s * (0.39f * ap / (1f + 0.266f * ap) + 0.05f * ap)
                     val dy = dyBase + (eDy - dyBase) * et
-                    val layerAlpha = cAlpha * (1f - (1f - backAlpha.value) * min(1f, ap))
+                    val layerAlpha = cAlpha
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
@@ -1109,7 +1109,8 @@ private fun StackCover(
     flatT: State<Float>,
     playing: Boolean,
     badgeId: String,
-    cdBadgeId: String
+    cdBadgeId: String,
+    hideBack: Boolean
 ) {
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
@@ -1137,13 +1138,22 @@ private fun StackCover(
         ),
         label = "breath"
     )
+    // Desvanecer en cascada: la más cercana primero; al pausar, todas aparecen y se quedan
+    val dist = abs(index - round(carousel.pos).toInt())
+    val hide by animateFloatAsState(
+        if (hideBack && dist > 0) 1f else 0f,
+        if (hideBack && dist > 0) tween(380, delayMillis = dist * 90, easing = FastOutSlowInEasing)
+        else tween(300, easing = FastOutSlowInEasing),
+        label = "hide$index"
+    )
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles
-                val amp = max(0f, 1f - abs(index - carousel.pos))
+                val amp = if (playing) max(0f, 1f - abs(index - carousel.pos)) else 0f
                 translationY = levY * 7.dp.toPx() * amp
                 val br = 1f + 0.012f * breath * amp
+                alpha = 1f - hide
                 scaleX = br
                 scaleY = br
             }

@@ -1,5 +1,7 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.graphics.nativeCanvas
+
 import androidx.compose.ui.graphics.toArgb
 
 import androidx.compose.ui.draw.drawBehind

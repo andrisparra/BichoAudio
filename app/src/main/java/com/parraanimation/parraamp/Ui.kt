@@ -1,9 +1,5 @@
 package com.parraanimation.parraamp
 
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.foundation.layout.offset
-
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.res.imageResource
@@ -885,56 +881,28 @@ private fun PlayerScreen(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.46f)
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.5f), 0.65f to Color.Black.copy(alpha = 0.85f), 1f to Color.Black.copy(alpha = 0.92f)))
         )
-        // Vidrio real (Android 12+): el carrusel se dibuja otra vez, desenfocado, solo en la franja de abajo
-        if (Build.VERSION.SDK_INT >= 31) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.40f)
-                    .clipToBounds()
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black),
-                            blendMode = BlendMode.DstIn
-                        )
-                    }
-            ) {
-                Box(
-                    Modifier.fillMaxWidth().height(screenH).offset(y = -(screenH * 0.60f))
-                        .graphicsLayer {
-                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                28f, 28f, android.graphics.Shader.TileMode.CLAMP
-                            ).asComposeRenderEffect()
-                        }
-                ) {
-                    CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId,
-                        Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT)
+        // Capa de vidrio: arte desenfocado en la franja inferior, se desvanece hacia arriba y tiene sombra
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.40f)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black),
+                        blendMode = BlendMode.DstIn
+                    )
                 }
-            }
-            // Sombra suave sobre los textos
+        ) {
+            CoverBackdrop(vizArt, Modifier.fillMaxSize().blur(28.dp))
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.40f)
-                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.3f), 1f to Color.Black.copy(alpha = 0.6f)))
-            )
-        } else {
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.40f)
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black),
-                            blendMode = BlendMode.DstIn
-                        )
-                    }
-            ) {
-                CoverBackdrop(vizArt, Modifier.fillMaxSize().blur(28.dp))
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color.Black.copy(alpha = 0.35f), 1f to Color.Black.copy(alpha = 0.72f))
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.5f to Color.Black.copy(alpha = 0.35f),
+                        1f to Color.Black.copy(alpha = 0.72f)
                     )
                 )
-            }
+            )
         }
         // Datos, título y barra
         // Botones de abajo: siempre visibles en los dos estilos

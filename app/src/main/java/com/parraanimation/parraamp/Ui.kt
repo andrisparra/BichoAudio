@@ -1,5 +1,7 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.graphics.toArgb
+
 import androidx.compose.ui.draw.drawBehind
 
 import androidx.compose.runtime.LaunchedEffect
@@ -1140,23 +1142,19 @@ private fun StackCover(
     )
     Box(
         Modifier.fillMaxSize()
-            // Degradado suave con el color dominante de la portada (solo en el carrusel predeterminado)
+            // Resplandor borroso con el color dominante, solo alrededor de la portada que suena
             .drawBehind {
                 val f = max(0f, 1f - abs(index - carousel.pos))
                 if (glow && f > 0.01f && dominant != Color.Transparent) {
-                    val r = size.maxDimension * 0.9f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                dominant.copy(alpha = 0.6f * f),
-                                dominant.copy(alpha = 0.22f * f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = r
-                        ),
-                        radius = r,
-                        center = center
+                    val blur = size.minDimension * 0.14f
+                    val corner = 16.dp.toPx()
+                    val p = android.graphics.Paint().apply {
+                        isAntiAlias = true
+                        color = dominant.copy(alpha = 0.85f * f).toArgb()
+                        maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                    }
+                    drawContext.canvas.nativeCanvas.drawRoundRect(
+                        0f, -blur * 0.12f, size.width, size.height + blur * 0.05f, corner, corner, p
                     )
                 }
             }

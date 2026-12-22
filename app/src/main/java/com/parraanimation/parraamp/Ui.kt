@@ -1,5 +1,14 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Image
+import androidx.compose.ui.unit.IntOffset
+
 import androidx.compose.ui.graphics.nativeCanvas
 
 import androidx.compose.ui.graphics.toArgb
@@ -538,6 +547,20 @@ private fun PlayerScreen(
     val focusItem by remember(covers) {
         derivedStateOf { covers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), covers.size.coerceAtLeast(1))) }
     }
+    // Subir controles: solo queda la portada (carrusel oculto, predeterminado)
+    var awakeR by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { carousel.pos }.collectLatest {
+            awakeR = true
+            delay(3000)
+            awakeR = false
+        }
+    }
+    val riseT by animateFloatAsState(
+        if (state.isPlaying && !awakeR && level == 3) 1f else 0f,
+        spring(dampingRatio = 0.42f, stiffness = 260f),
+        label = "rise"
+    )
     val shownMd = if (browse) focusItem?.mediaMetadata ?: md else md
 
     // Cambios que no vienen del dedo (termina una canción, notificación...): el carrusel se mueve solo
@@ -921,8 +944,10 @@ private fun PlayerScreen(
                 )
             Spacer(Modifier.height(18.dp))
             SlimProgressBar(state)
+            QualityRow(info = infoState, hiRes = hiRes)
             Spacer(Modifier.height(16.dp))
             // Lista, ecualizador, repetir y aleatorio: siempre visibles, debajo de la barra de progreso
+            Box(Modifier.offset { IntOffset(0, -(riseT * screenH.toPx() * 0.46f).roundToInt()) }) {
             PlayerIconRow(
                 browseOn = browse,
                 vizOn = false,
@@ -936,6 +961,7 @@ private fun PlayerScreen(
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )
+            }
 
         }
     }
@@ -1613,7 +1639,6 @@ private fun StyleTwoInfo(
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         MiniClipSlot(mediaId = mediaId)
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = clipShift(), end = 100.dp)) {
-            QualityInfo(info)
             AnimatedContent(
                 targetState = text,
                 modifier = Modifier.fillMaxWidth(),
@@ -1669,7 +1694,7 @@ private fun StyleTwoInfo(
         val likeTint = androidx.compose.ui.graphics.lerp(Color.White.copy(alpha = 0.8f), Color(0xFFFF1A1A), likeMix.value)
         androidx.compose.animation.AnimatedVisibility(
             visible = !vozAbierta,
-            modifier = Modifier.align(Alignment.TopEnd),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 8.dp),
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(350)),
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))
         ) {
@@ -1852,3 +1877,24 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, onLong: 
 // Estados del visualizador sin visualizador: se saltan al presionar el botón
 private fun sinVisualizador(st: SpectrumStyle): Boolean =
     st == SpectrumStyle.OFF || st == SpectrumStyle.OFF_BLUR
+
+
+// Subir controles: fila de calidad con el logo Hi-Res dorado al lado del texto
+@Composable
+private fun QualityRow(info: InfoState, hiRes: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (hiRes) {
+            Image(
+                painter = painterResource(R.drawable.hires_logo_gold),
+                contentDescription = null,
+                modifier = Modifier.height(26.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+        QualityInfo(info)
+    }
+}

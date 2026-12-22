@@ -881,10 +881,6 @@ private fun PlayerScreen(
         }
 
         // Degradado oscuro bajo los textos para que se lean sobre cualquier color de portada
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.46f)
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.5f), 0.65f to Color.Black.copy(alpha = 0.85f), 1f to Color.Black.copy(alpha = 0.92f)))
-        )
         // Sombra desvanecida sin desenfoque, para que los controles se lean
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.42f)
@@ -1031,7 +1027,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake)
+                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && level != 1)
                 }
             }
         }

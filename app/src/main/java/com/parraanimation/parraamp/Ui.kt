@@ -1,5 +1,7 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.draw.drawBehind
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -536,21 +538,6 @@ private fun PlayerScreen(
         derivedStateOf { covers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), covers.size.coerceAtLeast(1))) }
     }
     val shownMd = if (browse) focusItem?.mediaMetadata ?: md else md
-    // Anuncio de la siguiente canción: a mitad de la canción, durante 10 s
-    var announcing by remember { mutableStateOf(false) }
-    val nextMd = if (n > 1) covers[Math.floorMod(state.index + 1, n)].mediaMetadata else null
-    val titleMd = if (announcing && nextMd != null) nextMd else shownMd
-    val annState = animateFloatAsState(
-        if (announcing) 1f else 0f, tween(600, easing = FastOutSlowInEasing), label = "ann"
-    )
-    LaunchedEffect(mediaId) {
-        announcing = false
-        if (n <= 1) return@LaunchedEffect
-        while (state.durationMs <= 0L || state.positionMs < state.durationMs / 2) delay(250)
-        announcing = true
-        delay(10_000)
-        announcing = false
-    }
 
     // Cambios que no vienen del dedo (termina una canción, notificación...): el carrusel se mueve solo
     LaunchedEffect(state.index, n) {
@@ -762,7 +749,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = level == 1, announce = annState)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = level == 1)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -918,10 +905,9 @@ private fun PlayerScreen(
                 .navigationBarsPadding().padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-                if (announcing) Text("Next", modifier = Modifier.fillMaxWidth().padding(start = 28.dp), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
                 StyleTwoInfo(
-                    text = TrackText(titleMd?.title?.toString() ?: "", titleMd?.artist?.toString() ?: "", titleMd?.albumTitle?.toString() ?: ""),
+                    text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: ""),
                     mediaId = mediaId,
                     forward = forward,
                     info = infoState,
@@ -978,8 +964,7 @@ private fun CoverStack(
     cdBadgeId: String = "",
     longT: State<Float>,
     extT: State<Float>,
-    clasico: Boolean = false,
-    announce: State<Float>
+    clasico: Boolean = false
 ) {
     val n = queue.size
     if (n == 0) return
@@ -1048,7 +1033,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && !clasico && announce.value < 0.5f)
+                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && !clasico)
                 }
             }
         }
@@ -1063,7 +1048,6 @@ private fun CoverStack(
             val ps = pauseScale.value
             val t = flatT.value
             val lt = longT.value
-            val an = announce.value
             val et = extT.value
             val limit = 4.8f + 3.2f * lt + 11.2f * et
             placeables.forEachIndexed { idx, pl ->
@@ -1088,13 +1072,12 @@ private fun CoverStack(
                     val sc = if (p > 0f) scBase + (Math.pow(0.9, ap.toDouble()).toFloat() - scBase) * et else scBase * tailK
                     val dyBase = cDy + (fDy - cDy) * t
                     val eDy = if (p > 0f) sign(p) * s * 4.2f * (1f - Math.pow(0.9, ap.toDouble()).toFloat()) else sign(p) * s * (0.39f * ap / (1f + 0.266f * ap) + 0.05f * ap)
-                    val dy0 = dyBase + (eDy - dyBase) * et
-                    val dy = dy0 + (0.70f * s - dy0) * an * max(0f, 1f - abs(p - 1f)) - an * max(0f, 1f - ap) * s * 0.26f
-                    val layerAlpha = cAlpha * (1f - an * min(1f, max(0f, p - 1.5f)))
+                    val dy = dyBase + (eDy - dyBase) * et
+                    val layerAlpha = cAlpha
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
-                    val k = sc * (1f + FRONT_BOOST * front) * (1f + 0.12f * front) * (1f - (1f - ps) * front) * (1f - 0.28f * an * max(0f, 1f - abs(p - 1f)))
+                    val k = sc * (1f + FRONT_BOOST * front) * (1f + 0.12f * front) * (1f - (1f - ps) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy - front * 0.05f * s).roundToInt(), if (ap < 0.5f) 100f else -ap) {
                         val pulso = 1f
                         scaleX = k * pulso
@@ -1156,6 +1139,26 @@ private fun StackCover(
     )
     Box(
         Modifier.fillMaxSize()
+            // Halo de la portada que suena: degradado suave que se desvanece hacia afuera
+            .drawBehind {
+                val f = max(0f, 1f - abs(index - carousel.pos))
+                if (f > 0.01f) {
+                    val r = size.maxDimension * 0.85f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.30f * f),
+                                Color.White.copy(alpha = 0.10f * f),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = r
+                        ),
+                        radius = r,
+                        center = center
+                    )
+                }
+            }
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles
                 val amp = if (playing) max(0f, 1f - abs(index - carousel.pos)) else 0f

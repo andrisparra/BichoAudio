@@ -1,4 +1,7 @@
 package com.parraanimation.parraamp
+
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.res.imageResource
 
 import androidx.compose.runtime.rememberCoroutineScope
@@ -878,6 +881,29 @@ private fun PlayerScreen(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.46f)
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.5f), 0.65f to Color.Black.copy(alpha = 0.85f), 1f to Color.Black.copy(alpha = 0.92f)))
         )
+        // Capa de vidrio: arte desenfocado en la franja inferior, se desvanece hacia arriba y tiene sombra
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.40f)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+        ) {
+            CoverBackdrop(vizArt, Modifier.fillMaxSize().blur(28.dp))
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.5f to Color.Black.copy(alpha = 0.35f),
+                        1f to Color.Black.copy(alpha = 0.72f)
+                    )
+                )
+            )
+        }
         // Datos, título y barra
         // Botones de abajo: siempre visibles en los dos estilos
         Column(

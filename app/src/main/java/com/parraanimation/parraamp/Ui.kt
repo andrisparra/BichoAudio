@@ -1,10 +1,5 @@
 package com.parraanimation.parraamp
 
-import androidx.compose.ui.draw.drawBehind
-
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -465,7 +460,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(0, 3); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
+    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(1, 3); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -1139,26 +1134,6 @@ private fun StackCover(
     )
     Box(
         Modifier.fillMaxSize()
-            // Halo de la portada que suena: degradado suave que se desvanece hacia afuera
-            .drawBehind {
-                val f = max(0f, 1f - abs(index - carousel.pos))
-                if (f > 0.01f) {
-                    val r = size.maxDimension * 0.85f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.30f * f),
-                                Color.White.copy(alpha = 0.10f * f),
-                                Color.Transparent
-                            ),
-                            center = center,
-                            radius = r
-                        ),
-                        radius = r,
-                        center = center
-                    )
-                }
-            }
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles
                 val amp = if (playing) max(0f, 1f - abs(index - carousel.pos)) else 0f

@@ -949,6 +949,17 @@ private fun PlayerScreen(
                 )
         )
         // Datos, título y barra
+        // Viñeta del predeterminado: degradado detrás de los controles para que se lean
+        if (level == 3) Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.45f)
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.5f to Color.Black.copy(alpha = 0.55f),
+                        1f to Color.Black.copy(alpha = 0.92f)
+                    )
+                )
+        )
         // Botones de abajo: siempre visibles en los dos estilos
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -1220,7 +1231,7 @@ private fun StackCover(
             .drawWithContent {
                 drawContent()
                 val dist = max(0f, min(1f, abs(index - carousel.pos) - 0.3f))
-                if (oscurecer && dist > 0f) drawRect(color = Color.Black, alpha = 0.8f * dist)
+                // Sin capa negra: todas las portadas se ven
             }
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles

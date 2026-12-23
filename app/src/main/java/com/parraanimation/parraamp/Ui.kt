@@ -771,7 +771,7 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (level == 0 || level == 3) CoverBackdrop(vizArt, Modifier.fillMaxSize().then(if (level == 3) Modifier.blur(24.dp) else Modifier).graphicsLayer { alpha = fondoA * carouselAlpha })
+        if (level == 0 || level == 3) CoverBackdrop(vizArt, Modifier.fillMaxSize().then(if (level == 3) Modifier.blur(24.dp) else Modifier).graphicsLayer { alpha = (if (level == 3) 0.15f else fondoA) * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
             if (st.full && (level == 0 || (level == 3 && !vizOff)) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY * (if (level == 3) vizFade else 1f) })

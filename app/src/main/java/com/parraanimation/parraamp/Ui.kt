@@ -454,6 +454,8 @@ private fun PlayerScreen(
     var browse by remember { mutableStateOf(false) }
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
     var vizHero by remember { mutableStateOf(false) }
+    // Pantalla oscura del predeterminado: el botón de visualizador apaga y enciende los visualizadores
+    var vizOff by remember { mutableStateOf(false) }
     // Mantener presionado el botón de visualizador (carrusel clásico): fondo negro con visualizador, y de vuelta al desenfocado
     var fondoNegro by remember { mutableStateOf(false) }
     val fondoA by animateFloatAsState(if (fondoNegro) 0f else 1f, tween(420), label = "fondoA")
@@ -564,7 +566,7 @@ private fun PlayerScreen(
         }
     }
     // Visualizadores con fade del predeterminado: aparecen cuando desaparece el carrusel
-    val vizFade by animateFloatAsState(if (!awakeR && level == 3) 1f else 0f, tween(900, easing = FastOutSlowInEasing), label = "vizFade")
+    val vizFade by animateFloatAsState(1f, tween(900, easing = FastOutSlowInEasing), label = "vizFade")
     // Subida con retraso de dos segundos: después de que desaparece el carrusel, los controles suben
     var riseGo by remember { mutableStateOf(false) }
     LaunchedEffect(awakeR) {
@@ -772,7 +774,7 @@ private fun PlayerScreen(
         if (level == 0) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
-            if (st.full && (level == 0 || level == 3) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY * (if (level == 3) vizFade else 1f) })
+            if (st.full && (level == 0 || (level == 3 && !vizOff)) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY * (if (level == 3) vizFade else 1f) })
         }
         // Miniaturas de todas las canciones, en segundo plano
         val ctxMini = LocalContext.current
@@ -930,7 +932,7 @@ private fun PlayerScreen(
 
         // Degradado oscuro bajo los textos para que se lean sobre cualquier color de portada
         // Sombra desvanecida sin desenfoque, para que los controles se lean
-        Box(
+        if (level != 3) Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.42f)
                 .background(
                     Brush.verticalGradient(
@@ -980,7 +982,7 @@ private fun PlayerScreen(
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
-                onViz = { if (level == 0 || level == 3) { viz.step(1); var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } } },
+                onViz = { if (level == 3) { vizOff = !vizOff } else if (level == 0) { viz.step(1); var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } } },
                 onVizLong = { if (level == 0 || level == 3) fondoNegro = !fondoNegro },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },

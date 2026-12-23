@@ -771,7 +771,7 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (level == 0) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
+        if (level == 0 || level == 3) CoverBackdrop(vizArt, Modifier.fillMaxSize().then(if (level == 3) Modifier.blur(24.dp) else Modifier).graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
             if (st.full && (level == 0 || (level == 3 && !vizOff)) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY * (if (level == 3) vizFade else 1f) })
@@ -982,7 +982,7 @@ private fun PlayerScreen(
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
-                onViz = { if (level == 3) { vizOff = !vizOff } else if (level == 0) { viz.step(1); var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } } },
+                onViz = { if (level == 3) { viz.step(1); var g = 0; while (viz.style == SpectrumStyle.OFF_BLUR && g < 8) { viz.step(1); g++ } } else if (level == 0) { viz.step(1); var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } } },
                 onVizLong = { if (level == 0 || level == 3) fondoNegro = !fondoNegro },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
@@ -1224,8 +1224,11 @@ private fun StackCover(
                 alpha = 1f - hide
                 scaleX = br
                 scaleY = br
+                // Fondo desenfocado del predeterminado: esquinas redondeadas en las cercanas; las lejanas cuadradas
+                shape = cornerShape
+                clip = !oscurecer || abs(index - carousel.pos) < 4f
             }
-            .clip(cornerShape).background(Panel)
+            .background(Panel)
             .drawWithContent {
                 drawContent()
                 val ap = abs(index - carousel.pos)

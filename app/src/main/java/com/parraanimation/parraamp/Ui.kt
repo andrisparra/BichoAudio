@@ -1,5 +1,8 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+
 import androidx.compose.runtime.State
 
 import androidx.compose.foundation.layout.offset
@@ -688,6 +691,10 @@ private fun PlayerScreen(
     val coverS = screenW * 0.79f
     // Centro de la portada que suena: en el clásico (79 % del ancho) y en el plano (ancho completo)
     val cy = screenW * coverFrac(flatT.value) * 0.95f
+    // Distancia de subida medida: desde la posición real del bloque hasta justo debajo de la portada (se adapta a cada pantalla)
+    var colTopPx by remember { mutableFloatStateOf(0f) }
+    val coverBottomPx = with(LocalDensity.current) { (cy + coverS / 2f + 14.dp).toPx() }
+    val riseDistPx = max(0f, colTopPx - coverBottomPx)
 
     // Canción Hi-Res: el logo aparece sobre la portada desenfocada, baja a su esquina y los títulos quedan en oro
     var blurOn by remember { mutableStateOf(false) }
@@ -934,11 +941,12 @@ private fun PlayerScreen(
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .zIndex(3f)
-                .navigationBarsPadding().padding(bottom = 20.dp),
+                .navigationBarsPadding().padding(bottom = 20.dp)
+                .onGloballyPositioned { colTopPx = it.positionInParent().y },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Corrección: sube solo la información (título, me gusta, karaoke, progreso y calidad)
-            Box(Modifier.fillMaxWidth().offset { IntOffset(0, -(riseT * screenH.toPx() * 0.29f).roundToInt()) }) {
+            Box(Modifier.fillMaxWidth().offset { IntOffset(0, -(riseT * riseDistPx).roundToInt()) }) {
             Column(Modifier.fillMaxWidth()) {
                 // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
                 StyleTwoInfo(

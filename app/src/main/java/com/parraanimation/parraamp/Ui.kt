@@ -1194,11 +1194,25 @@ private fun StackCover(
     )
     Box(
         Modifier.fillMaxSize()
-            // Capa negra al 40 % sobre las portadas de abajo (solo predeterminado); la que suena no cambia
+            // Sombra realista de la portada que suena (cae sobre las de atrás) y portadas al 20 % (solo predeterminado)
+            .drawBehind {
+                val f = max(0f, 1f - abs(index - carousel.pos))
+                if (oscurecer && f > 0.01f) {
+                    val p = android.graphics.Paint().apply {
+                        isAntiAlias = true
+                        color = android.graphics.Color.argb((255 * 0.55f * f).toInt(), 0, 0, 0)
+                        maskFilter = android.graphics.BlurMaskFilter(size.minDimension * 0.10f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                    }
+                    val corner = 16.dp.toPx()
+                    drawContext.canvas.nativeCanvas.drawRoundRect(
+                        0f, size.height * 0.06f, size.width, size.height * 1.06f, corner, corner, p
+                    )
+                }
+            }
             .drawWithContent {
                 drawContent()
-                val below = max(0f, min(1f, (index - carousel.pos) - 0.3f))
-                if (oscurecer && below > 0f) drawRect(color = Color.Black, alpha = 0.4f * below)
+                val dist = max(0f, min(1f, abs(index - carousel.pos) - 0.3f))
+                if (oscurecer && dist > 0f) drawRect(color = Color.Black, alpha = 0.8f * dist)
             }
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles

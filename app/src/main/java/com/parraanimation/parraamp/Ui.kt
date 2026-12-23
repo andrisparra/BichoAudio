@@ -561,7 +561,7 @@ private fun PlayerScreen(
     // Subida con retraso de dos segundos: después de que desaparece el carrusel, los controles suben
     var riseGo by remember { mutableStateOf(false) }
     LaunchedEffect(awakeR) {
-        if (awakeR) riseGo = false else { delay(2000); riseGo = true }
+        if (awakeR) riseGo = false else { delay(1000); riseGo = true }
     }
     val riseS = animateFloatAsState(
         if (state.isPlaying && riseGo && level == 3) 1f else 0f,
@@ -691,7 +691,7 @@ private fun PlayerScreen(
 
     // Canción Hi-Res: el logo aparece sobre la portada desenfocada, baja a su esquina y los títulos quedan en oro
     var blurOn by remember { mutableStateOf(false) }
-    val blurR by animateDpAsState(if (blurOn) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
+    val blurR by animateDpAsState(if (blurOn && level != 3) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
     var logoSeq by remember { mutableStateOf(false) }
     val logoAppear = remember { Animatable(0f) }
     val logoZoom = remember { Animatable(0f) }
@@ -801,7 +801,7 @@ private fun PlayerScreen(
         }
 
         // Logo Hi-Res de la animación: aparece en el centro y se acerca rápido a la pantalla
-        if (logoOverlay) {
+        if (logoOverlay && level != 3) {
             val big = coverS * 0.62f
             Image(
                 painter = painterResource(R.drawable.hires_logo_gold),
@@ -824,7 +824,7 @@ private fun PlayerScreen(
         }
 
         // Disco CD 16 bits: aparece en el centro, gira, se acerca a la pantalla y se desvanece
-        if (cdOverlay) {
+        if (cdOverlay && level != 3) {
             if (flatT.value < 0.5f) {
                 val big = coverS * 0.62f
                 CdDiscOverlay(
@@ -938,7 +938,7 @@ private fun PlayerScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Corrección: sube solo la información (título, me gusta, karaoke, progreso y calidad)
-            Box(Modifier.fillMaxWidth().offset { IntOffset(0, -(riseT * screenH.toPx() * 0.27f).roundToInt()) }) {
+            Box(Modifier.fillMaxWidth().offset { IntOffset(0, -(riseT * screenH.toPx() * 0.29f).roundToInt()) }) {
             Column(Modifier.fillMaxWidth()) {
                 // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
                 StyleTwoInfo(
@@ -1790,7 +1790,7 @@ private fun SlimProgressBar(state: PlayerState) {
                 )
                 val kx = left + f * width
                 drawRoundRect(
-                    color = Color.White,
+                    color = Color.White.copy(alpha = 0.45f),
                     topLeft = Offset(left, y - r),
                     size = androidx.compose.ui.geometry.Size(max(kx - left, trackH), trackH),
                     cornerRadius = CornerRadius(r, r)

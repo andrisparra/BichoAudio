@@ -1,5 +1,11 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.RectangleShape
+
 import androidx.compose.ui.layout.positionInParent
 
 import androidx.compose.ui.platform.LocalDensity
@@ -771,7 +777,7 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (level == 0 || level == 3) CoverBackdrop(vizArt, Modifier.fillMaxSize().then(if (level == 3) Modifier.blur(24.dp) else Modifier).graphicsLayer { alpha = (if (level == 3) 0.15f else fondoA) * carouselAlpha })
+        if (level == 0 || level == 3) CoverBackdrop(vizArt, Modifier.fillMaxSize().then(if (level == 3) Modifier.blur(24.dp) else Modifier).graphicsLayer { alpha = (if (level == 3) 0.10f else fondoA) * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
             if (st.full && (level == 0 || (level == 3 && !vizOff)) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY * (if (level == 3) vizFade else 1f) })
@@ -1218,7 +1224,7 @@ private fun StackCover(
             }
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles
-                val amp = 0f
+                val amp = if (playing) max(0f, 1f - abs(index - carousel.pos)) else 0f
                 translationY = levY * 7.dp.toPx() * amp
                 val br = 1f + 0.012f * breath * amp
                 alpha = 1f - hide
@@ -1228,9 +1234,16 @@ private fun StackCover(
                 shape = cornerShape
                 clip = !oscurecer || abs(index - carousel.pos) < 4f
             }
-            .background(Panel)
+            // Esquinas reales del predeterminado: fondo y portada recortados; las lejanas quedan cuadradas
+            .background(Panel, if (oscurecer && abs(index - carousel.pos) >= 4f) RectangleShape else cornerShape)
             .drawWithContent {
-                drawContent()
+                val near = !oscurecer || abs(index - carousel.pos) < 4f
+                if (near) {
+                    val path = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height), CornerRadius(16.dp.toPx()))) }
+                    clipPath(path) { this@drawWithContent.drawContent() }
+                } else {
+                    drawContent()
+                }
                 val ap = abs(index - carousel.pos)
                 // Las vecinas se oscurecen con la distancia; en pausa la de adelante también baja un poco
                 val paused = (1f - pauseScale.value) / 0.07f * 0.18f * max(0f, 1f - ap)

@@ -563,13 +563,15 @@ private fun PlayerScreen(
             awakeR = false
         }
     }
+    // Visualizadores con fade del predeterminado: aparecen cuando desaparece el carrusel
+    val vizFade by animateFloatAsState(if (!awakeR && level == 3) 1f else 0f, tween(900, easing = FastOutSlowInEasing), label = "vizFade")
     // Subida con retraso de dos segundos: después de que desaparece el carrusel, los controles suben
     var riseGo by remember { mutableStateOf(false) }
     LaunchedEffect(awakeR) {
         if (awakeR) riseGo = false else { delay(1000); riseGo = true }
     }
     val riseS = animateFloatAsState(
-        if (state.isPlaying && riseGo && level == 3) 1f else 0f,
+        0f,
         spring(dampingRatio = 0.5f, stiffness = 200f),
         label = "rise"
     )
@@ -707,7 +709,7 @@ private fun PlayerScreen(
     var logoOverlay by remember { mutableStateOf(false) }
     var shownHiResFor by remember { mutableStateOf("") }
     var badgeReady by remember { mutableStateOf(false) }
-    val badgeId = if (hiRes && badgeReady) mediaId else ""
+    val badgeId = if (hiRes && badgeReady && level != 3) mediaId else ""
 
     LaunchedEffect(mediaId, hiRes) {
         badgeReady = false
@@ -770,7 +772,7 @@ private fun PlayerScreen(
         if (level == 0) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
-            if (st.full && (level == 0 || level == 3) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY })
+            if (st.full && (level == 0 || level == 3) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY * (if (level == 3) vizFade else 1f) })
         }
         // Miniaturas de todas las canciones, en segundo plano
         val ctxMini = LocalContext.current
@@ -933,8 +935,8 @@ private fun PlayerScreen(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.45f to Color.Black.copy(alpha = 0.5f),
-                        1f to Color.Black.copy(alpha = 0.85f)
+                        0.45f to Color.Black.copy(alpha = if (level == 3) 0.75f else 0.5f),
+                        1f to Color.Black.copy(alpha = if (level == 3) 0.97f else 0.85f)
                     )
                 )
         )
@@ -965,7 +967,7 @@ private fun PlayerScreen(
                 )
             Spacer(Modifier.height(18.dp))
             SlimProgressBar(state)
-            QualityRow(info = infoState, hiRes = hiRes)
+            Box(Modifier.offset(y = (-6).dp)) { QualityRow(info = infoState, hiRes = hiRes) }
             }
             }
             Spacer(Modifier.height(16.dp))

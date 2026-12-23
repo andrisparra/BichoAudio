@@ -792,7 +792,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = level != 3, impacto = riseS)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = true, impacto = riseS, oscurecer = level == 3)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -1015,7 +1015,8 @@ private fun CoverStack(
     longT: State<Float>,
     extT: State<Float>,
     clasico: Boolean = false,
-    impacto: State<Float>? = null
+    impacto: State<Float>? = null,
+    oscurecer: Boolean = false
 ) {
     val n = queue.size
     if (n == 0) return
@@ -1084,7 +1085,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && !clasico)
+                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && !clasico, oscurecer = oscurecer)
                 }
             }
         }
@@ -1153,7 +1154,8 @@ private fun StackCover(
     playing: Boolean,
     badgeId: String,
     cdBadgeId: String,
-    hideBack: Boolean
+    hideBack: Boolean,
+    oscurecer: Boolean = false
 ) {
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
@@ -1192,6 +1194,12 @@ private fun StackCover(
     )
     Box(
         Modifier.fillMaxSize()
+            // Capa negra al 40 % sobre las portadas de abajo (solo predeterminado); la que suena no cambia
+            .drawWithContent {
+                drawContent()
+                val below = max(0f, min(1f, (index - carousel.pos) - 0.3f))
+                if (oscurecer && below > 0f) drawRect(color = Color.Black, alpha = 0.4f * below)
+            }
             .graphicsLayer {
                 // Órbita y respiración en los dos carruseles
                 val amp = 0f

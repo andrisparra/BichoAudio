@@ -43,13 +43,10 @@ const val SPECTRUM_OPACITY = 0.30f
 
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
 enum class SpectrumStyle(val label: String, val full: Boolean = false, val silent: Boolean = false) {
-    LED_GRID("led", true), LED_MIRROR("mirror", true), LED_PEAKS("peaks", true), LED_DOTS("dots", true),
-    LED_WAVE("wave", true), LED_RADIAL("radial", true), LED_STAIRS("stairs", true), LED_SPLIT("split", true),
-    LED_GRADIENT("gradient", true), LED_CHECKER("checker", true), LED_TOPDOWN("topdown", true),
-    LED_BLOOM("bloom", true), LED_AURORA("aurora", true), LED_PULSE("pulse", true),
-    LED_SPARK("spark", true), LED_TWIN("twin", true),
-    LED_PULSE_LIMPIO("pulse_limpio", true),
+    LED_GRID("led", true), LED_MIRROR("mirror", true), LED_PEAKS("peaks", true),
+    LED_GRADIENT("gradient", true), LED_BLOOM("bloom", true), LED_PULSE("pulse", true),
     EMBER_RISE("Ember Rise", true), AURORA_CURTAIN("Aurora Curtain", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
+    BARRAS_FULL("Barras pantalla completa", true), BARRAS_BOTTOM("Barras inferiores", false),
     OFF_BLUR("offblur", silent = true),
     OFF("off", silent = true);
 
@@ -146,23 +143,14 @@ fun SpectrumView(
             SpectrumStyle.LED_GRID -> drawVLedGrid(bars, color)
             SpectrumStyle.LED_MIRROR -> drawVLedMirror(bars, color)
             SpectrumStyle.LED_PEAKS -> drawVLedPeaks(bars, color)
-            SpectrumStyle.LED_DOTS -> drawVLedDots(bars, color)
-            SpectrumStyle.LED_WAVE -> drawVLedWave(bars, color)
-            SpectrumStyle.LED_RADIAL -> drawVLedRadial(bars, color)
-            SpectrumStyle.LED_STAIRS -> drawVLedStairs(bars, color)
-            SpectrumStyle.LED_SPLIT -> drawVLedSplit(bars, color)
             SpectrumStyle.LED_GRADIENT -> drawVLedGradient(bars, color)
-            SpectrumStyle.LED_CHECKER -> drawVLedChecker(bars, color)
-            SpectrumStyle.LED_TOPDOWN -> drawVLedTopDown(bars, color)
             SpectrumStyle.LED_BLOOM -> drawVLedBloom(bars, color)
-            SpectrumStyle.LED_AURORA -> drawVLedAurora(bars, color)
             SpectrumStyle.LED_PULSE -> drawVLedPulse(bars, color)
-            SpectrumStyle.LED_PULSE_LIMPIO -> drawVLedPulseLimpio(bars, color)
-            SpectrumStyle.LED_SPARK -> drawVLedSpark(bars, color)
-            SpectrumStyle.LED_TWIN -> drawVLedTwin(bars, color)
             SpectrumStyle.EMBER_RISE -> drawEmberRise(bars, color)
             SpectrumStyle.AURORA_CURTAIN -> drawAuroraCurtain(bars, color)
             SpectrumStyle.MOUNTAIN_PEAKS -> drawMountainPeaks(bars, color)
+            SpectrumStyle.BARRAS_FULL -> drawBarrasFull(bars, color)
+            SpectrumStyle.BARRAS_BOTTOM -> drawBarrasBottom(bars, color)
             SpectrumStyle.OFF, SpectrumStyle.OFF_BLUR -> Unit
         }
     }

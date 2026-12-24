@@ -1991,6 +1991,7 @@ private fun QualityRow(info: InfoState, hiRes: Boolean) {
 
 
 // ===== Estilo vertical (nivel 4): portada grande, anterior arriba, siguientes abajo, píldora de cristal =====
+// Estilo vertical v3
 @Composable
 private fun VerticalPlayer(
     state: PlayerState,
@@ -2002,7 +2003,8 @@ private fun VerticalPlayer(
     val n = covers.size
     if (n == 0) return
     val scope = rememberCoroutineScope()
-    val drag = remember { Animatable(0f) }
+    var dragPx by remember { mutableFloatStateOf(0f) }
+    val anim = remember { Animatable(0f) }
     val frontS = screenW * 0.86f
     val spacingPx = with(LocalDensity.current) { (frontS + 14.dp).toPx() }
     val cyDp = screenH * 0.27f
@@ -2014,34 +2016,38 @@ private fun VerticalPlayer(
                     onDragEnd = {
                         scope.launch {
                             val paso = when {
-                                drag.value < -spacingPx * 0.3f && state.index < n - 1 -> 1
-                                drag.value > spacingPx * 0.3f && state.index > 0 -> -1
+                                dragPx < -spacingPx * 0.3f && state.index < n - 1 -> 1
+                                dragPx > spacingPx * 0.3f && state.index > 0 -> -1
                                 else -> 0
                             }
+                            anim.snapTo(dragPx)
                             if (paso == 0) {
-                                drag.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 380f))
+                                anim.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 380f)) { dragPx = value }
                             } else {
-                                drag.animateTo(-paso * spacingPx, tween(300, easing = FastOutSlowInEasing))
+                                anim.animateTo(-paso * spacingPx, tween(300, easing = FastOutSlowInEasing)) { dragPx = value }
                                 if (paso == 1) state.next() else state.prev()
-                                drag.snapTo(0f)
+                                dragPx = 0f
                             }
                         }
                     },
-                    onDragCancel = { scope.launch { drag.animateTo(0f) } }
-                ) { change, dy ->
-                    change.consume()
-                    scope.launch { drag.snapTo(drag.value + dy) }
+                    onDragCancel = {
+                        scope.launch {
+                            anim.snapTo(dragPx)
+                            anim.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 380f)) { dragPx = value }
+                        }
+                    }
+                ) { _, dy ->
+                    dragPx += dy
                 }
             }
             .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> onStyleSwipe(d) } }
     ) {
-        VerticalStack(state, covers, frontS, spacingPx, drag.value, cyDp, Modifier.fillMaxSize())
-        PillaCristal(state, covers, frontS, spacingPx, drag.value, cyDp, screenW)
+        VerticalStack(state, covers, frontS, spacingPx, dragPx, cyDp, Modifier.fillMaxSize())
+        PillaCristal(state, covers, frontS, spacingPx, dragPx, cyDp, screenW)
     }
 }
 
-// Estilo vertical v2
-// Estilo vertical v2: portadas opacas, separación pequeña, píldora de cristal pequeña y centrada
+// Estilo vertical v3: portadas con toque y píldora de cristal realista
 @Composable
 private fun VerticalStack(
     state: PlayerState,
@@ -2059,6 +2065,7 @@ private fun VerticalStack(
             if (idx < 0 || idx >= n) continue
             key(idx) {
                 val rel = k + dragPx / spacingPx
+                val escala = 1f + 0.08f * max(0f, 1f - abs(rel))
                 val art = rememberArt(uriDeItem(covers[idx]), 800)
                 val forma = RoundedCornerShape(22.dp)
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -2066,9 +2073,14 @@ private fun VerticalStack(
                         Modifier
                             .offset(y = cyDp - frontS / 2)
                             .size(frontS)
-                            .graphicsLayer { translationY = rel * spacingPx }
+                            .graphicsLayer {
+                                translationY = rel * spacingPx
+                                scaleX = escala
+                                scaleY = escala
+                            }
                             .shadow(if (k == 0) 28.dp else 10.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
                             .clip(forma)
+                            .then(if (k == 0) Modifier.clickable { state.togglePlay() } else Modifier)
                     ) {
                         if (art != null) {
                             Image(bitmap = art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -2105,7 +2117,7 @@ private fun BoxScope.PillaCristal(
             .padding(bottom = 26.dp)
             .width(screenW * 0.72f)
             .height(112.dp)
-            .shadow(20.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(26.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(forma)
             .onGloballyPositioned { posPill = it.positionInParent() }
     ) {
@@ -2123,9 +2135,27 @@ private fun BoxScope.PillaCristal(
         } else {
             CoverBackdrop(art, Modifier.fillMaxSize())
         }
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.30f)))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.5f to Color.Transparent)))
-        Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.22f), forma))
+        // Cuerpo de cristal: tinte, luz superior y sombra interior hacia abajo
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.26f)))
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.22f), 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.30f))
+            )
+        )
+        // Reflejo diagonal (luz que cae sobre el cristal)
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.linearGradient(0f to Color.White.copy(alpha = 0.18f), 0.35f to Color.Transparent)
+            )
+        )
+        // Borde brillante: más claro arriba, casi invisible abajo
+        Box(
+            Modifier.matchParentSize().border(
+                1.dp,
+                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.65f), 1f to Color.White.copy(alpha = 0.08f)),
+                forma
+            )
+        )
 
         Column(
             Modifier.matchParentSize().padding(horizontal = 20.dp, vertical = 12.dp),

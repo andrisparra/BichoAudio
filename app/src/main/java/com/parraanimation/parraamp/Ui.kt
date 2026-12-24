@@ -2003,9 +2003,9 @@ private fun VerticalPlayer(
     if (n == 0) return
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
-    val frontS = screenW * 0.74f
-    val spacingPx = with(LocalDensity.current) { (frontS * 0.44f).toPx() }
-    val cyDp = screenH * 0.38f
+    val frontS = screenW * 0.86f
+    val spacingPx = with(LocalDensity.current) { (frontS + 14.dp).toPx() }
+    val cyDp = screenH * 0.27f
 
     Box(
         Modifier.fillMaxSize()
@@ -2040,6 +2040,8 @@ private fun VerticalPlayer(
     }
 }
 
+// Estilo vertical v2
+// Estilo vertical v2: portadas opacas, separación pequeña, píldora de cristal pequeña y centrada
 @Composable
 private fun VerticalStack(
     state: PlayerState,
@@ -2057,37 +2059,23 @@ private fun VerticalStack(
             if (idx < 0 || idx >= n) continue
             key(idx) {
                 val rel = k + dragPx / spacingPx
-                val a = min(1f, abs(rel))
-                val sc = 1f - 0.22f * a
-                val alpha = 1f - 0.55f * a
                 val art = rememberArt(uriDeItem(covers[idx]), 800)
-                val forma = RoundedCornerShape(20.dp)
+                val forma = RoundedCornerShape(22.dp)
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Box(
-                    Modifier
-                        .offset(y = cyDp - frontS / 2)
-                        .size(frontS)
-                        .graphicsLayer {
-                            translationY = rel * spacingPx
-                            scaleX = sc
-                            scaleY = sc
-                            this.alpha = alpha
-                        }
-                        .shadow(if (k == 0) 30.dp else 12.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
-                        .clip(forma)
-                ) {
-                    if (art != null) {
-                        Image(bitmap = art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    } else {
-                        Box(Modifier.fillMaxSize().background(Color(0xFF1E1E1E)))
-                    }
-                    // Sombra degradada sobre la portada: más oscura hacia abajo
                     Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(0f to Color.Transparent, 0.7f to Color.Black.copy(alpha = 0.10f), 1f to Color.Black.copy(alpha = 0.45f))
-                        )
-                    )
-                }
+                        Modifier
+                            .offset(y = cyDp - frontS / 2)
+                            .size(frontS)
+                            .graphicsLayer { translationY = rel * spacingPx }
+                            .shadow(if (k == 0) 28.dp else 10.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
+                            .clip(forma)
+                    ) {
+                        if (art != null) {
+                            Image(bitmap = art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            Box(Modifier.fillMaxSize().background(Color(0xFF1E1E1E)))
+                        }
+                    }
                 }
             }
         }
@@ -2114,14 +2102,13 @@ private fun BoxScope.PillaCristal(
 
     Box(
         Modifier.align(Alignment.BottomCenter)
-            .padding(bottom = 28.dp)
-            .width(screenW * 0.92f)
-            .height(132.dp)
-            .shadow(24.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
+            .padding(bottom = 26.dp)
+            .width(screenW * 0.72f)
+            .height(112.dp)
+            .shadow(20.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(forma)
             .onGloballyPositioned { posPill = it.positionInParent() }
     ) {
-        // Lo que hay detrás se ve borroso a través del cristal (Android 12 o superior)
         if (Build.VERSION.SDK_INT >= 31) {
             Box(
                 Modifier.matchParentSize().graphicsLayer {
@@ -2136,25 +2123,26 @@ private fun BoxScope.PillaCristal(
         } else {
             CoverBackdrop(art, Modifier.fillMaxSize())
         }
-        // Tinte, brillo superior y borde de cristal
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.32f)))
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.45f to Color.Transparent)
-            )
-        )
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.30f)))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.14f), 0.5f to Color.Transparent)))
         Box(Modifier.matchParentSize().border(1.dp, Color.White.copy(alpha = 0.22f), forma))
 
-        Column(Modifier.matchParentSize().padding(horizontal = 24.dp, vertical = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(titulo, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(artista, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            // Barra de progreso: se toca o se arrastra para buscar
+        Column(
+            Modifier.matchParentSize().padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                titulo, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+            )
+            Text(
+                artista, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
             Box(
-                Modifier.fillMaxWidth().height(20.dp)
+                Modifier.fillMaxWidth().height(14.dp)
                     .onSizeChanged { anchoBarra = it.width.toFloat().coerceAtLeast(1f) }
                     .pointerInput(Unit) {
                         detectTapGestures { o -> state.seekToFraction((o.x / anchoBarra).coerceIn(0f, 1f)) }
@@ -2164,31 +2152,24 @@ private fun BoxScope.PillaCristal(
                     },
                 contentAlignment = Alignment.CenterStart
             ) {
-                Box(Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.30f), RoundedCornerShape(2.dp)))
-                Box(Modifier.fillMaxWidth(fraccion).height(4.dp).background(Color.White, RoundedCornerShape(2.dp)))
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.30f), RoundedCornerShape(2.dp)))
+                Box(Modifier.fillMaxWidth(fraccion).height(3.dp).background(Color.White, RoundedCornerShape(2.dp)))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(tiempoV(state.positionMs), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 val repetirActivo = state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF
                 Text(
                     if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "↻1" else "↻",
                     color = if (repetirActivo) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.7f),
-                    fontSize = 20.sp,
-                    modifier = Modifier.clickable { state.cycleRepeat() }.padding(horizontal = 10.dp)
-                )
-                Text(
-                    if (state.isPlaying) "❚❚" else "▶",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    modifier = Modifier.clickable { state.togglePlay() }.padding(horizontal = 10.dp)
+                    fontSize = 18.sp,
+                    modifier = Modifier.clickable { state.cycleRepeat() }.padding(horizontal = 12.dp)
                 )
                 Text(
                     "⤮",
                     color = if (state.shuffle) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.7f),
-                    fontSize = 20.sp,
-                    modifier = Modifier.clickable { state.toggleShuffle() }.padding(horizontal = 10.dp)
+                    fontSize = 18.sp,
+                    modifier = Modifier.clickable { state.toggleShuffle() }.padding(horizontal = 12.dp)
                 )
-                Text(tiempoV(state.durationMs), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
             }
         }
     }

@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 
@@ -2062,8 +2061,9 @@ private fun VerticalStack(
                 val alpha = 1f - 0.55f * a
                 val art = rememberArt(uriDeItem(covers[idx]), 800)
                 val forma = RoundedCornerShape(20.dp)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 Box(
-                    Modifier.align(Alignment.TopCenter)
+                    Modifier
                         .offset(y = cyDp - frontS / 2)
                         .size(frontS)
                         .graphicsLayer {
@@ -2086,6 +2086,7 @@ private fun VerticalStack(
                             Brush.verticalGradient(0f to Color.Transparent, 0.7f to Color.Black.copy(alpha = 0.10f), 1f to Color.Black.copy(alpha = 0.45f))
                         )
                     )
+                }
                 }
             }
         }
@@ -2132,7 +2133,7 @@ private fun PillaCristal(
                     Modifier.fillMaxSize().offset { IntOffset(-posPill.x.roundToInt(), -posPill.y.roundToInt()) })
             }
         } else {
-            CoverBackdrop(art, Modifier.matchParentSize())
+            CoverBackdrop(art, Modifier.fillMaxSize())
         }
         // Tinte, brillo superior y borde de cristal
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.32f)))

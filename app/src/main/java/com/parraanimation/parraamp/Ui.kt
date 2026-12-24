@@ -1,10 +1,11 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.foundation.layout.BoxScope
+
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.border
@@ -2094,7 +2095,7 @@ private fun VerticalStack(
 }
 
 @Composable
-private fun PillaCristal(
+private fun BoxScope.PillaCristal(
     state: PlayerState,
     covers: List<MediaItem>,
     frontS: Dp,

@@ -1,14 +1,8 @@
 package com.parraanimation.parraamp
 
-import androidx.compose.foundation.layout.BoxScope
 
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 
 import androidx.compose.ui.graphics.Path
@@ -501,7 +495,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(0, 3, 4); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
+    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(0, 3); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -811,7 +805,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            if (level != 4) CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = true, impacto = riseS, oscurecer = level == 3)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = true, impacto = riseS, oscurecer = level == 3)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -959,8 +953,6 @@ private fun PlayerScreen(
                     )
                 )
         )
-        // Estilo vertical (nivel 4)
-        if (level == 4) VerticalPlayer(state, covers, screenW, screenH, swipeTo)
         // Datos, título y barra
         // Viñeta del predeterminado: degradado detrás de los controles para que se lean
         if (level == 3) Box(
@@ -974,7 +966,7 @@ private fun PlayerScreen(
                 )
         )
         // Botones de abajo: siempre visibles en los dos estilos
-        if (level != 4) Column(
+        Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .zIndex(3f)
                 .navigationBarsPadding().padding(bottom = 20.dp)
@@ -1987,228 +1979,4 @@ private fun QualityRow(info: InfoState, hiRes: Boolean) {
         }
         QualityInfo(info)
     }
-}
-
-
-// ===== Estilo vertical (nivel 4): portada grande, anterior arriba, siguientes abajo, píldora de cristal =====
-// Estilo vertical v3
-@Composable
-private fun VerticalPlayer(
-    state: PlayerState,
-    covers: List<MediaItem>,
-    screenW: Dp,
-    screenH: Dp,
-    onStyleSwipe: (Int) -> Unit
-) {
-    val n = covers.size
-    if (n == 0) return
-    val scope = rememberCoroutineScope()
-    var dragPx by remember { mutableFloatStateOf(0f) }
-    val anim = remember { Animatable(0f) }
-    val frontS = screenW * 0.86f
-    val spacingPx = with(LocalDensity.current) { (frontS + 14.dp).toPx() }
-    val cyDp = screenH * 0.27f
-
-    Box(
-        Modifier.fillMaxSize()
-            .pointerInput(n) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        scope.launch {
-                            val paso = when {
-                                dragPx < -spacingPx * 0.3f && state.index < n - 1 -> 1
-                                dragPx > spacingPx * 0.3f && state.index > 0 -> -1
-                                else -> 0
-                            }
-                            anim.snapTo(dragPx)
-                            if (paso == 0) {
-                                anim.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 380f)) { dragPx = value }
-                            } else {
-                                anim.animateTo(-paso * spacingPx, tween(300, easing = FastOutSlowInEasing)) { dragPx = value }
-                                if (paso == 1) state.next() else state.prev()
-                                dragPx = 0f
-                            }
-                        }
-                    },
-                    onDragCancel = {
-                        scope.launch {
-                            anim.snapTo(dragPx)
-                            anim.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 380f)) { dragPx = value }
-                        }
-                    }
-                ) { _, dy ->
-                    dragPx += dy
-                }
-            }
-            .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> onStyleSwipe(d) } }
-    ) {
-        VerticalStack(state, covers, frontS, spacingPx, dragPx, cyDp, Modifier.fillMaxSize())
-        PillaCristal(state, covers, frontS, spacingPx, dragPx, cyDp, screenW)
-    }
-}
-
-// Estilo vertical v3: portadas con toque y píldora de cristal realista
-@Composable
-private fun VerticalStack(
-    state: PlayerState,
-    covers: List<MediaItem>,
-    frontS: Dp,
-    spacingPx: Float,
-    dragPx: Float,
-    cyDp: Dp,
-    modifier: Modifier
-) {
-    val n = covers.size
-    Box(modifier) {
-        for (k in -2..3) {
-            val idx = state.index + k
-            if (idx < 0 || idx >= n) continue
-            key(idx) {
-                val rel = k + dragPx / spacingPx
-                val escala = 1f + 0.08f * max(0f, 1f - abs(rel))
-                val art = rememberArt(uriDeItem(covers[idx]), 800)
-                val forma = RoundedCornerShape(22.dp)
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    Box(
-                        Modifier
-                            .offset(y = cyDp - frontS / 2)
-                            .size(frontS)
-                            .graphicsLayer {
-                                translationY = rel * spacingPx
-                                scaleX = escala
-                                scaleY = escala
-                            }
-                            .shadow(if (k == 0) 28.dp else 10.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
-                            .clip(forma)
-                            .then(if (k == 0) Modifier.clickable { state.togglePlay() } else Modifier)
-                    ) {
-                        if (art != null) {
-                            Image(bitmap = art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        } else {
-                            Box(Modifier.fillMaxSize().background(Color(0xFF1E1E1E)))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.PillaCristal(
-    state: PlayerState,
-    covers: List<MediaItem>,
-    frontS: Dp,
-    spacingPx: Float,
-    dragPx: Float,
-    cyDp: Dp,
-    screenW: Dp
-) {
-    val forma = RoundedCornerShape(50)
-    val art = rememberArt(uriDeItem(state.item), 800)
-    var posPill by remember { mutableStateOf(Offset.Zero) }
-    var anchoBarra by remember { mutableFloatStateOf(1f) }
-    val fraccion = if (state.durationMs > 0L) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
-    val titulo = state.item?.mediaMetadata?.title?.toString() ?: ""
-    val artista = state.item?.mediaMetadata?.artist?.toString() ?: ""
-
-    Box(
-        Modifier.align(Alignment.BottomCenter)
-            .padding(bottom = 26.dp)
-            .width(screenW * 0.72f)
-            .height(112.dp)
-            .shadow(26.dp, forma, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(forma)
-            .onGloballyPositioned { posPill = it.positionInParent() }
-    ) {
-        if (Build.VERSION.SDK_INT >= 31) {
-            Box(
-                Modifier.matchParentSize().graphicsLayer {
-                    renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                        36f, 36f, android.graphics.Shader.TileMode.CLAMP
-                    ).asComposeRenderEffect()
-                }
-            ) {
-                VerticalStack(state, covers, frontS, spacingPx, dragPx, cyDp,
-                    Modifier.fillMaxSize().offset { IntOffset(-posPill.x.roundToInt(), -posPill.y.roundToInt()) })
-            }
-        } else {
-            CoverBackdrop(art, Modifier.fillMaxSize())
-        }
-        // Cuerpo de cristal: tinte, luz superior y sombra interior hacia abajo
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.26f)))
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.22f), 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.30f))
-            )
-        )
-        // Reflejo diagonal (luz que cae sobre el cristal)
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.linearGradient(0f to Color.White.copy(alpha = 0.18f), 0.35f to Color.Transparent)
-            )
-        )
-        // Borde brillante: más claro arriba, casi invisible abajo
-        Box(
-            Modifier.matchParentSize().border(
-                1.dp,
-                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.65f), 1f to Color.White.copy(alpha = 0.08f)),
-                forma
-            )
-        )
-
-        Column(
-            Modifier.matchParentSize().padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                titulo, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-            )
-            Text(
-                artista, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier.fillMaxWidth().height(14.dp)
-                    .onSizeChanged { anchoBarra = it.width.toFloat().coerceAtLeast(1f) }
-                    .pointerInput(Unit) {
-                        detectTapGestures { o -> state.seekToFraction((o.x / anchoBarra).coerceIn(0f, 1f)) }
-                    }
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures { ch, _ -> state.seekToFraction((ch.position.x / anchoBarra).coerceIn(0f, 1f)) }
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.30f), RoundedCornerShape(2.dp)))
-                Box(Modifier.fillMaxWidth(fraccion).height(3.dp).background(Color.White, RoundedCornerShape(2.dp)))
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                val repetirActivo = state.repeatMode != androidx.media3.common.Player.REPEAT_MODE_OFF
-                Text(
-                    if (state.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) "↻1" else "↻",
-                    color = if (repetirActivo) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.7f),
-                    fontSize = 18.sp,
-                    modifier = Modifier.clickable { state.cycleRepeat() }.padding(horizontal = 12.dp)
-                )
-                Text(
-                    "⤮",
-                    color = if (state.shuffle) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.7f),
-                    fontSize = 18.sp,
-                    modifier = Modifier.clickable { state.toggleShuffle() }.padding(horizontal = 12.dp)
-                )
-            }
-        }
-    }
-}
-
-private fun uriDeItem(item: MediaItem?): Uri? =
-    item?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
-
-private fun tiempoV(ms: Long): String {
-    val s = (ms / 1000).coerceAtLeast(0)
-    return "%d:%02d".format(s / 60, s % 60)
 }

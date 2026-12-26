@@ -954,14 +954,15 @@ private fun PlayerScreen(
                 )
         )
         // Datos, título y barra
-        // Viñeta del predeterminado: degradado detrás de los controles para que se lean
+        // Viñeta degradada de controles (predeterminado): sombra abajo para leer títulos, barra y calidad
         if (level == 3) Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.45f)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.52f)
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.5f to Color.Black.copy(alpha = 0.55f),
-                        1f to Color.Black.copy(alpha = 0.92f)
+                        0.35f to Color.Black.copy(alpha = 0.35f),
+                        0.7f to Color.Black.copy(alpha = 0.80f),
+                        1f to Color.Black.copy(alpha = 0.95f)
                     )
                 )
         )

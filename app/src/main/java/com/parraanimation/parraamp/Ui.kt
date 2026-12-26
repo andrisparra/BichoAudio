@@ -871,6 +871,7 @@ private fun PlayerScreen(
                     appear = cdAppear.asState(),
                     zoom = cdZoom.asState(),
                     size = coverFlat,
+                    logo = R.drawable.lossless_logo,
                     modifier = Modifier.align(Alignment.TopStart).zIndex(2f).offset(x = screenW / 2 - coverFlat / 2, y = cyFlat - coverFlat / 2)
                 )
             }
@@ -1285,14 +1286,14 @@ private fun StackCover(
 // Logo Hi-Res en la esquina inferior izquierda de la portada de adelante: entra suave y sale suave
 // Disco CD que gira mientras aparece y se acerca a la pantalla (solo existe mientras se muestra)
 @Composable
-private fun CdDiscOverlay(appear: State<Float>, zoom: State<Float>, size: Dp, modifier: Modifier) {
+private fun CdDiscOverlay(appear: State<Float>, zoom: State<Float>, size: Dp, modifier: Modifier, logo: Int = R.drawable.cd_disc) {
     val spin = rememberInfiniteTransition(label = "cdSpin").animateFloat(
         0f, 360f,
         infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart),
         label = "spin"
     )
     Image(
-        painter = painterResource(R.drawable.cd_disc),
+        painter = painterResource(logo),
         contentDescription = null,
         contentScale = ContentScale.Fit,
         modifier = modifier.size(size).graphicsLayer {
@@ -1976,6 +1977,9 @@ private fun QualityRow(info: InfoState, hiRes: Boolean) {
                 contentDescription = null,
                 modifier = Modifier.height(26.dp)
             )
+            Spacer(Modifier.width(10.dp))
+        } else if (info.kind == InfoKind.SILVER) {
+            Image(painter = painterResource(R.drawable.lossless_logo), contentDescription = null, modifier = Modifier.height(26.dp))
             Spacer(Modifier.width(10.dp))
         }
         QualityInfo(info)

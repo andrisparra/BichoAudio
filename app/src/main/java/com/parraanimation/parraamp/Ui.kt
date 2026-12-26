@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.shadow
 
 
@@ -2117,7 +2116,7 @@ private fun VinylPlayer(state: PlayerState, screenW: Dp, screenH: Dp, onStyleSwi
                 drawRoundRect(
                     Color(0xFF232323),
                     Offset(pivote.x - size.width * 0.07f, pivote.y + largo - size.height * 0.01f),
-                    Size(size.width * 0.14f, size.height * 0.06f),
+                    androidx.compose.ui.geometry.Size(size.width * 0.14f, size.height * 0.06f),
                     CornerRadius(size.width * 0.02f)
                 )
             }
@@ -2167,3 +2166,6 @@ private fun VinylPlayer(state: PlayerState, screenW: Dp, screenH: Dp, onStyleSwi
         )
     }
 }
+
+private fun uriDeItem(item: MediaItem?): Uri? =
+    item?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }

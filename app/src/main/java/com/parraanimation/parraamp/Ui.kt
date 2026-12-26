@@ -1,11 +1,5 @@
 package com.parraanimation.parraamp
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.draw.shadow
-
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -501,7 +495,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(0, 3, 4); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
+    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(0, 3); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -811,7 +805,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            if (level != 4) CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = true, impacto = riseS, oscurecer = level == 3)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = true, impacto = riseS, oscurecer = level == 3)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -959,8 +953,6 @@ private fun PlayerScreen(
                     )
                 )
         )
-        // Estilo vinilo (nivel 4)
-        if (level == 4) VinylPlayer(state, screenW, screenH, swipeTo)
         // Datos, título y barra
         // Viñeta degradada de controles (predeterminado): sombra abajo para leer títulos, barra y calidad
         if (level == 3) Box(
@@ -975,7 +967,7 @@ private fun PlayerScreen(
                 )
         )
         // Botones de abajo: siempre visibles en los dos estilos
-        if (level != 4) Column(
+        Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .zIndex(3f)
                 .navigationBarsPadding().padding(bottom = 20.dp)
@@ -1989,183 +1981,3 @@ private fun QualityRow(info: InfoState, hiRes: Boolean) {
         QualityInfo(info)
     }
 }
-
-
-// ===== Estilo vinilo (nivel 4): disco que gira, brazo que se posa, portada en la etiqueta, fondo del color dominante =====
-private fun colorDominanteVinilo(src: ImageBitmap?): Color {
-    if (src == null) return Color(0xFF7A4A3A)
-    val b = src.asAndroidBitmap()
-    val paso = max(1, min(b.width, b.height) / 24)
-    val pesos = HashMap<Int, Float>()
-    var y = 0
-    while (y < b.height) {
-        var x = 0
-        while (x < b.width) {
-            val c = b.getPixel(x, y)
-            val r = (c shr 16) and 0xFF
-            val g = (c shr 8) and 0xFF
-            val bl = c and 0xFF
-            val mx = max(r, max(g, bl)).toFloat()
-            val mn = min(r, min(g, bl)).toFloat()
-            val sat = if (mx == 0f) 0f else (mx - mn) / mx
-            val w = sat * sat * (0.3f + mx / 255f)
-            if (w > 0.02f) {
-                val q = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (bl shr 4)
-                pesos[q] = (pesos[q] ?: 0f) + w
-            }
-            x += paso
-        }
-        y += paso
-    }
-    val mejor = pesos.maxByOrNull { it.value }?.key ?: return Color(0xFF7A4A3A)
-    return Color(
-        red = (((mejor shr 8) and 0xF) * 16 + 8) / 255f,
-        green = (((mejor shr 4) and 0xF) * 16 + 8) / 255f,
-        blue = ((mejor and 0xF) * 16 + 8) / 255f
-    )
-}
-
-// Dibuja el cuerpo del disco, los surcos y el reflejo, según la variante (0, 1 o 2)
-private fun DrawScope.dibujarSurcoVinilo(variante: Int, color: Color) {
-    val c = Offset(size.width / 2f, size.height / 2f)
-    val radio = size.minDimension / 2f
-    val cuerpo = when (variante) {
-        0 -> Color(0xFF0C0C0C)
-        1 -> color.copy(alpha = 0.9f)
-        else -> Color(0xFF1A1A1A)
-    }
-    drawCircle(cuerpo, radio, c)
-    var r = radio * 0.36f
-    var i = 0
-    while (r < radio * 0.97f) {
-        val a = if (i % 2 == 0) 0.07f else 0.02f
-        drawCircle(Color.White.copy(alpha = a), r, c, style = Stroke(width = radio * 0.004f))
-        r += radio * 0.012f
-        i++
-    }
-    drawCircle(
-        Brush.sweepGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.18f), Color.Transparent, Color.Transparent), c),
-        radio, c
-    )
-    drawCircle(Color.Black.copy(alpha = 0.5f), radio * 0.56f, c, style = Stroke(width = radio * 0.01f))
-}
-
-@Composable
-private fun VinylPlayer(state: PlayerState, screenW: Dp, screenH: Dp, onStyleSwipe: (Int) -> Unit) {
-    val art = rememberArt(uriDeItem(state.item), 800)
-    val colorBase = remember(art) { colorDominanteVinilo(art) }
-    val fondoArriba = lerp(colorBase, Color.Black, 0.25f)
-    val fondoAbajo = lerp(colorBase, Color.Black, 0.55f)
-    var variante by remember { mutableIntStateOf(0) }
-    val angulo = remember { mutableFloatStateOf(0f) }
-    val reproduciendo = state.isPlaying
-
-    // El disco gira solo mientras suena
-    LaunchedEffect(reproduciendo) {
-        var previo = -1L
-        while (reproduciendo) {
-            withFrameNanos { t ->
-                if (previo >= 0L) angulo.floatValue = (angulo.floatValue + (t - previo) / 1_000_000_000f * 110f) % 360f
-                previo = t
-            }
-        }
-    }
-    // El brazo se posa sobre el disco al reproducir y vuelve a su sitio al pausar
-    val brazoT by animateFloatAsState(
-        if (reproduciendo) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 120f), label = "brazo"
-    )
-    val radioDisco = screenW * 0.61f
-    val cxDisco = screenW * 0.27f
-    val cyDisco = screenH * 0.31f
-    val titulo = state.item?.mediaMetadata?.title?.toString() ?: ""
-    val artista = state.item?.mediaMetadata?.artist?.toString() ?: ""
-
-    Box(
-        Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(0f to fondoArriba, 1f to fondoAbajo))
-            .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> onStyleSwipe(d) } }
-    ) {
-        // Disco con sombra realista; la etiqueta es la portada
-        Box(
-            Modifier.offset(x = cxDisco - radioDisco, y = cyDisco - radioDisco)
-                .size(radioDisco * 2)
-                .shadow(34.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
-                .graphicsLayer { rotationZ = angulo.floatValue }
-                .clip(CircleShape)
-        ) {
-            Canvas(Modifier.fillMaxSize()) { dibujarSurcoVinilo(variante, colorBase) }
-            Box(Modifier.align(Alignment.Center).size(radioDisco * 1.12f).clip(CircleShape)) {
-                if (art != null) {
-                    Image(bitmap = art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Box(Modifier.fillMaxSize().background(colorBase))
-                }
-            }
-            Box(Modifier.align(Alignment.Center).size(radioDisco * 0.12f).clip(CircleShape).background(Color(0xFF0A0A0A)))
-        }
-        // Brazo del tocadiscos: gira sobre su pivote hasta el disco
-        Canvas(Modifier.fillMaxSize()) {
-            val pivote = Offset(size.width * 0.86f, size.height * 0.117f)
-            val largo = size.height * 0.40f
-            val grados = -4f + 18f * brazoT
-            rotate(grados, pivote) {
-                drawLine(
-                    Color(0xFFBDBDBD), pivote, Offset(pivote.x, pivote.y + largo),
-                    strokeWidth = size.width * 0.016f, cap = StrokeCap.Round
-                )
-                drawRoundRect(
-                    Color(0xFF232323),
-                    Offset(pivote.x - size.width * 0.07f, pivote.y + largo - size.height * 0.01f),
-                    androidx.compose.ui.geometry.Size(size.width * 0.14f, size.height * 0.06f),
-                    CornerRadius(size.width * 0.02f)
-                )
-            }
-            drawCircle(Color(0xFF8E8E8E), size.width * 0.035f, pivote)
-            drawCircle(Color(0xFF3A3A3A), size.width * 0.02f, pivote)
-        }
-        // Título, artista y controles abajo
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 26.dp, vertical = 36.dp)) {
-            Text(titulo, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(artista, color = Color.White.copy(alpha = 0.85f), fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(44.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.size(width = 128.dp, height = 56.dp).clip(RoundedCornerShape(50))
-                            .background(Color(0xFF2A2A2A)).clickable { state.togglePlay() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(if (reproduciendo) "❚❚" else "▶", color = Color.White, fontSize = 22.sp)
-                    }
-                    Text("PLAY", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(width = 112.dp, height = 56.dp).clip(RoundedCornerShape(50))
-                            .background(Color(0xFF2A2A2A)).clickable { state.prev() },
-                        contentAlignment = Alignment.Center
-                    ) { Text("|◀", color = Color.White, fontSize = 20.sp) }
-                    Spacer(Modifier.width(14.dp))
-                    Box(
-                        Modifier.size(width = 112.dp, height = 56.dp).clip(RoundedCornerShape(50))
-                            .background(Color(0xFF2A2A2A)).clickable { state.next() },
-                        contentAlignment = Alignment.Center
-                    ) { Text("▶|", color = Color.White, fontSize = 20.sp) }
-                }
-            }
-        }
-        // Cambia la variante del vinilo
-        Text(
-            "Vinilo ${variante + 1}",
-            color = Color.White,
-            fontSize = 13.sp,
-            modifier = Modifier.align(Alignment.TopStart).padding(16.dp)
-                .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.3f))
-                .clickable { variante = (variante + 1) % 3 }
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-        )
-    }
-}
-
-private fun uriDeItem(item: MediaItem?): Uri? =
-    item?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }

@@ -1220,40 +1220,6 @@ private fun StackCover(
     )
     Box(
         Modifier.fillMaxSize()
-            // Sombra realista de la portada que suena (cae sobre las de atrás) y portadas al 20 % (solo predeterminado)
-            .drawBehind {
-                val f = max(0f, 1f - abs(index - carousel.pos))
-                if (oscurecer && f > 0.01f) {
-                    val p = android.graphics.Paint().apply {
-                        isAntiAlias = true
-                        color = android.graphics.Color.argb((255 * 0.55f * f).toInt(), 0, 0, 0)
-                        maskFilter = android.graphics.BlurMaskFilter(size.minDimension * 0.10f, android.graphics.BlurMaskFilter.Blur.NORMAL)
-                    }
-                    val corner = 16.dp.toPx()
-                    drawContext.canvas.nativeCanvas.drawRoundRect(
-                        0f, size.height * 0.06f, size.width, size.height * 1.06f, corner, corner, p
-                    )
-                }
-            }
-            .drawWithContent {
-                drawContent()
-                val dist = max(0f, min(1f, abs(index - carousel.pos) - 0.3f))
-                // Sin capa negra: todas las portadas se ven
-            }
-            .graphicsLayer {
-                // Órbita y respiración en los dos carruseles
-                val amp = if (playing) max(0f, 1f - abs(index - carousel.pos)) else 0f
-                translationY = levY * 7.dp.toPx() * amp
-                val br = 1f + 0.012f * breath * amp
-                alpha = 1f - hide
-                scaleX = br
-                scaleY = br
-                // Fondo desenfocado del predeterminado: esquinas redondeadas en las cercanas; las lejanas cuadradas
-                shape = cornerShape
-                clip = !oscurecer || abs(index - carousel.pos) < 4f
-            }
-            // Esquinas reales del predeterminado: fondo y portada recortados; las lejanas quedan cuadradas
-            .background(Panel, if (oscurecer && abs(index - carousel.pos) >= 4f) RectangleShape else cornerShape)
             .drawWithContent {
                 val near = !oscurecer || abs(index - carousel.pos) < 4f
                 if (near) {

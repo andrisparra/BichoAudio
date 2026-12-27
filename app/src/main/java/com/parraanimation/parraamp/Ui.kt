@@ -1,5 +1,7 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.foundation.Canvas
+
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -480,7 +482,8 @@ private fun PlayerScreen(
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     // Se abre siempre en el clásico, que lleva el visualizador de fondo; deslizar lleva al plano (desenfocado)
-    var level by remember { mutableIntStateOf(3) }
+    var level by remember { mutableIntStateOf(0) }
+    var likeTick by remember { mutableIntStateOf(0) }
     val flat = level == 0 || level == 3
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     // Estilo largo (level 2): la pila baja hasta el borde inferior
@@ -722,7 +725,7 @@ private fun PlayerScreen(
     var logoOverlay by remember { mutableStateOf(false) }
     var shownHiResFor by remember { mutableStateOf("") }
     var badgeReady by remember { mutableStateOf(false) }
-    val badgeId = if (hiRes && badgeReady && level != 3) mediaId else ""
+    val badgeId = ""
 
     LaunchedEffect(mediaId, hiRes) {
         badgeReady = false
@@ -805,7 +808,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = true, impacto = riseS, oscurecer = level == 3)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = false, impacto = riseS, oscurecer = level == 3)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -1748,7 +1751,7 @@ private fun StyleTwoInfo(
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(350)),
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))
         ) {
-        IconButton(onClick = onFav, modifier = Modifier.size(40.dp)) {
+        if (false) IconButton(onClick = onFav, modifier = Modifier.size(40.dp)) {
             androidx.compose.material3.Icon(
                 imageVector = if (isFav) androidx.compose.material.icons.Icons.Rounded.Favorite else androidx.compose.material.icons.Icons.Outlined.FavoriteBorder,
                 contentDescription = null,
@@ -1850,6 +1853,16 @@ private fun SlimProgressBar(state: PlayerState) {
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
             )
         }
+        LikeHeartsOverlay(likeTick)
+        Box(
+            Modifier.align(Alignment.BottomStart).padding(bottom = 170.dp).fillMaxWidth(0.72f).height(120.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        if (mediaId !in favs.ids) favs.toggle(mediaId)
+                        likeTick++
+                    })
+                }
+        )
     }
 }
 
@@ -1949,5 +1962,40 @@ private fun QualityRow(info: InfoState, hiRes: Boolean) {
             Spacer(Modifier.width(10.dp))
         }
         QualityInfo(info)
+    }
+}
+
+
+// Corazones en pantalla completa al dar me gusta: suben y se desvanecen en ~2 s
+private fun corazonPath(cx: Float, cy: Float, s: Float): androidx.compose.ui.graphics.Path =
+    androidx.compose.ui.graphics.Path().apply {
+        moveTo(cx, cy + s * 0.35f)
+        cubicTo(cx - s * 0.9f, cy - s * 0.2f, cx - s * 0.45f, cy - s * 0.8f, cx, cy - s * 0.35f)
+        cubicTo(cx + s * 0.45f, cy - s * 0.8f, cx + s * 0.9f, cy - s * 0.2f, cx, cy + s * 0.35f)
+        close()
+    }
+
+@Composable
+private fun LikeHeartsOverlay(tick: Int) {
+    val progreso = remember { androidx.compose.animation.core.Animatable(1f) }
+    val semillas = remember(tick) { List(14) { java.util.Random(tick * 31L + it).nextFloat() } }
+    LaunchedEffect(tick) {
+        if (tick == 0) return@LaunchedEffect
+        progreso.snapTo(0f)
+        progreso.animateTo(1f, androidx.compose.animation.core.tween(2000, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+    }
+    if (progreso.value >= 1f) return
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val p = progreso.value
+        semillas.forEachIndexed { i, s ->
+            val fase = (p - i * 0.02f - s * 0.1f).coerceIn(0f, 1f)
+            if (fase > 0f) {
+                val x = size.width * (0.2f + 0.6f * s) + kotlin.math.sin(fase * 6.28f + i) * size.width * 0.04f
+                val y = size.height * (0.85f - 0.6f * fase)
+                val alfa = (1f - fase) * kotlin.math.min(1f, fase * 6f)
+                val tam = size.width * (0.05f + 0.04f * s) * (0.7f + 0.5f * fase)
+                drawPath(corazonPath(x, y, tam), Color(0xFFFF4D6D).copy(alpha = alfa))
+            }
+        }
     }
 }

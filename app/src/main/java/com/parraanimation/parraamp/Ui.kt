@@ -489,7 +489,6 @@ private fun PlayerScreen(
     val flat = level == 0 || level == 3
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     // Estilo largo (level 2): la pila baja hasta el borde inferior
-    val longT = animateFloatAsState(if (level == 2) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "longT")
     val extT = animateFloatAsState(if (level == 3) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "extT")
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
@@ -803,14 +802,14 @@ private fun PlayerScreen(
         // Carrusel de portadas: la de adelante es la que suena
         Box(
             // En el estilo plano el área de portadas baja hasta el borde de la pantalla: la portada de abajo queda debajo de los textos
-            Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * max(flatT.value, longT.value))
+            Modifier.fillMaxWidth().height(carouselH + (screenH - carouselH) * flatT.value)
                 .blur(blurR)
                 // Deslizar de derecha a izquierda pasa al estilo plano; de izquierda a derecha, al clásico
                 
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = false, impacto = riseS, oscurecer = level == 3, actividad = actividad)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, extT = extT, clasico = false, impacto = riseS, oscurecer = level == 3, actividad = actividad)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -1053,7 +1052,6 @@ private fun CoverStack(
     modifier: Modifier,
     inputOn: Boolean = true,
     cdBadgeId: String = "",
-    longT: State<Float>,
     extT: State<Float>,
     clasico: Boolean = false,
     impacto: State<Float>? = null,
@@ -1084,7 +1082,7 @@ private fun CoverStack(
         tween(900, easing = FastOutSlowInEasing),
         label = "backAlpha"
     )
-    val reach by remember { derivedStateOf { if (extT.value > 0.5f) 16 else if (longT.value > 0.5f) 8 else 4 } }
+    val reach by remember { derivedStateOf { if (extT.value > 0.5f) 16 else 4 } }
     val count = if (n >= 2) reach * 2 + 2 else 1
     val first = if (n >= 2) base - reach else 0
 
@@ -1145,11 +1143,10 @@ private fun CoverStack(
             val pos = carousel.pos
             val ps = pauseScale.value
             val t = flatT.value
-            val lt = longT.value
             // Choque: cuando los controles pasan de largo y empujan la portada
             val imp = max(0f, (impacto?.value ?: 0f) - 1f) * 4f
             val et = extT.value
-            val limit = 4.8f + 3.2f * lt + 11.2f * et
+            val limit = 4.8f + 11.2f * et
             placeables.forEachIndexed { idx, pl ->
                 val p = (first + idx) - pos
                 val ap = abs(p)
@@ -1157,11 +1154,8 @@ private fun CoverStack(
                     // Clásico: pila vertical con perspectiva
                     val cSc0 = 1f / (1f + 0.38f * ap)
                     val cDy0 = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
-                    // Largo: la pila baja hasta el borde inferior y las portadas se achican más despacio
-                    val lSc = 1f / (1f + 0.14f * ap)
-                    val lDy = sign(p) * s * 0.28f * ap
-                    val cSc = cSc0 + (lSc - cSc0) * lt
-                    val cDy = cDy0 + (lDy - cDy0) * lt
+                    val cSc = cSc0
+                    val cDy = cDy0
                     val cAlpha = ((limit - ap) / 1.4f).coerceIn(0f, 1f)
                     // Estilo 2: pila con perspectiva; cada portada asoma como una franja que se achica con la distancia
                     val fSc = 1f / (1f + 0.22f * ap)

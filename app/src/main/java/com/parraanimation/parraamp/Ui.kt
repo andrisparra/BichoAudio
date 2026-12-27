@@ -483,7 +483,8 @@ private fun PlayerScreen(
     val styleCtx = LocalContext.current
     val stylePrefs = remember { styleCtx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE) }
     // Se abre siempre en el clásico, que lleva el visualizador de fondo; deslizar lleva al plano (desenfocado)
-    var level by remember { mutableIntStateOf(0) }
+    // Solo el carrusel predeterminado
+    var level by remember { mutableIntStateOf(3) }
     var likeTick by remember { mutableIntStateOf(0) }
     var actividad by remember { mutableIntStateOf(0) }
     val flat = level == 0 || level == 3
@@ -500,7 +501,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(0, 3); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
+    val swipeTo: (Int) -> Unit = { _ -> }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current

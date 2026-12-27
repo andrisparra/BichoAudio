@@ -785,7 +785,7 @@ private fun PlayerScreen(
         if (level == 0 || level == 3) CoverBackdrop(vizArt, Modifier.fillMaxSize().then(if (level == 3) Modifier.blur(24.dp) else Modifier).graphicsLayer { alpha = (if (level == 3) 0.15f else fondoA) * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
-            if (st.full && (level == 0 || (level == 3 && !vizOff)) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = SPECTRUM_OPACITY * (if (level == 3) vizFade else 1f) })
+            if (st.full && (level == 0 || (level == 3 && !vizOff)) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 1f * (if (level == 3) vizFade else 1f) })
         }
         // Miniaturas de todas las canciones, en segundo plano
         val ctxMini = LocalContext.current
@@ -889,7 +889,7 @@ private fun PlayerScreen(
             isPlaying = state.isPlaying,
             color = vizColor,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
-                .graphicsLayer { alpha = SPECTRUM_OPACITY }
+                .graphicsLayer { alpha = 1f }
         )
         // Nombre del visualizador al cambiar (se muestra 2 segundos)
         
@@ -1269,7 +1269,7 @@ private fun CdDiscOverlay(appear: State<Float>, zoom: State<Float>, size: Dp, mo
             val sc = (0.6f + 0.4f * a) * (1f + 2.6f * z)
             scaleX = sc
             scaleY = sc
-            rotationZ = spin.value
+            rotationZ = if (logo == R.drawable.cd_disc) spin.value else 0f
         }
     )
 }

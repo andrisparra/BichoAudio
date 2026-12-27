@@ -957,6 +957,16 @@ private fun PlayerScreen(
                     )
                 )
         )
+        LikeHeartsOverlay(likeTick)
+        Box(
+            Modifier.align(Alignment.BottomStart).padding(bottom = 170.dp).fillMaxWidth(0.72f).height(120.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        if (mediaId !in favs.ids) favs.toggle(mediaId)
+                        likeTick++
+                    })
+                }
+        )
         // Datos, título y barra
         // Viñeta degradada de controles (predeterminado): sombra abajo para leer títulos, barra y calidad
         if (level == 3) Box(
@@ -1853,16 +1863,6 @@ private fun SlimProgressBar(state: PlayerState) {
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.End, modifier = Modifier.weight(1f)
             )
         }
-        LikeHeartsOverlay(likeTick)
-        Box(
-            Modifier.align(Alignment.BottomStart).padding(bottom = 170.dp).fillMaxWidth(0.72f).height(120.dp)
-                .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = {
-                        if (mediaId !in favs.ids) favs.toggle(mediaId)
-                        likeTick++
-                    })
-                }
-        )
     }
 }
 

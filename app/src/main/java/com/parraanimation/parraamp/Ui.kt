@@ -1,7 +1,5 @@
 package com.parraanimation.parraamp
 
-import androidx.compose.ui.input.pointer.awaitPointerEventScope
-import androidx.compose.ui.input.pointer.awaitPointerEvent
 
 import androidx.compose.foundation.Canvas
 

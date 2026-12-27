@@ -1263,6 +1263,7 @@ private fun StackCover(
                 val dim = ((0.28f * min(ap, 3.2f) + paused) * (1f - flatT.value)).coerceIn(0f, 0.9f)
                 if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
             }
+            .graphicsLayer { alpha = 1f - hide }
     ) {
         if (bmp != null) {
             Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

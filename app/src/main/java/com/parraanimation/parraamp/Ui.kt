@@ -1,5 +1,8 @@
 package com.parraanimation.parraamp
 
+import androidx.compose.ui.input.pointer.awaitPointerEventScope
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+
 import androidx.compose.foundation.Canvas
 
 
@@ -484,6 +487,7 @@ private fun PlayerScreen(
     // Se abre siempre en el clásico, que lleva el visualizador de fondo; deslizar lleva al plano (desenfocado)
     var level by remember { mutableIntStateOf(0) }
     var likeTick by remember { mutableIntStateOf(0) }
+    var actividad by remember { mutableIntStateOf(0) }
     val flat = level == 0 || level == 3
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     // Estilo largo (level 2): la pila baja hasta el borde inferior
@@ -808,7 +812,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = false, impacto = riseS, oscurecer = level == 3)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, longT = longT, extT = extT, clasico = false, impacto = riseS, oscurecer = level == 3, actividad = actividad)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -967,6 +971,15 @@ private fun PlayerScreen(
                     })
                 }
         )
+        // Observa cualquier toque (sin consumirlo) para reiniciar el temporizador de las portadas
+        Box(Modifier.fillMaxSize().pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial)
+                    actividad++
+                }
+            }
+        })
         // Datos, título y barra
         // Viñeta degradada de controles (predeterminado): sombra abajo para leer títulos, barra y calidad
         if (level == 3) Box(
@@ -1055,7 +1068,8 @@ private fun CoverStack(
     extT: State<Float>,
     clasico: Boolean = false,
     impacto: State<Float>? = null,
-    oscurecer: Boolean = false
+    oscurecer: Boolean = false,
+    actividad: Int = 0
 ) {
     val n = queue.size
     if (n == 0) return
@@ -1065,12 +1079,16 @@ private fun CoverStack(
     // Alcance de portadas: 4 a cada lado normalmente, 8 en el estilo largo
     // Opacidad de atrás: 100% al deslizar o cambiar de pista; tras 3 s, 50% con transición suave
     var awake by remember { mutableStateOf(true) }
+    var armado by remember { mutableIntStateOf(0) }
+    // Cualquier movimiento del carrusel rearma el temporizador
     LaunchedEffect(Unit) {
-        snapshotFlow { carousel.pos }.collectLatest {
-            awake = true
-            delay(3000)
-            awake = false
-        }
+        snapshotFlow { carousel.pos }.collect { armado = armado + 1 }
+    }
+    // Las portadas de atrás se ocultan 8 s después de la última acción (tocar, pasar de canción, pausar, deslizar)
+    LaunchedEffect(armado, actividad, playing) {
+        awake = true
+        delay(8000)
+        awake = false
     }
     val backAlpha = animateFloatAsState(
         if (awake) 1f else 0f,
@@ -1966,7 +1984,8 @@ private fun QualityRow(info: InfoState, hiRes: Boolean) {
 }
 
 
-// Corazones en pantalla completa al dar me gusta: suben y se desvanecen en ~2 s
+
+// Un solo corazón: aparece con rebote, sube y se desvanece en unos 1.8 s
 private fun corazonPath(cx: Float, cy: Float, s: Float): androidx.compose.ui.graphics.Path =
     androidx.compose.ui.graphics.Path().apply {
         moveTo(cx, cy + s * 0.35f)
@@ -1978,24 +1997,18 @@ private fun corazonPath(cx: Float, cy: Float, s: Float): androidx.compose.ui.gra
 @Composable
 private fun LikeHeartsOverlay(tick: Int) {
     val progreso = remember { androidx.compose.animation.core.Animatable(1f) }
-    val semillas = remember(tick) { List(14) { java.util.Random(tick * 31L + it).nextFloat() } }
     LaunchedEffect(tick) {
         if (tick == 0) return@LaunchedEffect
         progreso.snapTo(0f)
-        progreso.animateTo(1f, androidx.compose.animation.core.tween(2000, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        progreso.animateTo(1f, androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.LinearEasing))
     }
-    if (progreso.value >= 1f) return
+    val p = progreso.value
+    if (p >= 1f) return
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-        val p = progreso.value
-        semillas.forEachIndexed { i, s ->
-            val fase = (p - i * 0.02f - s * 0.1f).coerceIn(0f, 1f)
-            if (fase > 0f) {
-                val x = size.width * (0.2f + 0.6f * s) + kotlin.math.sin(fase * 6.28f + i) * size.width * 0.04f
-                val y = size.height * (0.85f - 0.6f * fase)
-                val alfa = (1f - fase) * kotlin.math.min(1f, fase * 6f)
-                val tam = size.width * (0.05f + 0.04f * s) * (0.7f + 0.5f * fase)
-                drawPath(corazonPath(x, y, tam), Color(0xFFFF4D6D).copy(alpha = alfa))
-            }
-        }
+        val sc = if (p < 0.3f) 0.3f + 0.95f * (p / 0.3f) else 1.25f - 0.25f * ((p - 0.3f) / 0.7f)
+        val subida = size.height * 0.10f * p
+        val alfa = if (p < 0.65f) 1f else ((1f - p) / 0.35f).coerceIn(0f, 1f)
+        val tam = size.width * 0.22f * sc
+        drawPath(corazonPath(size.width / 2f, size.height * 0.5f - subida, tam), Color(0xFFFF4D6D).copy(alpha = alfa))
     }
 }

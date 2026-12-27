@@ -486,7 +486,7 @@ private fun PlayerScreen(
     var level by remember { mutableIntStateOf(0) }
     var likeTick by remember { mutableIntStateOf(0) }
     var actividad by remember { mutableIntStateOf(0) }
-    val flat = level == 0 || level == 3
+    val flat = level == 0
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     // Estilo largo (level 2): la pila baja hasta el borde inferior
     val extT = animateFloatAsState(if (level == 3) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "extT")
@@ -719,7 +719,7 @@ private fun PlayerScreen(
 
     // Canción Hi-Res: el logo aparece sobre la portada desenfocada, baja a su esquina y los títulos quedan en oro
     var blurOn by remember { mutableStateOf(false) }
-    val blurR by animateDpAsState(if (blurOn && level != 3) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
+    val blurR by animateDpAsState(if (blurOn) 22.dp else 0.dp, tween(650, easing = FastOutSlowInEasing), label = "blur")
     var logoSeq by remember { mutableStateOf(false) }
     val logoAppear = remember { Animatable(0f) }
     val logoZoom = remember { Animatable(0f) }
@@ -786,10 +786,10 @@ private fun PlayerScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // Estilo 2: fondo con la portada que suena, muy desenfocada, de arriba a abajo
-        if (level == 0 || level == 3) CoverBackdrop(vizArt, Modifier.fillMaxSize().then(if (level == 3) Modifier.blur(24.dp) else Modifier).graphicsLayer { alpha = (if (level == 3) 0.15f else fondoA) * carouselAlpha })
+        if (level == 0) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
-            if (st.full && (level == 0 || (level == 3 && !vizOff)) && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 1f * (if (level == 3) vizFade else 1f) })
+            if (st.full && level == 0 && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 1f })
         }
         // Miniaturas de todas las canciones, en segundo plano
         val ctxMini = LocalContext.current
@@ -829,7 +829,7 @@ private fun PlayerScreen(
         }
 
         // Logo Hi-Res de la animación: aparece en el centro y se acerca rápido a la pantalla
-        if (logoOverlay && level != 3) {
+        if (logoOverlay) {
             val big = coverS * 0.62f
             Image(
                 painter = painterResource(R.drawable.hires_logo_gold),
@@ -852,7 +852,7 @@ private fun PlayerScreen(
         }
 
         // Disco CD 16 bits: aparece en el centro, gira, se acerca a la pantalla y se desvanece
-        if (cdOverlay && level != 3) {
+        if (cdOverlay) {
             if (flatT.value < 0.5f) {
                 val big = coverS * 0.62f
                 CdDiscOverlay(
@@ -888,7 +888,7 @@ private fun PlayerScreen(
         LaunchedEffect(Unit) { var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } }
         val vizStyle = viz.style
         // Visualizador pegado al borde inferior de la pantalla, por detrás de los textos (no intercepta toques)
-        if (!vizStyle.full && (level == 0 || level == 3)) SpectrumView(
+        if (!vizStyle.full && level == 0) SpectrumView(
             style = vizStyle,
             isPlaying = state.isPlaying,
             color = vizColor,
@@ -948,13 +948,13 @@ private fun PlayerScreen(
 
         // Degradado oscuro bajo los textos para que se lean sobre cualquier color de portada
         // Sombra desvanecida sin desenfoque, para que los controles se lean
-        if (level != 3) Box(
+        Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.42f)
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.45f to Color.Black.copy(alpha = if (level == 3) 0.75f else 0.5f),
-                        1f to Color.Black.copy(alpha = if (level == 3) 0.97f else 0.85f)
+                        0.45f to Color.Black.copy(alpha = 0.5f),
+                        1f to Color.Black.copy(alpha = 0.85f)
                     )
                 )
         )
@@ -969,18 +969,6 @@ private fun PlayerScreen(
                 }
         )
         // Datos, título y barra
-        // Viñeta degradada de controles (predeterminado): sombra abajo para leer títulos, barra y calidad
-        if (level == 3) Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.52f)
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.35f to Color.Black.copy(alpha = 0.35f),
-                        0.7f to Color.Black.copy(alpha = 0.80f),
-                        1f to Color.Black.copy(alpha = 0.95f)
-                    )
-                )
-        )
         // Botones de abajo: siempre visibles en los dos estilos
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -1020,8 +1008,8 @@ private fun PlayerScreen(
                 repeatMode = state.repeatMode,
                 onSearch = { if (browse) exitBrowse() else enterBrowse() },
                 onEqualizer = { drawer.open() },
-                onViz = { if (level == 3) { viz.step(1); var g = 0; while (viz.style == SpectrumStyle.OFF_BLUR && g < 8) { viz.step(1); g++ } } else if (level == 0) { viz.step(1); var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } } },
-                onVizLong = { if (level == 0 || level == 3) fondoNegro = !fondoNegro },
+                onViz = { if (level == 0) { viz.step(1); var g = 0; while (sinVisualizador(viz.style) && g < 8) { viz.step(1); g++ } } },
+                onVizLong = { if (level == 0) fondoNegro = !fondoNegro },
                 onRepeat = { state.cycleRepeat() },
                 onShuffle = { state.toggleShuffle() },
             )

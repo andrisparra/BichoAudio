@@ -969,15 +969,6 @@ private fun PlayerScreen(
                     })
                 }
         )
-        // Observa cualquier toque (sin consumirlo) para reiniciar el temporizador de las portadas
-        Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    awaitPointerEvent(PointerEventPass.Initial)
-                    actividad++
-                }
-            }
-        })
         // Datos, título y barra
         // Viñeta degradada de controles (predeterminado): sombra abajo para leer títulos, barra y calidad
         if (level == 3) Box(

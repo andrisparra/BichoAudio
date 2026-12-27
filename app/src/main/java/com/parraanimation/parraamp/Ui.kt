@@ -469,7 +469,6 @@ private fun PlayerScreen(
     // Visualizador a pantalla completa (botón 4): los controles siguen encima
     var vizHero by remember { mutableStateOf(false) }
     // Pantalla oscura del predeterminado: el botón de visualizador apaga y enciende los visualizadores
-    var vizOff by remember { mutableStateOf(false) }
     // Mantener presionado el botón de visualizador (carrusel clásico): fondo negro con visualizador, y de vuelta al desenfocado
     var fondoNegro by remember { mutableStateOf(false) }
     val fondoA by animateFloatAsState(if (fondoNegro) 0f else 1f, tween(420), label = "fondoA")
@@ -489,7 +488,6 @@ private fun PlayerScreen(
     val flat = level == 0
     val flatT = animateFloatAsState(if (flat) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "flatT")
     // Estilo largo (level 2): la pila baja hasta el borde inferior
-    val extT = animateFloatAsState(if (level == 3) 1f else 0f, tween(420, easing = FastOutSlowInEasing), label = "extT")
     val setLevel: (Int) -> Unit = { v ->
         if (v != level) {
             level = v
@@ -581,7 +579,6 @@ private fun PlayerScreen(
         }
     }
     // Visualizadores con fade del predeterminado: aparecen cuando desaparece el carrusel
-    val vizFade by animateFloatAsState(1f, tween(900, easing = FastOutSlowInEasing), label = "vizFade")
     // Subida con retraso de dos segundos: después de que desaparece el carrusel, los controles suben
     var riseGo by remember { mutableStateOf(false) }
     LaunchedEffect(awakeR) {
@@ -809,7 +806,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, extT = extT, clasico = false, impacto = riseS, oscurecer = level == 3, actividad = actividad)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = false, impacto = riseS, actividad = actividad)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -1040,10 +1037,8 @@ private fun CoverStack(
     modifier: Modifier,
     inputOn: Boolean = true,
     cdBadgeId: String = "",
-    extT: State<Float>,
     clasico: Boolean = false,
     impacto: State<Float>? = null,
-    oscurecer: Boolean = false,
     actividad: Int = 0
 ) {
     val n = queue.size
@@ -1070,7 +1065,7 @@ private fun CoverStack(
         tween(900, easing = FastOutSlowInEasing),
         label = "backAlpha"
     )
-    val reach by remember { derivedStateOf { if (extT.value > 0.5f) 16 else 4 } }
+    val reach by remember { derivedStateOf { 4 } }
     val count = if (n >= 2) reach * 2 + 2 else 1
     val first = if (n >= 2) base - reach else 0
 
@@ -1117,7 +1112,7 @@ private fun CoverStack(
             for (i in first until first + count) {
                 key(i) {
                     val item = queue[Math.floorMod(i, n)]
-                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && !clasico, oscurecer = oscurecer)
+                    StackCover(item, i, carousel, pauseScale, flatT, playing, badgeId, cdBadgeId, hideBack = playing && !awake && !clasico)
                 }
             }
         }
@@ -1133,8 +1128,7 @@ private fun CoverStack(
             val t = flatT.value
             // Choque: cuando los controles pasan de largo y empujan la portada
             val imp = max(0f, (impacto?.value ?: 0f) - 1f) * 4f
-            val et = extT.value
-            val limit = 4.8f + 11.2f * et
+            val limit = 4.8f
             placeables.forEachIndexed { idx, pl ->
                 val p = (first + idx) - pos
                 val ap = abs(p)
@@ -1151,10 +1145,9 @@ private fun CoverStack(
                     // Al cambiar de estilo, cada portada se mueve y cambia de tamaño poco a poco
                     val scBase = cSc + (fSc - cSc) * t
                     val tailK = 1f
-                    val sc = if (p > 0f) scBase + (Math.pow(0.9, ap.toDouble()).toFloat() - scBase) * et else scBase * tailK
+                    val sc = scBase * tailK
                     val dyBase = cDy + (fDy - cDy) * t
-                    val eDy = if (p > 0f) sign(p) * s * 4.2f * (1f - Math.pow(0.9, ap.toDouble()).toFloat()) else sign(p) * s * (0.39f * ap / (1f + 0.266f * ap) + 0.05f * ap)
-                    val dy = dyBase + (eDy - dyBase) * et
+                    val dy = dyBase
                     val layerAlpha = cAlpha
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
@@ -1182,8 +1175,7 @@ private fun StackCover(
     playing: Boolean,
     badgeId: String,
     cdBadgeId: String,
-    hideBack: Boolean,
-    oscurecer: Boolean = false
+    hideBack: Boolean
 ) {
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
@@ -1223,7 +1215,7 @@ private fun StackCover(
     Box(
         Modifier.fillMaxSize()
             .drawWithContent {
-                val near = !oscurecer || abs(index - carousel.pos) < 4f
+                val near = true
                 if (near) {
                     val path = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height), CornerRadius(16.dp.toPx()))) }
                     clipPath(path) { this@drawWithContent.drawContent() }

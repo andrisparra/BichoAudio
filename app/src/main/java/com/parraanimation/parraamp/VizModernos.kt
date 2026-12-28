@@ -215,7 +215,7 @@ internal fun DrawScope.drawBichos(bars: FloatArray, color: Color) {
         for (k in 0 until 2) {
             val f = ((t * (0.16 + 0.08 * k) + i * 0.09 + k * 0.5) % 1.0).toFloat()
             val y = size.height * (0.95f - f * (0.35f + 0.55f * v))
-            val tam = size.width * 0.2f * (0.6f + 0.8f * v)
+            val tam = size.width * 0.13f * (0.6f + 0.6f * v)
             val col = if ((i + k) % 2 == 0) Color.White else color
             withTransform({
                 translate(cx - tam / 2f, y - tam / 2f)

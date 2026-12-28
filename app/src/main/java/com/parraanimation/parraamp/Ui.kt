@@ -1,15 +1,5 @@
 package com.parraanimation.parraamp
 
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxSize
-
 
 import androidx.compose.foundation.Canvas
 
@@ -497,7 +487,7 @@ private fun PlayerScreen(
     }
     // Deslizar de derecha a izquierda avanza de estilo; de izquierda a derecha regresa
     // Deslizamiento infinito entre los dos carruseles: clásico y plano
-    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(0, 5); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
+    val swipeTo: (Int) -> Unit = { d -> val keep = listOf(0); setLevel(keep[Math.floorMod(keep.indexOf(level).coerceAtLeast(0) + d, keep.size)]) }
     val swipeToU = rememberUpdatedState(swipeTo)
     // Precarga: las portadas de toda la cola se cargan una sola vez, en segundo plano, y quedan en caché
     val preCtx = LocalContext.current
@@ -806,7 +796,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            if (level != 5) CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = true, impacto = riseS, actividad = actividad)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = true, impacto = riseS, actividad = actividad)
             if (viz.style.full && level == 0 && viz.style == SpectrumStyle.PARTICLES_FRONT) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize())
             // Destello de pausa o reproducción
             Box(
@@ -963,11 +953,9 @@ private fun PlayerScreen(
                     })
                 }
         )
-        // Cápsulas (nivel 5)
-        if (level == 5) CapsulasPlayer(state, covers, screenW, screenH, swipeTo, hiRes, infoState.line)
         // Datos, título y barra
         // Botones de abajo: siempre visibles en los dos estilos
-        if (level != 5) Column(
+        Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .zIndex(3f)
                 .navigationBarsPadding().padding(bottom = 20.dp)
@@ -1958,148 +1946,5 @@ private fun LikeHeartsOverlay(tick: Int) {
         val alfa = if (p < 0.65f) 1f else ((1f - p) / 0.35f).coerceIn(0f, 1f)
         val tam = size.width * 0.22f * sc
         drawPath(corazonPath(size.width / 2f, size.height * 0.5f - subida, tam), Color(0xFFFF4D6D).copy(alpha = alfa))
-    }
-}
-
-
-// ===== Cápsulas (nivel 5): de arriba a abajo; la que cae al centro es la que suena (ZONA_ATERRIZAJE) =====
-private fun uriCapsula(item: MediaItem?): Uri? =
-    item?.mediaId?.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
-
-private fun pastelCapsula(src: ImageBitmap?): Color {
-    if (src == null) return Color(0xFFE0D6C8)
-    val b = src.asAndroidBitmap()
-    val paso = max(1, min(b.width, b.height) / 24)
-    val pesos = HashMap<Int, Float>()
-    var y = 0
-    while (y < b.height) {
-        var x = 0
-        while (x < b.width) {
-            val c = b.getPixel(x, y)
-            val r = (c shr 16) and 0xFF
-            val g = (c shr 8) and 0xFF
-            val bl = c and 0xFF
-            val mx = max(r, max(g, bl)).toFloat()
-            val mn = min(r, min(g, bl)).toFloat()
-            val sat = if (mx == 0f) 0f else (mx - mn) / mx
-            val w = sat * sat * (0.3f + mx / 255f)
-            if (w > 0.02f) {
-                val q = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (bl shr 4)
-                pesos[q] = (pesos[q] ?: 0f) + w
-            }
-            x += paso
-        }
-        y += paso
-    }
-    val mejor = pesos.maxByOrNull { it.value }?.key ?: return Color(0xFFE0D6C8)
-    val base = Color(
-        red = (((mejor shr 8) and 0xF) * 16 + 8) / 255f,
-        green = (((mejor shr 4) and 0xF) * 16 + 8) / 255f,
-        blue = ((mejor and 0xF) * 16 + 8) / 255f
-    )
-    return lerp(base, Color.White, 0.55f)
-}
-
-@Composable
-private fun CapsulasPlayer(
-    state: PlayerState,
-    covers: List<MediaItem>,
-    screenW: Dp,
-    screenH: Dp,
-    onStyleSwipe: (Int) -> Unit,
-    hiRes: Boolean,
-    calidad: String
-) {
-    val n = covers.size
-    if (n == 0) return
-    val scope = rememberCoroutineScope()
-    val slotDp = screenH * 0.104f
-    val slotPx = with(LocalDensity.current) { slotDp.toPx() }
-    var dragPx by remember { mutableFloatStateOf(0f) }
-    val anim = remember { Animatable(0f) }
-    val fr = if (state.durationMs > 0L) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
-
-    Box(
-        Modifier.fillMaxSize().background(Color.Black)
-            .pointerInput(n) {
-                detectVerticalDragGestures(
-                    onDragEnd = {
-                        scope.launch {
-                            val objetivo = (-dragPx / slotPx).roundToInt().coerceIn(-state.index, n - 1 - state.index)
-                            anim.snapTo(dragPx)
-                            anim.animateTo(-objetivo * slotPx, spring(dampingRatio = 0.8f, stiffness = 420f)) { dragPx = value }
-                            if (objetivo != 0) state.jumpTo(state.index + objetivo)
-                            dragPx = 0f
-                        }
-                    },
-                    onDragCancel = {
-                        scope.launch {
-                            anim.snapTo(dragPx)
-                            anim.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f)) { dragPx = value }
-                        }
-                    }
-                ) { _, dy -> dragPx += dy }
-            }
-            .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> onStyleSwipe(d) } }
-    ) {
-        for (k in -6..6) {
-            val idx = state.index + k
-            if (idx < 0 || idx >= n) continue
-            key(idx) {
-                val rel = k + dragPx / slotPx
-                val activa = idx == state.index
-                val escala by animateFloatAsState(if (activa) 1.12f else 1f, spring(dampingRatio = 0.7f, stiffness = 300f), label = "escalaCap")
-                val art = rememberArt(uriCapsula(covers[idx]), 400)
-                val pastel = remember(art) { pastelCapsula(art) }
-                val md = covers[idx].mediaMetadata
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier.fillMaxWidth(0.94f).height(slotDp * 0.86f)
-                            .graphicsLayer {
-                                translationY = rel * slotPx
-                                scaleX = escala
-                                scaleY = escala
-                            }
-                            .background(pastel, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.fillMaxHeight(0.8f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))) {
-                                if (art != null) {
-                                    Image(bitmap = art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                                Text(md?.title?.toString() ?: "", color = Color.Black, fontSize = if (activa) 17.sp else 15.sp,
-                                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(md?.artist?.toString() ?: "", color = Color.Black, fontSize = 13.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                AnimatedVisibility(
-                                    visible = activa,
-                                    enter = fadeIn(tween(350)) + expandVertically(spring(dampingRatio = 0.8f, stiffness = 300f)),
-                                    exit = fadeOut(tween(200)) + shrinkVertically()
-                                ) {
-                                    Column {
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (hiRes) {
-                                                Image(painter = painterResource(R.drawable.hires_logo_gold), contentDescription = null, modifier = Modifier.height(18.dp))
-                                                Spacer(Modifier.width(6.dp))
-                                            }
-                                            Text(calidad, color = Color.Black, fontSize = 12.sp, maxLines = 1)
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                        Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0x33000000), RoundedCornerShape(2.dp))) {
-                                            Box(Modifier.fillMaxWidth(fr).height(4.dp).background(Color.Black, RoundedCornerShape(2.dp)))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

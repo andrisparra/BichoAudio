@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 internal fun DrawScope.drawMirrorGlow(bars: FloatArray, color: Color) {
@@ -69,5 +71,96 @@ internal fun DrawScope.drawParticles(bars: FloatArray, color: Color) {
             val x = cx + sin(t * 2.0 + k + i).toFloat() * slot * 0.4f
             drawCircle(color.copy(alpha = (1f - f) * (0.3f + 0.6f * v)), (2f + 4f * v).dp.toPx(), Offset(x, y))
         }
+    }
+}
+
+private val CORAZON_PIXEL = arrayOf(" XX XX ", "XXXXXXX", "XXXXXXX", " XXXXX ", "  XXX  ", "   X   ")
+
+private fun segs(): Double = System.nanoTime() / 1_000_000_000.0
+
+internal fun DrawScope.drawHeartParticles(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val slot = size.width / n
+    val px = size.width / 110f
+    val rojo = Color(0xFFE53935)
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val cx = i * slot + slot / 2f
+        for (k in 0 until 2) {
+            val f = ((t * (0.18 + 0.1 * k) + i * 0.11 + k * 0.5) % 1.0).toFloat()
+            val y = size.height * (0.95f - f * (0.35f + 0.55f * v))
+            val col = if ((i + k) % 2 == 0) rojo else color
+            val a = (1f - f) * (0.35f + 0.6f * v)
+            for (r in CORAZON_PIXEL.indices) {
+                for (c in CORAZON_PIXEL[r].indices) {
+                    if (CORAZON_PIXEL[r][c] == 'X') {
+                        drawRect(col.copy(alpha = a), Offset(cx + (c - 3) * px - px / 2f, y + (r - 3) * px), Size(px * 0.9f, px * 0.9f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun DrawScope.drawRainParticles(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val slot = size.width / n
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val cx = i * slot + slot / 2f
+        for (k in 0 until 3) {
+            val f = ((t * (0.3 + 0.15 * v) + i * 0.07 + k * 0.33) % 1.0).toFloat()
+            drawRect(color.copy(alpha = 0.25f + 0.6f * v), Offset(cx - 1.dp.toPx(), f * size.height), Size(2.dp.toPx(), (6f + 30f * v).dp.toPx()))
+        }
+    }
+}
+
+internal fun DrawScope.drawBurstParticles(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val c = Offset(size.width / 2f, size.height * 0.5f)
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val ang = (2.0 * PI * i / n + t * 0.2).toFloat()
+        for (k in 0 until 2) {
+            val f = ((t * 0.4 + k * 0.5 + i * 0.03) % 1.0).toFloat()
+            val r = size.minDimension * (0.05f + f * (0.25f + 0.4f * v))
+            val p = Offset(c.x + cos(ang) * r, c.y + sin(ang) * r)
+            drawCircle(color.copy(alpha = (1f - f) * (0.3f + 0.6f * v)), (1.5f + 3f * v).dp.toPx(), p)
+        }
+    }
+}
+
+internal fun DrawScope.drawSpiralParticles(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val c = Offset(size.width / 2f, size.height * 0.5f)
+    val total = n * 6
+    for (j in 0 until total) {
+        val v = bars[j % n].coerceIn(0f, 1f)
+        val u = j.toFloat() / total
+        val ang = (u * 6.2831853f * 3f + t * 0.6).toFloat()
+        val r = size.minDimension * (0.05f + u * 0.42f) * (0.7f + 0.3f * v)
+        val p = Offset(c.x + cos(ang) * r, c.y + sin(ang) * r)
+        drawCircle(color.copy(alpha = 0.25f + 0.6f * v), (1f + 2.5f * v).dp.toPx(), p)
+    }
+}
+
+internal fun DrawScope.drawStarSparkle(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    for (j in 0 until 60) {
+        val x = size.width * ((j * 0.618f) % 1f)
+        val y = size.height * ((j * 0.381f + 0.13f) % 1f)
+        val v = bars[j % n].coerceIn(0f, 1f)
+        val tw = (0.5 + 0.5 * sin(t * 3.0 + j)).toFloat()
+        drawCircle(color.copy(alpha = (0.1f + 0.8f * v) * tw), (1f + 3f * v).dp.toPx(), Offset(x, y))
     }
 }

@@ -48,6 +48,8 @@ enum class SpectrumStyle(val label: String, val full: Boolean = false, val silen
     MIRROR_GLOW("Espejo neón", true), SCOPE_WAVE("Osciloscopio", true), NEON_RINGS("Anillos neón", true),
     PARTICLES("Partículas detrás", true),
     PARTICLES_FRONT("Partículas delante", true),
+    HEART_PIX("Corazones pixel", true), RAIN_PARTICLES("Lluvia", true), BURST_PARTICLES("Explosión", true),
+    SPIRAL_PARTICLES("Espiral", true), STAR_SPARKLE("Destellos", true),
     OFF("off", silent = true);
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
@@ -148,6 +150,11 @@ fun SpectrumView(
             SpectrumStyle.NEON_RINGS -> drawNeonRings(bars, color)
             SpectrumStyle.PARTICLES -> drawParticles(bars, color)
             SpectrumStyle.PARTICLES_FRONT -> drawParticles(bars, color)
+            SpectrumStyle.HEART_PIX -> drawHeartParticles(bars, color)
+            SpectrumStyle.RAIN_PARTICLES -> drawRainParticles(bars, color)
+            SpectrumStyle.BURST_PARTICLES -> drawBurstParticles(bars, color)
+            SpectrumStyle.SPIRAL_PARTICLES -> drawSpiralParticles(bars, color)
+            SpectrumStyle.STAR_SPARKLE -> drawStarSparkle(bars, color)
             SpectrumStyle.OFF -> Unit
         }
     }

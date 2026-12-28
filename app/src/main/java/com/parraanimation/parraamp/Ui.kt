@@ -1205,12 +1205,6 @@ private fun StackCover(
                 if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
             }
             .graphicsLayer {
-                val frente = max(0f, 1f - abs(index - carousel.pos))
-                shadowElevation = 22.dp.toPx() * frente
-                shape = RoundedCornerShape(16.dp)
-                clip = false
-                ambientShadowColor = Color.Black
-                spotShadowColor = Color.Black
                 alpha = 1f - hide
             }
     ) {

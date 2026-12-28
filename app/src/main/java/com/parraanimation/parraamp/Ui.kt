@@ -698,7 +698,7 @@ private fun PlayerScreen(
 
     val coverS = screenW * 0.79f
     // Centro de la portada que suena: en el clásico (79 % del ancho) y en el plano (ancho completo)
-    val cy = screenW * coverFrac(flatT.value) * 0.95f
+    val cy = screenW * coverFrac(flatT.value) * 0.83f
     // Distancia de subida medida: desde la posición real del bloque hasta justo debajo de la portada (se adapta a cada pantalla)
     var colTopPx by remember { mutableFloatStateOf(0f) }
     val coverBottomPx = with(LocalDensity.current) { (cy + coverS / 2f + 14.dp).toPx() }
@@ -1110,7 +1110,7 @@ private fun CoverStack(
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val s = (w * coverFrac(flatT.value)).roundToInt()
-        val cyPx = s * 0.95f
+        val cyPx = s * 0.83f
         val placeables = measurables.map { it.measure(Constraints.fixed(s, s)) }
         layout(w, h) {
             val pos = carousel.pos

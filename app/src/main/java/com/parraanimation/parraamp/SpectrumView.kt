@@ -43,10 +43,7 @@ const val SPECTRUM_OPACITY = 0.30f
 
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
 enum class SpectrumStyle(val label: String, val full: Boolean = false, val silent: Boolean = false) {
-    LED_GRID("led", true), LED_MIRROR("mirror", true), LED_PEAKS("peaks", true),
-    LED_GRADIENT("gradient", true), LED_BLOOM("bloom", true), LED_PULSE("pulse", true),
-    EMBER_RISE("Ember Rise", true), AURORA_CURTAIN("Aurora Curtain", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
-    BARRAS_FULL("Barras pantalla completa", true), BARRAS_BOTTOM("Barras inferiores", false),
+    EMBER_RISE("Ember Rise", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
     OFF_BLUR("offblur", silent = true),
     OFF("off", silent = true);
 
@@ -140,17 +137,8 @@ fun SpectrumView(
     Canvas(modifier) {
         @Suppress("UNUSED_VARIABLE") val redraw = tick // leerlo aquí hace que solo se redibuje, sin recomponer
         when (style) {
-            SpectrumStyle.LED_GRID -> drawVLedGrid(bars, color)
-            SpectrumStyle.LED_MIRROR -> drawVLedMirror(bars, color)
-            SpectrumStyle.LED_PEAKS -> drawVLedPeaks(bars, color)
-            SpectrumStyle.LED_GRADIENT -> drawVLedGradient(bars, color)
-            SpectrumStyle.LED_BLOOM -> drawVLedBloom(bars, color)
-            SpectrumStyle.LED_PULSE -> drawVLedPulse(bars, color)
             SpectrumStyle.EMBER_RISE -> drawEmberRise(bars, color)
-            SpectrumStyle.AURORA_CURTAIN -> drawAuroraCurtain(bars, color)
             SpectrumStyle.MOUNTAIN_PEAKS -> drawMountainPeaks(bars, color)
-            SpectrumStyle.BARRAS_FULL -> drawBarrasFull(bars, color)
-            SpectrumStyle.BARRAS_BOTTOM -> drawBarrasBottom(bars, color)
             SpectrumStyle.OFF, SpectrumStyle.OFF_BLUR -> Unit
         }
     }

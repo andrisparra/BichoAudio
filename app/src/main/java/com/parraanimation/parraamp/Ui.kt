@@ -1136,7 +1136,7 @@ private fun CoverStack(
                     val sc = scBase * tailK
                     val dyBase = cDy + (fDy - cDy) * t
                     val dy = dyBase
-                    val layerAlpha = 1f
+                    val layerAlpha = (reach + 1f - abs(p)).coerceIn(0f, 1f)
                     // La portada de adelante respira: crece y decrece muy poco
                     val front = max(0f, 1f - ap)
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Rect
 import kotlin.math.PI
@@ -294,5 +295,27 @@ internal fun DrawScope.drawPulses(bars: FloatArray, color: Color) {
         val y = size.height * (0.9f - f * 0.5f)
         val r = slot * (0.3f + 0.9f * v) * (0.5f + f)
         drawCircle(color.copy(alpha = (1f - f) * (0.25f + 0.6f * v)), r, Offset(cx, y), style = Stroke(width = 1.5.dp.toPx()))
+    }
+}
+
+internal fun DrawScope.drawBichosRebote(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val slot = size.width / n
+    val tam = size.width * 0.06f
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val cx = i * slot + slot / 2f
+        val rebote = abs(sin(t * (2.2 + 0.15 * (i % 4)) + i * 0.5)).toFloat()
+        val altura = size.height * (0.08f + 0.5f * v * rebote)
+        val y = size.height * 0.92f - altura
+        val col = if (i % 2 == 0) Color.White else color
+        withTransform({
+            translate(cx - tam / 2f, y - tam / 2f)
+            scale(tam / 24f, tam / 24f, Offset.Zero)
+        }) {
+            drawPath(BICHO_PATH, col.copy(alpha = 0.55f + 0.45f * v))
+        }
     }
 }

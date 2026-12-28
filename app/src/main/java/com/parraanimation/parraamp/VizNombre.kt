@@ -41,6 +41,7 @@ internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
     SpectrumStyle.HOJAS -> "Hojas"
     SpectrumStyle.CHISPAS -> "Chispas"
     SpectrumStyle.PULSOS -> "Pulsos"
+    SpectrumStyle.BICHOS_REBOTE -> "Bichos rebotando"
     SpectrumStyle.OFF -> "OFF Screen"
     SpectrumStyle.EMBER_RISE -> "Ember Rise"
     SpectrumStyle.MOUNTAIN_PEAKS -> "Mountain Peaks"

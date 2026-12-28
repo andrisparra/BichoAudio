@@ -45,7 +45,7 @@ const val SPECTRUM_OPACITY = 0.30f
 enum class SpectrumStyle(val label: String, val full: Boolean = false, val silent: Boolean = false) {
     EMBER_RISE("Ember Rise", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
     WAVE_FLOW("Ondas fluidas", true),
-    ORBIT_BARS("Órbita", true), CRYSTALS("Cristales", true), PARTICLES("Partículas", true),
+    MIRROR_GLOW("Espejo neón", true), SCOPE_WAVE("Osciloscopio", true), NEON_RINGS("Anillos neón", true),
     OFF("off", silent = true);
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
@@ -141,9 +141,9 @@ fun SpectrumView(
             SpectrumStyle.EMBER_RISE -> drawEmberRise(bars, color)
             SpectrumStyle.MOUNTAIN_PEAKS -> drawMountainPeaks(bars, color)
             SpectrumStyle.WAVE_FLOW -> drawWaveFlow(bars, color)
-            SpectrumStyle.ORBIT_BARS -> drawOrbitBars(bars, color)
-            SpectrumStyle.CRYSTALS -> drawCrystals(bars, color)
-            SpectrumStyle.PARTICLES -> drawParticles(bars, color)
+            SpectrumStyle.MIRROR_GLOW -> drawMirrorGlow(bars, color)
+            SpectrumStyle.SCOPE_WAVE -> drawScopeWave(bars, color)
+            SpectrumStyle.NEON_RINGS -> drawNeonRings(bars, color)
             SpectrumStyle.OFF -> Unit
         }
     }

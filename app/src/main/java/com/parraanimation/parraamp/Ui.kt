@@ -797,7 +797,7 @@ private fun PlayerScreen(
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
             CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = true, impacto = riseS, actividad = actividad)
-            if (st.full && level == 0 && st == SpectrumStyle.PARTICLES_FRONT) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize())
+            if (viz.style.full && level == 0 && viz.style == SpectrumStyle.PARTICLES_FRONT) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize())
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)

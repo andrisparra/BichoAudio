@@ -698,7 +698,7 @@ private fun PlayerScreen(
 
     val coverS = screenW * 0.79f
     // Centro de la portada que suena: en el clásico (79 % del ancho) y en el plano (ancho completo)
-    val cy = screenW * coverFrac(flatT.value) * 0.89f
+    val cy = screenW * coverFrac(flatT.value) * 0.93f
     // Distancia de subida medida: desde la posición real del bloque hasta justo debajo de la portada (se adapta a cada pantalla)
     var colTopPx by remember { mutableFloatStateOf(0f) }
     val coverBottomPx = with(LocalDensity.current) { (cy + coverS / 2f + 14.dp).toPx() }
@@ -1053,10 +1053,7 @@ private fun CoverStack(
         tween(900, easing = FastOutSlowInEasing),
         label = "backAlpha"
     )
-    val tiempoLev by rememberInfiniteTransition(label = "tiempoLev").animateFloat(
-        0f, 600000f, infiniteRepeatable(tween(600000, easing = LinearEasing), RepeatMode.Restart), label = "tiempoLev"
-    )
-    val reach by remember { derivedStateOf { 4 } }
+    val reach by remember { derivedStateOf { 3 } }
     val count = if (n >= 2) reach * 2 + 2 else 1
     val first = if (n >= 2) base - reach else 0
 
@@ -1111,7 +1108,7 @@ private fun CoverStack(
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val s = (w * coverFrac(flatT.value)).roundToInt()
-        val cyPx = s * 0.89f
+        val cyPx = s * 0.93f
         val placeables = measurables.map { it.measure(Constraints.fixed(s, s)) }
         layout(w, h) {
             val pos = carousel.pos
@@ -1145,12 +1142,9 @@ private fun CoverStack(
                     // La de adelante respira; las vecinas no (en el plano su respiración ya está apagada)
                     val k = sc * (1f + FRONT_BOOST * front) * (1f + 0.12f * front) * (1f - (1f - ps) * front)
                     pl.placeWithLayer((w - s) / 2, (cyPx - s / 2f + dy - front * 0.05f * s + imp * front * s * 0.10f).roundToInt(), if (ap < 0.5f) 100f else -ap) {
-                        val lp = 3100f + kotlin.math.abs(p) * 420f
-                        val bp = 3700f + kotlin.math.abs(p) * 330f
-                        translationY = kotlin.math.sin(tiempoLev / lp * 6.2831853f + p * 2.3f) * 7.dp.toPx()
-                        val br = 1f + 0.012f * (0.5f + 0.5f * kotlin.math.sin(tiempoLev / bp * 6.2831853f + p * 1.7f))
-                        scaleX = br
-                        scaleY = br
+                        val prof = 1f - 0.05f * kotlin.math.min(3f, kotlin.math.abs(p))
+                        scaleX = prof
+                        scaleY = prof
                         val pulso = 1f
                         scaleX = k * pulso
                         scaleY = k * pulso

@@ -72,7 +72,7 @@ internal fun VizNameBanner(style: SpectrumStyle, changed: Int, modifier: Modifie
 
 // Estado compartido del visualizador: lo leen el ecualizador (fondo) y el nombre en pantalla.
 object VizLive {
-    var style by mutableStateOf(SpectrumStyle.OFF_BLUR)
+    var style by mutableStateOf(SpectrumStyle.OFF)
     var changed by mutableStateOf(0)
     var color by mutableStateOf(Color.White)
     var playing by mutableStateOf(false)

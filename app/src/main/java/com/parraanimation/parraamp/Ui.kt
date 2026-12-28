@@ -698,7 +698,7 @@ private fun PlayerScreen(
 
     val coverS = screenW * 0.79f
     // Centro de la portada que suena: en el clásico (79 % del ancho) y en el plano (ancho completo)
-    val cy = screenW * coverFrac(flatT.value) * 0.83f
+    val cy = screenW * coverFrac(flatT.value) * 0.89f
     // Distancia de subida medida: desde la posición real del bloque hasta justo debajo de la portada (se adapta a cada pantalla)
     var colTopPx by remember { mutableFloatStateOf(0f) }
     val coverBottomPx = with(LocalDensity.current) { (cy + coverS / 2f + 14.dp).toPx() }
@@ -776,7 +776,7 @@ private fun PlayerScreen(
         if (level == 0) CoverBackdrop(vizArt, Modifier.fillMaxSize().graphicsLayer { alpha = fondoA * carouselAlpha })
         // Visualizador de fondo: va detrás de las portadas en los dos carruseles
         Crossfade(targetState = viz.style, modifier = Modifier.fillMaxSize(), animationSpec = tween(700, easing = FastOutSlowInEasing), label = "vizFade") { st ->
-            if (st.full && level == 0 && st != SpectrumStyle.OFF && st != SpectrumStyle.OFF_BLUR) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 1f })
+            if (st.full && level == 0 && st != SpectrumStyle.OFF) SpectrumView(style = st, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize().blur(blurR).graphicsLayer { alpha = 1f })
         }
         // Miniaturas de todas las canciones, en segundo plano
         val ctxMini = LocalContext.current
@@ -796,7 +796,7 @@ private fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = false, impacto = riseS, actividad = actividad)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = true, impacto = riseS, actividad = actividad)
             // Destello de pausa o reproducción
             Box(
                 Modifier.offset(x = screenW / 2 - 38.dp, y = cy - 38.dp).size(76.dp)
@@ -885,9 +885,6 @@ private fun PlayerScreen(
         // Nombre del visualizador al cambiar (se muestra 2 segundos)
         
         // Viñeta: oscurece la zona de los textos para que se lean bien sobre las barras
-        if (vizStyle == SpectrumStyle.OFF_BLUR) {
-            CoverBackdrop(vizArt, Modifier.fillMaxSize().blur(24.dp))
-        }
         if (!vizStyle.silent) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenH * 0.30f)
@@ -1110,7 +1107,7 @@ private fun CoverStack(
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val s = (w * coverFrac(flatT.value)).roundToInt()
-        val cyPx = s * 0.83f
+        val cyPx = s * 0.89f
         val placeables = measurables.map { it.measure(Constraints.fixed(s, s)) }
         layout(w, h) {
             val pos = carousel.pos
@@ -1218,7 +1215,13 @@ private fun StackCover(
                 val dim = ((0.28f * min(ap, 3.2f) + paused) * (1f - flatT.value)).coerceIn(0f, 0.9f)
                 if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
             }
-            .graphicsLayer { alpha = 1f - hide }
+            .graphicsLayer {
+                translationY = levY * 7.dp.toPx()
+                val br = 1f + 0.012f * breath
+                scaleX = br
+                scaleY = br
+                alpha = 1f - hide
+            }
     ) {
         if (bmp != null) {
             Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -1911,7 +1914,7 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, onLong: 
 
 // Estados del visualizador sin visualizador: se saltan al presionar el botón
 private fun sinVisualizador(st: SpectrumStyle): Boolean =
-    st == SpectrumStyle.OFF || st == SpectrumStyle.OFF_BLUR
+    st == SpectrumStyle.OFF
 
 
 // Subir controles: fila de calidad con el logo Hi-Res dorado al lado del texto

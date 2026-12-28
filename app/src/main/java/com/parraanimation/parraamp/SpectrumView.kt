@@ -44,8 +44,8 @@ const val SPECTRUM_OPACITY = 0.30f
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
 enum class SpectrumStyle(val label: String, val full: Boolean = false, val silent: Boolean = false) {
     EMBER_RISE("Ember Rise", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
-    WAVE_FLOW("Ondas fluidas", true), WAVE_RIBBON("Ondas cintas", true), WAVE_RIPPLE("Ondas anillos", true),
-    OFF_BLUR("offblur", silent = true),
+    WAVE_FLOW("Ondas fluidas", true),
+    ORBIT_BARS("Órbita", true), CRYSTALS("Cristales", true), PARTICLES("Partículas", true),
     OFF("off", silent = true);
 
     fun next(): SpectrumStyle = entries[(ordinal + 1) % entries.size]
@@ -55,7 +55,7 @@ class SpectrumSettings(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("visualizer", Context.MODE_PRIVATE)
 
     var style by mutableStateOf(
-        SpectrumStyle.entries.firstOrNull { it.name == prefs.getString("style", "") } ?: SpectrumStyle.OFF_BLUR
+        SpectrumStyle.entries.firstOrNull { it.name == prefs.getString("style", "") } ?: SpectrumStyle.OFF
     )
         private set
 
@@ -141,9 +141,10 @@ fun SpectrumView(
             SpectrumStyle.EMBER_RISE -> drawEmberRise(bars, color)
             SpectrumStyle.MOUNTAIN_PEAKS -> drawMountainPeaks(bars, color)
             SpectrumStyle.WAVE_FLOW -> drawWaveFlow(bars, color)
-            SpectrumStyle.WAVE_RIBBON -> drawWaveRibbon(bars, color)
-            SpectrumStyle.WAVE_RIPPLE -> drawWaveRipple(bars, color)
-            SpectrumStyle.OFF, SpectrumStyle.OFF_BLUR -> Unit
+            SpectrumStyle.ORBIT_BARS -> drawOrbitBars(bars, color)
+            SpectrumStyle.CRYSTALS -> drawCrystals(bars, color)
+            SpectrumStyle.PARTICLES -> drawParticles(bars, color)
+            SpectrumStyle.OFF -> Unit
         }
     }
 }

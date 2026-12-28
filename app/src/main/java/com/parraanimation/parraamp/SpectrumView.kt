@@ -44,6 +44,7 @@ const val SPECTRUM_OPACITY = 0.30f
 /** Modelos de visualizador. Tocar la línea de calidad del reproductor cambia al siguiente. */
 enum class SpectrumStyle(val label: String, val full: Boolean = false, val silent: Boolean = false) {
     EMBER_RISE("Ember Rise", true), MOUNTAIN_PEAKS("Mountain Peaks", true),
+    WAVE_FLOW("Ondas fluidas", true), WAVE_RIBBON("Ondas cintas", true), WAVE_RIPPLE("Ondas anillos", true),
     OFF_BLUR("offblur", silent = true),
     OFF("off", silent = true);
 
@@ -139,6 +140,9 @@ fun SpectrumView(
         when (style) {
             SpectrumStyle.EMBER_RISE -> drawEmberRise(bars, color)
             SpectrumStyle.MOUNTAIN_PEAKS -> drawMountainPeaks(bars, color)
+            SpectrumStyle.WAVE_FLOW -> drawWaveFlow(bars, color)
+            SpectrumStyle.WAVE_RIBBON -> drawWaveRibbon(bars, color)
+            SpectrumStyle.WAVE_RIPPLE -> drawWaveRipple(bars, color)
             SpectrumStyle.OFF, SpectrumStyle.OFF_BLUR -> Unit
         }
     }

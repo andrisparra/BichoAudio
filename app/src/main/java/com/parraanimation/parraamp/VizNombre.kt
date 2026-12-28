@@ -29,6 +29,7 @@ internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
     SpectrumStyle.MIRROR_GLOW -> "Espejo neón"
     SpectrumStyle.SCOPE_WAVE -> "Osciloscopio"
     SpectrumStyle.NEON_RINGS -> "Anillos neón"
+    SpectrumStyle.PARTICLES -> "Partículas"
     SpectrumStyle.OFF -> "OFF Screen"
     SpectrumStyle.EMBER_RISE -> "Ember Rise"
     SpectrumStyle.MOUNTAIN_PEAKS -> "Mountain Peaks"

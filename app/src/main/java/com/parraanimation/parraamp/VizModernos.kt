@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import kotlin.math.sin
 
 internal fun DrawScope.drawMirrorGlow(bars: FloatArray, color: Color) {
     val n = bars.size
@@ -51,5 +52,22 @@ internal fun DrawScope.drawNeonRings(bars: FloatArray, color: Color) {
         val v = bars[i].coerceIn(0f, 1f)
         val r = base + (maxR - base) * (i + 1f) / n * (0.4f + 0.6f * v)
         drawCircle(color.copy(alpha = 0.15f + 0.6f * v), r, c, style = Stroke(width = (1f + 3f * v).dp.toPx()))
+    }
+}
+
+internal fun DrawScope.drawParticles(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = System.nanoTime() / 1_000_000_000.0
+    val slot = size.width / n
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val cx = i * slot + slot / 2f
+        for (k in 0 until 3) {
+            val f = ((t * (0.25 + 0.1 * k) + i * 0.13 + k * 0.33) % 1.0).toFloat()
+            val y = size.height * (0.95f - f * (0.3f + 0.6f * v))
+            val x = cx + sin(t * 2.0 + k + i).toFloat() * slot * 0.4f
+            drawCircle(color.copy(alpha = (1f - f) * (0.3f + 0.6f * v)), (2f + 4f * v).dp.toPx(), Offset(x, y))
+        }
     }
 }

@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.geometry.Rect
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -162,5 +164,135 @@ internal fun DrawScope.drawStarSparkle(bars: FloatArray, color: Color) {
         val v = bars[j % n].coerceIn(0f, 1f)
         val tw = (0.5 + 0.5 * sin(t * 3.0 + j)).toFloat()
         drawCircle(color.copy(alpha = (0.1f + 0.8f * v) * tw), (1f + 3f * v).dp.toPx(), Offset(x, y))
+    }
+}
+
+private val BICHO = arrayOf(
+    "........................",
+    "........................",
+    ".........XXXXXX.........",
+    ".......XX......XX.......",
+    ".....XX..........XX.....",
+    ".....X............X.....",
+    "....X..X........X..X....",
+    "...X....X......X....X...",
+    "...X....X.XXXX.X....X...",
+    "...X...XXXXXXXXXX...X...",
+    "..X.X.XXXXXXXXXXXX.X.X..",
+    ".XX.X.XXXXXXXXXXXX.X.XX.",
+    ".XX.X.XXX.XXXXX.XX.X.XX.",
+    ".XX.X.XX..XXXX..XX.X.XX.",
+    ".XX.X.XX..XXXX..XX.X.XX.",
+    "..XXX.XXXXXXXXXXXX.XXX..",
+    ".....XXXXXXXXXXXXXX.....",
+    "......XXXXXXXXXXXX......",
+    ".....XX.XXXXXXXX.XX.....",
+    "....XXX..XX..XX..XXX....",
+    "........XX....XX........",
+    "........XX....XX........",
+    "........................",
+    "........................"
+)
+
+private val BICHO_PATH: Path by lazy {
+    Path().apply {
+        BICHO.forEachIndexed { r, fila ->
+            fila.forEachIndexed { c, ch ->
+                if (ch == 'X') addRect(Rect(c.toFloat(), r.toFloat(), c + 1f, r + 1f))
+            }
+        }
+    }
+}
+
+internal fun DrawScope.drawBichos(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val slot = size.width / n
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val cx = i * slot + slot / 2f
+        for (k in 0 until 2) {
+            val f = ((t * (0.16 + 0.08 * k) + i * 0.09 + k * 0.5) % 1.0).toFloat()
+            val y = size.height * (0.95f - f * (0.35f + 0.55f * v))
+            val tam = slot * 0.9f * (0.6f + 0.6f * v)
+            val col = if ((i + k) % 2 == 0) Color.White else color
+            withTransform({
+                translate(cx - tam / 2f, y - tam / 2f)
+                scale(tam / 24f, tam / 24f, Offset.Zero)
+            }) {
+                drawPath(BICHO_PATH, col.copy(alpha = (1f - f) * (0.4f + 0.6f * v)))
+            }
+        }
+    }
+}
+
+internal fun DrawScope.drawSnow(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val slot = size.width / n
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val cx = i * slot + slot / 2f
+        for (k in 0 until 3) {
+            val f = ((t * (0.12 + 0.05 * k) + i * 0.07 + k * 0.31) % 1.0).toFloat()
+            val x = cx + sin(t * 1.5 + k + i).toFloat() * slot * 0.5f
+            drawCircle(Color.White.copy(alpha = (0.3f + 0.6f * v) * (1f - f)), (1f + 2f * v).dp.toPx(), Offset(x, f * size.height))
+        }
+    }
+}
+
+internal fun DrawScope.drawLeaves(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val slot = size.width / n
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val cx = i * slot + slot / 2f
+        for (k in 0 until 2) {
+            val f = ((t * (0.14 + 0.06 * k) + i * 0.11 + k * 0.45) % 1.0).toFloat()
+            val y = size.height * (0.95f - f * (0.35f + 0.5f * v))
+            val x = cx + cos(t * 1.2 + k).toFloat() * slot * 0.3f
+            val ang = (t * 90.0 + i * 37.0 + k * 53.0).toFloat()
+            val w = (4f + 8f * v).dp.toPx()
+            val h = w * 0.5f
+            withTransform({ rotate(ang, Offset(x, y)) }) {
+                drawOval(color.copy(alpha = (1f - f) * (0.4f + 0.5f * v)), Offset(x - w / 2f, y - h / 2f), androidx.compose.ui.geometry.Size(w, h))
+            }
+        }
+    }
+}
+
+internal fun DrawScope.drawSparks(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val slot = size.width / n
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val cx = i * slot + slot / 2f
+        for (k in 0 until 2) {
+            val f = ((t * (0.5 + 0.2 * v) + i * 0.05 + k * 0.4) % 1.0).toFloat()
+            val y = size.height * (1f - f)
+            val len = (6f + 24f * v).dp.toPx()
+            drawLine(Color.White.copy(alpha = (1f - f) * (0.4f + 0.5f * v)), Offset(cx, y), Offset(cx, y + len), strokeWidth = 1.5.dp.toPx())
+        }
+    }
+}
+
+internal fun DrawScope.drawPulses(bars: FloatArray, color: Color) {
+    val n = bars.size
+    if (n == 0) return
+    val t = segs()
+    val slot = size.width / n
+    for (i in 0 until n) {
+        val v = bars[i].coerceIn(0f, 1f)
+        val cx = i * slot + slot / 2f
+        val f = ((t * (0.3 + 0.1 * v) + i * 0.06) % 1.0).toFloat()
+        val y = size.height * (0.9f - f * 0.5f)
+        val r = slot * (0.3f + 0.9f * v) * (0.5f + f)
+        drawCircle(color.copy(alpha = (1f - f) * (0.25f + 0.6f * v)), r, Offset(cx, y), style = Stroke(width = 1.5.dp.toPx()))
     }
 }

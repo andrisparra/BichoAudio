@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#define LOG_TAG "FidelidacEngine"
+#define LOG_TAG "BichoAudioEngine"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 struct Engine {

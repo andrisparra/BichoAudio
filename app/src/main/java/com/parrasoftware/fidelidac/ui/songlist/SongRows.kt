@@ -189,4 +189,3 @@ private fun HiResBadge(songId: Long?, mime: String?, modifier: Modifier = Modifi
  * Texto de una línea. Se mide sin límite de ancho para conocer su largo real: si no cabe,
  * pausa al inicio, se lee completo, pausa al final, regresa suave al principio y vuelve a empezar.
  */
-@Composable

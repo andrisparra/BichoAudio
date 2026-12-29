@@ -433,7 +433,7 @@ private class CarouselState(initial: Float) {
 }
 
 @Composable
-private fun NowPlayingScreen(state: PlayerState, tracks: List<Track>, onOpenLibrary: () -> Unit, drawer: EqualizerDrawer) {
+internal fun NowPlayingScreen(state: PlayerState, tracks: List<Track>, onOpenLibrary: () -> Unit, drawer: EqualizerDrawer) {
     val ctx = LocalContext.current
     val favs = remember { Favorites(ctx) }
 

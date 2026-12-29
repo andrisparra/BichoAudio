@@ -177,7 +177,7 @@ private fun DrawScope.drawSpectrumLine(bars: FloatArray, path: Path, color: Colo
     for (i in 1 until n) {
         val mx = (xAt(i - 1) + xAt(i)) / 2f
         val my = (yAt(i - 1) + yAt(i)) / 2f
-        path.quadraticBezierTo(xAt(i - 1), yAt(i - 1), mx, my)
+        path.quadraticTo(xAt(i - 1), yAt(i - 1), mx, my)
     }
     path.lineTo(xAt(n - 1), yAt(n - 1))
     // relleno

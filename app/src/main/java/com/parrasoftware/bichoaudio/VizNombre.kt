@@ -45,7 +45,6 @@ internal fun nombreVisualizador(s: SpectrumStyle): String = when (s) {
     SpectrumStyle.OFF -> "OFF Screen"
     SpectrumStyle.EMBER_RISE -> "Ember Rise"
     SpectrumStyle.MOUNTAIN_PEAKS -> "Mountain Peaks"
-    else -> s.name
 }
 
 // Muestra el nombre del visualizador 2 segundos cada vez que se desliza para cambiar de visualizador

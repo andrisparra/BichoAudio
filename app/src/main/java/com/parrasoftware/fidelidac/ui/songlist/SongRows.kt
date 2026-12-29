@@ -53,10 +53,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.parraanimation.parraamp.Quality
-import com.parraanimation.parraamp.R
-import com.parraanimation.parraamp.quality
-import com.parraanimation.parraamp.rememberAudioInfo
+import com.parrasoftware.bichoaudio.Quality
+import com.parrasoftware.bichoaudio.R
+import com.parrasoftware.bichoaudio.quality
+import com.parrasoftware.bichoaudio.rememberAudioInfo
 import kotlinx.coroutines.delay
 
 private val CellMin = 84.dp

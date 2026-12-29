@@ -23,8 +23,8 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.parraanimation.parraamp.coverGate
-import com.parraanimation.parraamp.loadArt
+import com.parrasoftware.bichoaudio.coverGate
+import com.parrasoftware.bichoaudio.loadArt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext

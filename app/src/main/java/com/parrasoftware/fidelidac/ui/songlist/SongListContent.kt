@@ -1,8 +1,8 @@
 package com.parrasoftware.fidelidac.ui.songlist
 
-import com.parraanimation.parraamp.Quality
-import com.parraanimation.parraamp.cachedQuality
-import com.parraanimation.parraamp.losslessMime
+import com.parrasoftware.bichoaudio.Quality
+import com.parrasoftware.bichoaudio.cachedQuality
+import com.parrasoftware.bichoaudio.losslessMime
 
 /** Calidad de una canción: primero el análisis real del archivo; si aún no existe, el tipo de archivo. */
 private fun effectiveQuality(s: UiSong): Quality? =

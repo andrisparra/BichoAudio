@@ -79,12 +79,12 @@ std::string probar(int32_t tasaPedida, bool exclusivo) {
 }  // namespace
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_parraanimation_parraamp_NativeMotor_versionNativa(JNIEnv* env, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeMotor_versionNativa(JNIEnv* env, jobject) {
     return env->NewStringUTF("motor nativo 1.0");
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_parraanimation_parraamp_NativeMotor_probarSalida(JNIEnv* env, jobject, jint tasa) {
+Java_com_parrasoftware_bichoaudio_NativeMotor_probarSalida(JNIEnv* env, jobject, jint tasa) {
     std::string resultado = probar(tasa, true);
     if (resultado.rfind("no abrió", 0) == 0) {
         resultado += " · reintento compartido: " + probar(tasa, false);

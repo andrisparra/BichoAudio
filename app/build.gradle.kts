@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.parraanimation.parraamp"
+    namespace = "com.parrasoftware.bichoaudio"
     compileSdk = 36
 
     defaultConfig {

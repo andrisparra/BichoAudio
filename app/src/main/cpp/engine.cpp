@@ -242,12 +242,12 @@ static aaudio_data_callback_result_t onRing(AAudioStream*, void* userData, void*
 extern "C" {
 
 JNIEXPORT jlong JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_create(JNIEnv*, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_create(JNIEnv*, jobject) {
     return reinterpret_cast<jlong>(new Engine());
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_load(JNIEnv* env, jobject, jlong handle, jstring jpath) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_load(JNIEnv* env, jobject, jlong handle, jstring jpath) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     const char* path = env->GetStringUTFChars(jpath, nullptr);
     e->playing.store(false);
@@ -280,21 +280,21 @@ Java_com_parraanimation_parraamp_NativeEngine_load(JNIEnv* env, jobject, jlong h
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_play(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_play(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     e->playing.store(true);
     if (e->stream) AAudioStream_requestStart(e->stream);
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_pause(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_pause(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     e->playing.store(false);
     if (e->stream) AAudioStream_requestPause(e->stream);
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_stop(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_stop(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     e->playing.store(false);
     e->framePos.store(0);
@@ -302,13 +302,13 @@ Java_com_parraanimation_parraamp_NativeEngine_stop(JNIEnv*, jobject, jlong handl
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_positionMs(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_positionMs(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     return e->framePos.load() * 1000 / e->sampleRate;
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_release(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_release(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     if (e->stream) {
         AAudioStream_requestStop(e->stream);
@@ -320,7 +320,7 @@ Java_com_parraanimation_parraamp_NativeEngine_release(JNIEnv*, jobject, jlong ha
 // ---- Modo puente ----
 
 JNIEXPORT jboolean JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_openOutput(JNIEnv*, jobject, jlong handle, jint rate, jint chans, jboolean isFloat, jboolean exclusive) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_openOutput(JNIEnv*, jobject, jlong handle, jint rate, jint chans, jboolean isFloat, jboolean exclusive) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     if (e->stream) {
         AAudioStream_requestStop(e->stream);
@@ -359,7 +359,7 @@ Java_com_parraanimation_parraamp_NativeEngine_openOutput(JNIEnv*, jobject, jlong
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_closeOutput(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_closeOutput(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     if (e->stream) {
         AAudioStream_requestStop(e->stream);
@@ -370,7 +370,7 @@ Java_com_parraanimation_parraamp_NativeEngine_closeOutput(JNIEnv*, jobject, jlon
 }
 
 JNIEXPORT jint JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_writeOutput(JNIEnv* env, jobject, jlong handle, jbyteArray data, jint len) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_writeOutput(JNIEnv* env, jobject, jlong handle, jbyteArray data, jint len) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     if (!e->ringMode || len <= 0) return 0;
     const uint64_t w = e->wpos.load(std::memory_order_relaxed);
@@ -390,7 +390,7 @@ Java_com_parraanimation_parraamp_NativeEngine_writeOutput(JNIEnv* env, jobject, 
 }
 
 JNIEXPORT jint JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_freeOutput(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_freeOutput(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     if (!e->ringMode) return 0;
     const uint64_t w = e->wpos.load(std::memory_order_relaxed);
@@ -399,7 +399,7 @@ Java_com_parraanimation_parraamp_NativeEngine_freeOutput(JNIEnv*, jobject, jlong
 }
 
 JNIEXPORT jint JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_pendingOutput(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_pendingOutput(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     if (!e->ringMode) return 0;
     const uint64_t w = e->wpos.load(std::memory_order_acquire);
@@ -408,39 +408,39 @@ Java_com_parraanimation_parraamp_NativeEngine_pendingOutput(JNIEnv*, jobject, jl
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_flushOutput(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_flushOutput(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     e->flushPending.store(true);
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_setOutputVolume(JNIEnv*, jobject, jlong handle, jfloat v) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_setOutputVolume(JNIEnv*, jobject, jlong handle, jfloat v) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     e->volume.store(v);
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_pauseOutput(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_pauseOutput(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     // El flujo sigue activo (vacía el búfer en silencio); solo se deja de sacar audio
     e->playing.store(false);
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_resumeOutput(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_resumeOutput(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     e->playing.store(true);
     if (e->stream) AAudioStream_requestStart(e->stream);
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_isExclusive(JNIEnv*, jobject, jlong handle) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_isExclusive(JNIEnv*, jobject, jlong handle) {
     Engine* e = reinterpret_cast<Engine*>(handle);
     return e->exclusiveOk.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_probeExclusive(JNIEnv* env, jobject, jint rate, jint chans, jboolean isFloat) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_probeExclusive(JNIEnv* env, jobject, jint rate, jint chans, jboolean isFloat) {
     AAudioStreamBuilder* b = nullptr;
     if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return env->NewStringUTF("error: builder");
     AAudioStreamBuilder_setFormat(b, isFloat ? AAUDIO_FORMAT_PCM_FLOAT : AAUDIO_FORMAT_PCM_I16);

@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.parraanimation.parraamp.AjustesState
+import com.parrasoftware.bichoaudio.AjustesState
 
 // Texto "Ajustes" al final de la pantalla del ecualizador: abre la pantalla de ajustes
 @Composable

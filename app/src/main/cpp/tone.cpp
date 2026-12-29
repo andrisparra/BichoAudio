@@ -99,7 +99,7 @@ void trabajar(int fd, int ep) {
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_startTone(JNIEnv*, jobject, jint fd, jint endpoint, jint maxPacket) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_startTone(JNIEnv*, jobject, jint fd, jint endpoint, jint maxPacket) {
     if (gRunning.load()) return JNI_FALSE;
     LOGI("inicio: punto 0x%02X, paquete máx %d", endpoint, maxPacket);
 
@@ -127,7 +127,7 @@ Java_com_parraanimation_parraamp_NativeEngine_startTone(JNIEnv*, jobject, jint f
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_stopTone(JNIEnv*, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_stopTone(JNIEnv*, jobject) {
     gRunning.store(false);
 }
 

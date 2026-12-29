@@ -184,7 +184,7 @@ internal fun NowPlayingScreen(state: PlayerState, tracks: List<Track>, onOpenLib
 }
 
 @Composable
-private fun PlayerScreen(
+internal fun PlayerScreen(
     state: PlayerState, tracks: List<Track>, favs: Favorites, screenW: Dp, screenH: Dp, drawer: EqualizerDrawer, onOpenLibrary: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -739,7 +739,7 @@ private fun PlayerScreen(
 }
 
 // Coincide si el texto está en el título, el artista o el álbum (sin distinguir mayúsculas)
-private fun matchesQuery(item: MediaItem, q: String): Boolean {
+internal fun matchesQuery(item: MediaItem, q: String): Boolean {
     val md = item.mediaMetadata
     return listOfNotNull(md.title, md.artist, md.albumTitle).any { it.toString().contains(q, ignoreCase = true) }
 }
@@ -747,7 +747,7 @@ private fun matchesQuery(item: MediaItem, q: String): Boolean {
 // Pila vertical de portadas, estilo coverflow: la de adelante es grande y las vecinas se achican, se oscurecen
 // y quedan detrás. Se coloca con una Layout propia para leer la posición solo al colocar y dibujar.
 @Composable
-private fun CoverStack(
+internal fun CoverStack(
     queue: List<MediaItem>,
     carousel: CarouselState,
     pauseScale: State<Float>,
@@ -891,7 +891,7 @@ private fun CoverStack(
 }
 
 @Composable
-private fun StackCover(
+internal fun StackCover(
     item: MediaItem,
     index: Int,
     carousel: CarouselState,

@@ -186,7 +186,7 @@ fun ParraTheme(content: @Composable () -> Unit) {
     )
 }
 
-private enum class Screen { SONGS, PLAYER }
+internal enum class Screen { SONGS, PLAYER }
 
 @Composable
 fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequestPermission: () -> Unit) {
@@ -362,7 +362,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
 }
 
 @Composable
-private fun PermissionScreen(onRequestPermission: () -> Unit) {
+internal fun PermissionScreen(onRequestPermission: () -> Unit) {
     Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("I need access to your music", color = Muted)
@@ -378,11 +378,11 @@ private fun PermissionScreen(onRequestPermission: () -> Unit) {
 
 // ------------------------------ Reproduciendo ------------------------------
 
-private val PlayerBg = Color(0xFF000000)
-private val GoldStops = listOf(Color(0xFFFFE08A), Color(0xFFF3C94E), Color(0xFFFFF0B3), Color(0xFFE2B33C))
-private val SilverStops = listOf(Color(0xFFF1F3F5), Color(0xFFB9BFC6), Color(0xFFFFFFFF), Color(0xFFA2A9B1))
+internal val PlayerBg = Color(0xFF000000)
+internal val GoldStops = listOf(Color(0xFFFFE08A), Color(0xFFF3C94E), Color(0xFFFFF0B3), Color(0xFFE2B33C))
+internal val SilverStops = listOf(Color(0xFFF1F3F5), Color(0xFFB9BFC6), Color(0xFFFFFFFF), Color(0xFFA2A9B1))
 
-private data class TrackText(val title: String, val artist: String, val album: String)
+internal data class TrackText(val title: String, val artist: String, val album: String)
 internal enum class InfoKind { GOLD, SILVER, GRAY }
 internal data class InfoState(val line: String, val kind: InfoKind)
 
@@ -390,7 +390,7 @@ internal data class InfoState(val line: String, val kind: InfoKind)
 
 // Posición continua del carrusel (en "pistas"): 0.0 = primera, 1.0 = segunda, etc. Es infinito: da la vuelta.
 // La posición se guarda en un estado que solo se lee al colocar y dibujar, así que no recompone la pantalla.
-private class CarouselState(initial: Float) {
+internal class CarouselState(initial: Float) {
     var pos by mutableFloatStateOf(initial)
         private set
     private val anim = Animatable(initial)
@@ -436,7 +436,7 @@ private class CarouselState(initial: Float) {
 // Logo Hi-Res en la esquina inferior izquierda de la portada de adelante: entra suave y sale suave
 // Disco CD que gira mientras aparece y se acerca a la pantalla (solo existe mientras se muestra)
 @Composable
-private fun CdDiscOverlay(appear: State<Float>, zoom: State<Float>, size: Dp, modifier: Modifier, logo: Int = R.drawable.cd_disc) {
+internal fun CdDiscOverlay(appear: State<Float>, zoom: State<Float>, size: Dp, modifier: Modifier, logo: Int = R.drawable.cd_disc) {
     val spin = rememberInfiniteTransition(label = "cdSpin").animateFloat(
         0f, 360f,
         infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart),
@@ -460,7 +460,7 @@ private fun CdDiscOverlay(appear: State<Float>, zoom: State<Float>, size: Dp, mo
 
 // ---------------------------- Información de calidad ----------------------------
 
-private fun qualityLine(info: AudioInfo): String {
+internal fun qualityLine(info: AudioInfo): String {
     val sr = info.sampleRate
     val rate = when {
         sr <= 0 -> null
@@ -474,7 +474,7 @@ private fun qualityLine(info: AudioInfo): String {
 
 // Línea de calidad con brillo en bucle: dorado para Hi-Res, plateado para CD
 @Composable
-private fun ShimmerLine(text: String, stops: List<Color>) {
+internal fun ShimmerLine(text: String, stops: List<Color>) {
     val shimmer = rememberInfiniteTransition(label = "qualityShimmer").animateFloat(
         0f, 900f,
         infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
@@ -533,8 +533,8 @@ internal val artCache = object : LruCache<String, ImageBitmap>(96 * 1024 * 1024)
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
 }
 
-private val artInFlight = java.util.concurrent.ConcurrentHashMap<String, Deferred<ImageBitmap?>>()
-private val artScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+internal val artInFlight = java.util.concurrent.ConcurrentHashMap<String, Deferred<ImageBitmap?>>()
+internal val artScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /**
  * Pide una portada. La carga vive en su propio alcance: si la portada sale de pantalla
@@ -552,7 +552,7 @@ internal fun requestArt(ctx: Context, uri: Uri, px: Int): Deferred<ImageBitmap?>
 }
 
 @Composable
-private fun rememberArt(uri: Uri?, px: Int, distance: () -> Int = { 0 }): ImageBitmap? {
+internal fun rememberArt(uri: Uri?, px: Int, distance: () -> Int = { 0 }): ImageBitmap? {
     val ctx = LocalContext.current
     return produceState<ImageBitmap?>(uri?.let { artCache.get("$it@$px") ?: PortadasCache.miniEnMemoria(it) }, uri, px) {
         value = if (uri == null) null else {
@@ -585,7 +585,7 @@ internal fun loadArt(ctx: Context, uri: Uri, px: Int): ImageBitmap? = runCatchin
 // Deslizar horizontal sobre el carrusel: si el movimiento es sobre todo horizontal, avisa el estilo
 // (dx negativo = de derecha a izquierda = plano). Escucha en la fase Initial sin consumir eventos,
 // así las portadas siguen recibiendo el arrastre vertical.
-private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (Int) -> Unit) {
+internal suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (Int) -> Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var dx = 0f
@@ -610,7 +610,7 @@ private suspend fun PointerInputScope.detectStyleSwipe(minDx: Float, onSwipe: (I
 
 // Calidad arriba, títulos a la izquierda y logo Hi-Res a la derecha de los títulos
 @Composable
-private fun StyleTwoInfo(
+internal fun StyleTwoInfo(
     text: TrackText,
     mediaId: String,
     forward: Boolean,
@@ -702,7 +702,7 @@ private fun StyleTwoInfo(
 
 
 // Un solo corazón: aparece con rebote, sube y se desvanece en unos 1.8 s
-private fun corazonPath(cx: Float, cy: Float, s: Float): androidx.compose.ui.graphics.Path =
+internal fun corazonPath(cx: Float, cy: Float, s: Float): androidx.compose.ui.graphics.Path =
     androidx.compose.ui.graphics.Path().apply {
         moveTo(cx, cy + s * 0.35f)
         cubicTo(cx - s * 0.9f, cy - s * 0.2f, cx - s * 0.45f, cy - s * 0.8f, cx, cy - s * 0.35f)
@@ -711,7 +711,7 @@ private fun corazonPath(cx: Float, cy: Float, s: Float): androidx.compose.ui.gra
     }
 
 @Composable
-private fun LikeHeartsOverlay(tick: Int) {
+internal fun LikeHeartsOverlay(tick: Int) {
     val progreso = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(tick) {
         if (tick == 0) return@LaunchedEffect

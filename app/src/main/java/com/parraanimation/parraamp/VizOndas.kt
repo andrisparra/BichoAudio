@@ -10,13 +10,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import kotlin.math.sin
 
-private fun energiaMedia(bars: FloatArray): Float {
-    if (bars.isEmpty()) return 0f
-    var s = 0f
-    for (v in bars) s += v
-    return (s / bars.size).coerceIn(0f, 1f)
-}
-
 private fun segundos(): Double = System.nanoTime() / 1_000_000_000.0
 
 internal fun DrawScope.drawWaveFlow(bars: FloatArray, color: Color) {

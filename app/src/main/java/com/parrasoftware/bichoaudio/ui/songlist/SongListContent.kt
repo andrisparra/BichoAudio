@@ -1,4 +1,4 @@
-package com.parrasoftware.fidelidac.ui.songlist
+package com.parrasoftware.bichoaudio.ui.songlist
 
 import com.parrasoftware.bichoaudio.Quality
 import com.parrasoftware.bichoaudio.cachedQuality

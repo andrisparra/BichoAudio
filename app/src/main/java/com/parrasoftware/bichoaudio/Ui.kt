@@ -157,15 +157,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.sin
-import com.parrasoftware.fidelidac.ui.songlist.NowPlayingUi
-import com.parrasoftware.fidelidac.ui.songlist.ClipOverlay
-import com.parrasoftware.fidelidac.ui.songlist.clipShift
-import com.parrasoftware.fidelidac.ui.songlist.MiniClipSlot
-import com.parrasoftware.fidelidac.ui.songlist.PlayCounts
-import com.parrasoftware.fidelidac.ui.songlist.SongListScreen
-import com.parrasoftware.fidelidac.ui.songlist.UiSong
-import com.parrasoftware.fidelidac.ui.songlist.rememberSongListState
-import com.parrasoftware.fidelidac.ui.songlist.songsInGroup
+import com.parrasoftware.bichoaudio.ui.songlist.NowPlayingUi
+import com.parrasoftware.bichoaudio.ui.songlist.ClipOverlay
+import com.parrasoftware.bichoaudio.ui.songlist.clipShift
+import com.parrasoftware.bichoaudio.ui.songlist.MiniClipSlot
+import com.parrasoftware.bichoaudio.ui.songlist.PlayCounts
+import com.parrasoftware.bichoaudio.ui.songlist.SongListScreen
+import com.parrasoftware.bichoaudio.ui.songlist.UiSong
+import com.parrasoftware.bichoaudio.ui.songlist.rememberSongListState
+import com.parrasoftware.bichoaudio.ui.songlist.songsInGroup
 
 // ---- Paleta: negro profundo, naranja de acento, dorado Hi-Res ----
 val Bg = Color(0xFF0A0A0B)

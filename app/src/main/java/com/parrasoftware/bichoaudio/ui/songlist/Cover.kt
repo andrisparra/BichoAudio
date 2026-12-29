@@ -1,4 +1,4 @@
-package com.parrasoftware.fidelidac.ui.songlist
+package com.parrasoftware.bichoaudio.ui.songlist
 
 import android.net.Uri
 import android.util.LruCache

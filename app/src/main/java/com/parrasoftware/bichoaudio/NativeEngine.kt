@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 object NativeEngine {
-    init { System.loadLibrary("fidelidac_native") }
+    init { System.loadLibrary("bichoaudio_native") }
 
     // Modo archivo
     external fun create(): Long

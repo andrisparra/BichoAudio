@@ -1,4 +1,4 @@
-package com.parrasoftware.fidelidac.ui.songlist
+package com.parrasoftware.bichoaudio.ui.songlist
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState

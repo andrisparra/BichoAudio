@@ -48,7 +48,7 @@ class PlayerState {
 
     private val listener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
-            android.util.Log.e("FIDELIDAC_ERROR",
+            android.util.Log.e("BICHOAUDIO_ERROR",
                 "Error de reproducción: " + error.errorCodeName + " (" + error.errorCode + ") " + error.message,
                 error)
         }

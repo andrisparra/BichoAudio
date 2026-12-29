@@ -1,4 +1,4 @@
-package com.parrasoftware.fidelidac.ui.songlist
+package com.parrasoftware.bichoaudio.ui.songlist
 import com.parrasoftware.bichoaudio.CrashLog
 
 import android.content.ContentUris

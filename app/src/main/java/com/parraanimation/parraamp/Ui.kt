@@ -1126,7 +1126,6 @@ private fun CoverStack(
                     val cDy0 = sign(p) * s * (0.392f * ap / (1f + 0.1536f * ap))
                     val cSc = cSc0
                     val cDy = cDy0
-                    val cAlpha = ((limit - ap) / 1.4f).coerceIn(0f, 1f)
                     // Estilo 2: pila con perspectiva; cada portada asoma como una franja que se achica con la distancia
                     val fSc = 1f / (1f + 0.22f * ap)
                     val fDy = sign(p) * s * (0.39f * ap / (1f + 0.266f * ap))
@@ -1171,7 +1170,6 @@ private fun StackCover(
     val uri = item.mediaId.toLongOrNull()?.let { ContentUris.withAppendedId(audioCollection(), it) }
     val bmp = rememberArt(uri, 800) { abs(index - round(carousel.pos).toInt()) }
     // Esquinas: redondeadas en el estilo plano; el clásico se queda como estaba
-    val cornerShape = RoundedCornerShape(16.dp)
     // Levitación y respiración: cada portada tiene su propio ritmo (solo en el estilo 2)
     // Desvanecer en cascada: la más cercana primero; al pausar, todas aparecen y se quedan
     val dist = abs(index - round(carousel.pos).toInt())
@@ -1748,7 +1746,6 @@ private fun SlimProgressBar(state: PlayerState) {
             fmt((f * dur).toLong())
         }
     }
-    val thumb by animateDpAsState(if (drag != null) 22.dp else 14.dp, tween(160), label = "thumb")
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         Box(
@@ -1836,7 +1833,6 @@ private fun PlayerIconRow(
     onRepeat: () -> Unit,
     onShuffle: () -> Unit,
 ) {
-    val gold = Color(0xFFFFD54F)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,

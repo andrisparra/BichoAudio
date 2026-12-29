@@ -113,9 +113,6 @@ private val AccentOff = Color(0xFF5A5A5A)
 private val Muted = Color(0xFF8A8A8A)
 private val SwitchOn = Color(0xFF2E8BE6)
 private val SwitchOff = Color(0xFF3A3A3A)
-private val LedCyan = Color(0xFF00E5FF)
-private val LedBlue = Color(0xFF2E8BE6)
-private val LedOff = Color(0xFF2A2A2A)
 
 private const val BANNER_RATIO = 1920f / 822f // proporción original de la imagen, sin estirar
 

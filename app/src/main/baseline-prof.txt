@@ -1,5 +1,0 @@
-HSPLcom/parrasoftware/bichoaudio/**->**(**)**
-HSPLcom/parrasoftware/fidelidac/**->**(**)**
-HSPLandroidx/media3/exoplayer/**->**(**)**
-HSPLandroidx/media3/session/**->**(**)**
-HSPLandroidx/media3/common/**->**(**)**

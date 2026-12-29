@@ -1274,7 +1274,7 @@ private fun ShimmerLine(text: String, stops: List<Color>) {
 
 // Oro (HiRes) y plata (calidad CD) aparecen con un fundido y un leve ascenso; con pérdida, solo gris y sin animación
 @Composable
-private fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
+internal fun QualityInfo(info: InfoState, onClick: () -> Unit = {}) {
     Box(
         Modifier.height(30.dp).clickable(
             interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick

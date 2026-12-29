@@ -39,13 +39,8 @@ jobs:
         run: |
           mkdir -p out
           for f in app/build/outputs/apk/release/*.apk; do cp "$f" out/BichoAudio-release.apk; done
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="v${{ github.run_number }}"
-          cd out
-          sha256sum BichoAudio-release.apk > BichoAudio-release.apk.sha256
-          HASH=$(cut -c1-64 BichoAudio-release.apk.sha256)
-          echo "SHA-256 del APK: $HASH"
-          gh release create "$TAG" BichoAudio-release.apk BichoAudio-release.apk.sha256 --title "BichoAudio $TAG" --notes "Compilación automática. SHA-256 del APK: $HASH"
+      - name: Subir APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: BichoAudio-apk
+          path: out/BichoAudio-release.apk

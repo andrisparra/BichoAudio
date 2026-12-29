@@ -384,7 +384,7 @@ private val SilverStops = listOf(Color(0xFFF1F3F5), Color(0xFFB9BFC6), Color(0xF
 
 private data class TrackText(val title: String, val artist: String, val album: String)
 private enum class InfoKind { GOLD, SILVER, GRAY }
-private data class InfoState(val line: String, val kind: InfoKind)
+internal data class InfoState(val line: String, val kind: InfoKind)
 
 // ---------------------------- Carrusel vertical ----------------------------
 

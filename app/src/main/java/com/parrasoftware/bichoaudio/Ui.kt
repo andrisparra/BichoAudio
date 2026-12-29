@@ -1480,7 +1480,7 @@ private fun StyleTwoInfo(
 // Barra de progreso del estilo 2: pista redondeada con relleno blanco y perilla; tiempos debajo (izquierda y derecha).
 // Se toca o se arrastra para adelantar o retroceder.
 @Composable
-private fun SlimProgressBar(state: PlayerState) {
+internal fun SlimProgressBar(state: PlayerState) {
     val bichoImg = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_1)
     val bichoImg2 = ImageBitmap.imageResource(LocalContext.current.resources, R.drawable.bicho_caminando_2)
     var livePos by remember { mutableLongStateOf(state.positionMs) }
@@ -1572,7 +1572,7 @@ private fun SlimProgressBar(state: PlayerState) {
 
 // Fila de botones bajo la barra de progreso: buscar, ecualizador, DAC, visualizador, información, repetir y aleatorio
 @Composable
-private fun PlayerIconRow(
+internal fun PlayerIconRow(
     browseOn: Boolean,
     vizOn: Boolean,
     eqOn: Boolean,
@@ -1640,13 +1640,13 @@ private fun PremiumIcon(res: Int, active: Boolean, onClick: () -> Unit, onLong: 
 }
 
 // Estados del visualizador sin visualizador: se saltan al presionar el botón
-private fun sinVisualizador(st: SpectrumStyle): Boolean =
+internal fun sinVisualizador(st: SpectrumStyle): Boolean =
     st == SpectrumStyle.OFF
 
 
 // Subir controles: fila de calidad con el logo Hi-Res dorado al lado del texto
 @Composable
-private fun QualityRow(info: InfoState, hiRes: Boolean) {
+internal fun QualityRow(info: InfoState, hiRes: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 28.dp),
         horizontalArrangement = Arrangement.Center,

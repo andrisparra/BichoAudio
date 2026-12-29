@@ -1,0 +1,46 @@
+name: Compilar APK (solo artefacto)
+on:
+  push:
+    branches: [main, motor-nativo]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Signing key
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          set -e
+          if [ -z "$SIGNING_PASSWORD" ] || [ -z "$KEYSTORE_B64" ]; then
+            echo "Faltan los secretos SIGNING_PASSWORD o KEYSTORE_B64"
+            exit 1
+          fi
+          KS="$RUNNER_TEMP/bichoaudio.jks"
+          echo "$KEYSTORE_B64" | base64 -d > "$KS"
+          echo "KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Build
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: gradle assembleRelease --no-daemon
+      - name: Rename APK
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p out
+          for f in app/build/outputs/apk/release/*.apk; do cp "$f" out/BichoAudio-release.apk; done
+      - name: Subir APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: BichoAudio-apk
+          path: out/BichoAudio-release.apk

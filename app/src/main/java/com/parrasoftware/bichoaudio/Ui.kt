@@ -162,6 +162,7 @@ import com.parrasoftware.bichoaudio.ui.songlist.ClipOverlay
 import com.parrasoftware.bichoaudio.ui.songlist.clipShift
 import com.parrasoftware.bichoaudio.ui.songlist.MiniClipSlot
 import com.parrasoftware.bichoaudio.ui.songlist.PlayCounts
+import com.parrasoftware.bichoaudio.ui.songlist.RecentPlays
 import com.parrasoftware.bichoaudio.ui.songlist.SongListScreen
 import com.parrasoftware.bichoaudio.ui.songlist.UiSong
 import com.parrasoftware.bichoaudio.ui.songlist.rememberSongListState
@@ -262,6 +263,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     // ---- Datos de la lista de canciones (favoritos y "más escuchadas") ----
     val favs = remember { Favorites(ctx) }
     val playCounts = remember { PlayCounts(ctx) }
+    val recentPlays = remember { RecentPlays(ctx) }
     // El reproductor tiene su propio botón de favorito: al volver a la lista se relee.
     LaunchedEffect(screen) { if (screen == Screen.SONGS) favs.reload() }
     // Cuenta una reproducción cuando una canción suena al menos 10 segundos.
@@ -269,7 +271,7 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     LaunchedEffect(currentId) {
         val id = currentId?.toLongOrNull() ?: return@LaunchedEffect
         delay(10_000)
-        if (state.isPlaying) playCounts.increment(id)
+        if (state.isPlaying) { playCounts.increment(id); recentPlays.record(id) }
     }
 
     val favIds = favs.ids

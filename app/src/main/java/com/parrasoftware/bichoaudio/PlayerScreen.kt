@@ -239,6 +239,7 @@ internal fun PlayerScreen(
             }
         }
     }
+    val suggestion by com.parrasoftware.bichoaudio.ui.home.rememberSuggestion(state, tracks)
     val covers = remember(browse, query, state.queue, tracks) {
         val base = if (state.queue.isNotEmpty()) state.queue else tracks.map { it.toMediaItem() }
         if (!browse || query.isBlank()) base else base.filter { matchesQuery(it, query) }

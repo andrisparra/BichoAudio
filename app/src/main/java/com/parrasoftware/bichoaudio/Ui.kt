@@ -325,14 +325,8 @@ LaunchedEffect(songs) { while (true) { delay(5_000); quickList = songs.shuffled(
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
-                    // La lista vive a la izquierda del reproductor: entra desde la izquierda; al volver, se va hacia ella
-                    if (targetState == Screen.SONGS) {
-                        (slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { -it } + fadeIn(tween(300))) togetherWith
-                            (slideOutHorizontally(tween(440, easing = FastOutSlowInEasing)) { it / 4 } + fadeOut(tween(260)))
-                    } else {
-                        (slideInHorizontally(tween(440, easing = FastOutSlowInEasing)) { it / 4 } + fadeIn(tween(300))) togetherWith
-                            (slideOutHorizontally(tween(440, easing = FastOutSlowInEasing)) { -it } + fadeOut(tween(260)))
-                    }
+                    // Fundido a negro, pausa breve y fundido de entrada (sin deslizar)
+                    (fadeIn(tween(420, delayMillis = 440)) togetherWith fadeOut(tween(320)))
                 },
                 label = "screenSwap"
             ) { current ->

@@ -59,6 +59,11 @@ fun HomeScreen(
     quick: List<UiSong>,
     added: List<UiSong>,
     favorites: List<UiSong>,
+    nowPlaying: com.parrasoftware.bichoaudio.ui.songlist.NowPlayingUi?,
+    playbackProgress: () -> Float,
+    onMiniPlayerClick: () -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onNextClick: () -> Unit,
     onSongClick: (songId: Long, queue: List<Long>) -> Unit,
     onViewAll: (section: String) -> Unit,
     onShuffle: () -> Unit,
@@ -124,6 +129,17 @@ fun HomeScreen(
             item { Spacer(Modifier.height(24.dp)) }
         }
 
+        com.parrasoftware.bichoaudio.ui.songlist.MiniPlayer(
+            nowPlaying = nowPlaying,
+            progress = playbackProgress,
+            onClick = onMiniPlayerClick,
+            onPlayPause = onPlayPauseClick,
+            onNext = onNextClick,
+            modifier = Modifier
+                .align(androidx.compose.ui.Alignment.BottomCenter)
+                .padding(bottom = 8.dp),
+        )
+
         if (showFavs) {
             FavoritesOverlay(
                 favorites = favorites,
@@ -168,6 +184,11 @@ private fun Header(onHeartClick: () -> Unit) {
 @Composable
 private fun FavoritesOverlay(
     favorites: List<UiSong>,
+    nowPlaying: com.parrasoftware.bichoaudio.ui.songlist.NowPlayingUi?,
+    playbackProgress: () -> Float,
+    onMiniPlayerClick: () -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onNextClick: () -> Unit,
     onClose: () -> Unit,
     onSongClick: (songId: Long, queue: List<Long>) -> Unit,
 ) {

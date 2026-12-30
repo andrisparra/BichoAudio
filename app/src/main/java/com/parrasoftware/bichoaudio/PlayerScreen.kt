@@ -245,6 +245,7 @@ internal fun PlayerScreen(
         if (!browse || query.isBlank()) base else base.filter { matchesQuery(it, query) }
     }
     val n = covers.size
+    val displayCovers = remember(covers, suggestion, state.index) { val s = suggestion; if (s == null || covers.size < 2) covers else covers.toMutableList().also { it[state.index.coerceIn(0, covers.lastIndex)] = s.toMediaItem() } }
     val md = state.item?.mediaMetadata
     val mediaId = state.item?.mediaId ?: ""
     val isFav = mediaId in favs.ids
@@ -532,7 +533,7 @@ internal fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = true, impacto = riseS, actividad = actividad)
+            CoverStack(displayCovers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = true, impacto = riseS, actividad = actividad)
             if (viz.style.full && level == 0 && viz.style == SpectrumStyle.PARTICLES_FRONT) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize())
             // Destello de pausa o reproducción
             Box(

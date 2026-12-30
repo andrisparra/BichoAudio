@@ -1,6 +1,18 @@
 package com.parrasoftware.bichoaudio.ui.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,20 +46,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.DeviceFontFamilyName
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.parrasoftware.bichoaudio.R
 import com.parrasoftware.bichoaudio.rememberArt
+import com.parrasoftware.bichoaudio.ui.songlist.MiniPlayer
+import com.parrasoftware.bichoaudio.ui.songlist.NowPlayingUi
 import com.parrasoftware.bichoaudio.ui.songlist.UiSong
 
-// Roboto Medium (sans-serif-medium), igual que el ecualizador
+// Roboto Bold (sans-serif), igual que el ecualizador en tono
 private val HomeFont = FontFamily(Font(DeviceFontFamilyName("sans-serif"), FontWeight.Bold))
 private val HeartRed = Color(0xFFE53935)
 private val Muted = Color(0xFF8E8E93)
@@ -59,7 +74,7 @@ fun HomeScreen(
     quick: List<UiSong>,
     added: List<UiSong>,
     favorites: List<UiSong>,
-    nowPlaying: com.parrasoftware.bichoaudio.ui.songlist.NowPlayingUi?,
+    nowPlaying: NowPlayingUi?,
     playbackProgress: () -> Float,
     onMiniPlayerClick: () -> Unit,
     onPlayPauseClick: () -> Unit,
@@ -70,6 +85,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     var showFavs by remember { mutableStateOf(false) }
+    val playingId = nowPlaying?.songId
+
     Box(modifier.fillMaxSize().background(Color.Black)) {
         LazyColumn(
             modifier = Modifier
@@ -86,7 +103,7 @@ fun HomeScreen(
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(recent, key = { it.id }) { song ->
-                        CoverCard(song, Modifier.width(160.dp)) {
+                        CoverCard(song, Modifier.width(160.dp), playing = song.id == playingId) {
                             onSongClick(song.id, recent.map { it.id })
                         }
                     }
@@ -99,11 +116,22 @@ fun HomeScreen(
                 Spacer(Modifier.height(12.dp))
             }
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    items(quick.chunked(5)) { column ->
-                        Column(Modifier.width(300.dp)) {
-                            column.forEach { song ->
-                                QuickRow(song) { onSongClick(song.id, quick.map { it.id }) }
+                AnimatedContent(
+                    targetState = quick,
+                    transitionSpec = {
+                        (fadeIn(tween(450)) + slideInHorizontally(tween(450)) { it / 6 }) togetherWith
+                            (fadeOut(tween(300)) + slideOutHorizontally(tween(300)) { -it / 6 })
+                    },
+                    label = "quickPlay",
+                ) { list ->
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        items(list.chunked(5)) { column ->
+                            Column(Modifier.width(300.dp)) {
+                                column.forEach { song ->
+                                    QuickRow(song, playing = song.id == playingId) {
+                                        onSongClick(song.id, list.map { it.id })
+                                    }
+                                }
                             }
                         }
                     }
@@ -118,7 +146,7 @@ fun HomeScreen(
             items(added.take(8).chunked(2)) { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { song ->
-                        CoverCard(song, Modifier.weight(1f)) {
+                        CoverCard(song, Modifier.weight(1f), playing = song.id == playingId) {
                             onSongClick(song.id, added.map { it.id })
                         }
                     }
@@ -126,17 +154,17 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.height(16.dp))
             }
-            item { Spacer(Modifier.height(24.dp)) }
+            item { Spacer(Modifier.height(110.dp)) }
         }
 
-        com.parrasoftware.bichoaudio.ui.songlist.MiniPlayer(
+        MiniPlayer(
             nowPlaying = nowPlaying,
             progress = playbackProgress,
             onClick = onMiniPlayerClick,
             onPlayPause = onPlayPauseClick,
             onNext = onNextClick,
             modifier = Modifier
-                .align(androidx.compose.ui.Alignment.BottomCenter)
+                .align(Alignment.BottomCenter)
                 .padding(bottom = 8.dp),
         )
 
@@ -166,7 +194,7 @@ private fun Header(onHeartClick: () -> Unit) {
             painter = painterResource(R.drawable.bichoaudio_hq),
             contentDescription = "BichoAudio",
             modifier = Modifier
-                .height(44.dp)
+                .height(60.dp)
                 .aspectRatio(1920f / 709f),
             contentScale = ContentScale.Fit,
         )
@@ -178,6 +206,30 @@ private fun Header(onHeartClick: () -> Unit) {
                 .size(40.dp)
                 .clickable(onClick = onHeartClick),
         )
+    }
+}
+
+// Movimiento Premium: la portada que suena respira y levita. Sin sonido, queda quieta.
+@Composable
+private fun Modifier.premiumFloat(playing: Boolean): Modifier {
+    val transition = rememberInfiniteTransition(label = "float")
+    val breath by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.035f,
+        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breath",
+    )
+    val lift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = -14f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "lift",
+    )
+    return this.graphicsLayer {
+        val s = if (playing) breath else 1f
+        scaleX = s
+        scaleY = s
+        translationY = if (playing) lift else 0f
     }
 }
 
@@ -226,7 +278,7 @@ private fun FavoritesOverlay(
         } else {
             LazyColumn {
                 items(favorites, key = { it.id }) { song ->
-                    QuickRow(song) { onSongClick(song.id, favorites.map { it.id }) }
+                    QuickRow(song, playing = false) { onSongClick(song.id, favorites.map { it.id }) }
                 }
             }
         }
@@ -262,13 +314,14 @@ private fun SectionTitle(title: String, action: String, onAction: () -> Unit) {
 }
 
 @Composable
-private fun CoverCard(song: UiSong, modifier: Modifier, onClick: () -> Unit) {
+private fun CoverCard(song: UiSong, modifier: Modifier, playing: Boolean, onClick: () -> Unit) {
     val art = rememberArt(song.cover, 512)
     Column(modifier = modifier.clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .premiumFloat(playing)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Surface),
         ) {
@@ -287,6 +340,7 @@ private fun CoverCard(song: UiSong, modifier: Modifier, onClick: () -> Unit) {
             color = Color.White,
             fontFamily = HomeFont,
             fontSize = 15.sp,
+            lineHeight = 18.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -295,6 +349,7 @@ private fun CoverCard(song: UiSong, modifier: Modifier, onClick: () -> Unit) {
             color = Muted,
             fontFamily = HomeFont,
             fontSize = 13.sp,
+            lineHeight = 15.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -302,7 +357,7 @@ private fun CoverCard(song: UiSong, modifier: Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun QuickRow(song: UiSong, onClick: () -> Unit) {
+private fun QuickRow(song: UiSong, playing: Boolean, onClick: () -> Unit) {
     val art = rememberArt(song.cover, 128)
     Row(
         modifier = Modifier
@@ -314,6 +369,7 @@ private fun QuickRow(song: UiSong, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(48.dp)
+                .premiumFloat(playing)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Surface),
         ) {
@@ -333,6 +389,7 @@ private fun QuickRow(song: UiSong, onClick: () -> Unit) {
                 color = Color.White,
                 fontFamily = HomeFont,
                 fontSize = 15.sp,
+                lineHeight = 18.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -341,6 +398,7 @@ private fun QuickRow(song: UiSong, onClick: () -> Unit) {
                 color = Muted,
                 fontFamily = HomeFont,
                 fontSize = 13.sp,
+                lineHeight = 15.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

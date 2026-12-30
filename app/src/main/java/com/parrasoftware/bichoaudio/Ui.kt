@@ -325,8 +325,8 @@ LaunchedEffect(songs) { while (true) { delay(5_000); quickList = songs.shuffled(
             AnimatedContent(
                 targetState = screen,
                 transitionSpec = {
-                    // Fundido a negro, pausa breve y fundido de entrada (sin deslizar)
-                    (fadeIn(tween(420, delayMillis = 440)) togetherWith fadeOut(tween(320)))
+                    // Crossfade Premium: la pantalla nueva aparece mientras la anterior se desvanece
+                    fadeIn(tween(520, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(420, easing = FastOutSlowInEasing))
                 },
                 label = "screenSwap"
             ) { current ->

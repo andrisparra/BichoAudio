@@ -164,6 +164,7 @@ import com.parrasoftware.bichoaudio.ui.songlist.MiniClipSlot
 import com.parrasoftware.bichoaudio.ui.songlist.PlayCounts
 import com.parrasoftware.bichoaudio.ui.songlist.RecentPlays
 import com.parrasoftware.bichoaudio.ui.songlist.SongListScreen
+import com.parrasoftware.bichoaudio.ui.home.HomeScreen
 import com.parrasoftware.bichoaudio.ui.songlist.UiSong
 import com.parrasoftware.bichoaudio.ui.songlist.rememberSongListState
 import com.parrasoftware.bichoaudio.ui.songlist.songsInGroup
@@ -264,6 +265,10 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     val favs = remember { Favorites(ctx) }
     val playCounts = remember { PlayCounts(ctx) }
     val recentPlays = remember { RecentPlays(ctx) }
+    val recentesList = remember(songs, recentPlays.times) { songs.filter { recentPlays.times.containsKey(it.id) }.sortedByDescending { recentPlays.times[it.id] ?: 0L }.take(20) }
+    val addedList = remember(songs) { songs.sortedByDescending { it.dateAddedSec }.take(20) }
+    var quickList by remember(songs) { mutableStateOf(songs.shuffled().take(5)) }
+    LaunchedEffect(songs) { while (true) { delay(5_000); quickList = songs.shuffled().take(5) } }
     // El reproductor tiene su propio botón de favorito: al volver a la lista se relee.
     LaunchedEffect(screen) { if (screen == Screen.SONGS) favs.reload() }
     // Cuenta una reproducción cuando una canción suena al menos 10 segundos.
@@ -333,6 +338,16 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
             ) { current ->
             when (current) {
                 Screen.SONGS -> if (granted) {
+                    HomeScreen(
+                        recent = recentesList,
+                        quick = quickList,
+                        added = addedList,
+                        onSongClick = { id, queue -> playQueue(queue, queue.indexOf(id)) },
+                        onHeartClick = { go(Screen.SONGS) },
+                        onViewAll = { _ -> },
+                        onShuffle = { quickList = songs.shuffled().take(5) },
+                        modifier = Modifier,
+                    )
                     SongListScreen(
                         listState = listState,
                         nowPlaying = nowPlaying,

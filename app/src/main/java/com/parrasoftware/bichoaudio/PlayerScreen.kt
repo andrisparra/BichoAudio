@@ -245,7 +245,6 @@ internal fun PlayerScreen(
         if (!browse || query.isBlank()) base else base.filter { matchesQuery(it, query) }
     }
     val n = covers.size
-    val displayCovers = remember(covers, suggestion, state.index) { val s = suggestion; if (s == null || covers.size < 2) covers else covers.toMutableList().also { it[state.index.coerceIn(0, covers.lastIndex)] = s.toMediaItem() } }
     val md = state.item?.mediaMetadata
     val mediaId = state.item?.mediaId ?: ""
     val isFav = mediaId in favs.ids
@@ -291,7 +290,8 @@ internal fun PlayerScreen(
 
     // Carrusel y su sincronía con el reproductor
     val carousel = remember { CarouselState(state.index.coerceAtLeast(0).toFloat()) }
-    LaunchedEffect(suggestion) { if (suggestion != null && covers.size > 1) { val t = round(carousel.pos) + 1f; carousel.settle(scope, t, 0f) } else if (covers.size > 1) { carousel.settle(scope, round(carousel.pos), 0f) } }
+    val frontIdx by remember { derivedStateOf { if (covers.isEmpty()) -1 else Math.floorMod(round(carousel.pos).toInt(), covers.size) } }
+    val displayCovers = remember(covers, suggestion, frontIdx) { val s = suggestion; if (s == null || covers.size < 2 || frontIdx < 0) covers else covers.toMutableList().also { it[frontIdx] = s.toMediaItem() } }
     var commanded by remember { mutableIntStateOf(state.index) }
     var forward by remember { mutableStateOf(true) }
     val focusItem by remember(covers) {

@@ -290,13 +290,24 @@ internal fun PlayerScreen(
 
     // Carrusel y su sincronía con el reproductor
     val carousel = remember { CarouselState(state.index.coerceAtLeast(0).toFloat()) }
-    val frontIdx by remember { derivedStateOf { if (covers.isEmpty()) -1 else Math.floorMod(round(carousel.pos).toInt(), covers.size) } }
-    val displayCovers = remember(covers, suggestion, frontIdx) { val s = suggestion; if (s == null || covers.size < 2 || frontIdx < 0) covers else covers.toMutableList().also { it[frontIdx] = s.toMediaItem() } }
-    LaunchedEffect(suggestion) { if (covers.size > 1) { val base = round(carousel.pos); carousel.settle(scope, base + 1f, 0f); kotlinx.coroutines.delay(260); carousel.settle(scope, base - 1f, 0f); kotlinx.coroutines.delay(260); carousel.settle(scope, base, 0f) } }
+    LaunchedEffect(suggestion?.id) {
+        val s = suggestion
+        val goal = if (s != null) covers.indexOfFirst { it.mediaId == s.id.toString() } else covers.indexOfFirst { it.mediaId == state.item?.mediaId }
+        val start = round(carousel.pos).toInt()
+        if (goal < 0 || covers.size < 2 || goal == start) return@LaunchedEffect
+        val dir = if (goal > start) 1 else -1
+        val step = maxOf(1, abs(goal - start) / 10)
+        var p = start
+        while (p != goal) {
+            p = if (dir > 0) minOf(p + step, goal) else maxOf(p - step, goal)
+            carousel.settle(scope, p.toFloat(), 0f)
+            kotlinx.coroutines.delay(70)
+        }
+    }
     var commanded by remember { mutableIntStateOf(state.index) }
     var forward by remember { mutableStateOf(true) }
-    val focusItem by remember(displayCovers, suggestion) {
-        derivedStateOf { displayCovers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), displayCovers.size.coerceAtLeast(1))) }
+    val focusItem by remember(covers, suggestion) {
+        derivedStateOf { covers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), covers.size.coerceAtLeast(1))) }
     }
     // Subir controles: solo queda la portada (carrusel oculto, predeterminado)
     var awakeR by remember { mutableStateOf(true) }
@@ -535,7 +546,7 @@ internal fun PlayerScreen(
                 .pointerInput(Unit) { detectStyleSwipe(90.dp.toPx()) { d -> swipeToU.value(d) } }
                 .graphicsLayer { alpha = carouselAlpha * (1f - heroT); val k = 1f - 0.08f * heroT; scaleX = k; scaleY = k }
         ) {
-            CoverStack(displayCovers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = true, impacto = riseS, actividad = actividad)
+            CoverStack(covers, carousel, pauseScale, flatT, state.isPlaying, onSettle, onTapFront, scope, badgeId, Modifier.fillMaxSize(), inputOn = !vizHero, cdBadgeId = cdBadgeFor, clasico = true, impacto = riseS, actividad = actividad)
             if (viz.style.full && level == 0 && viz.style == SpectrumStyle.PARTICLES_FRONT) SpectrumView(style = viz.style, isPlaying = state.isPlaying, color = vizColor, modifier = Modifier.fillMaxSize())
             // Destello de pausa o reproducción
             Box(

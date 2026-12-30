@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.DeviceFontFamilyName
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,7 +48,7 @@ import com.parrasoftware.bichoaudio.rememberArt
 import com.parrasoftware.bichoaudio.ui.songlist.UiSong
 
 // Roboto Medium (sans-serif-medium), igual que el ecualizador
-private val HomeFont = FontFamily(Font(DeviceFontFamilyName("sans-serif-medium")))
+private val HomeFont = FontFamily(Font(DeviceFontFamilyName("sans-serif"), FontWeight.Bold))
 private val HeartRed = Color(0xFFE53935)
 private val Muted = Color(0xFF8E8E93)
 private val Surface = Color(0xFF151517)
@@ -74,7 +75,7 @@ fun HomeScreen(
             item { Header { showFavs = true } }
 
             item {
-                SectionTitle("Reproducido recientemente", "Ver todo") { onViewAll("recent") }
+                SectionTitle("Recently played", "See all") { onViewAll("recent") }
                 Spacer(Modifier.height(12.dp))
             }
             item {
@@ -89,7 +90,7 @@ fun HomeScreen(
             }
 
             item {
-                SectionTitle("Reproducción rápida", "Aleatorio", onShuffle)
+                SectionTitle("Quick play", "Shuffle", onShuffle)
                 Spacer(Modifier.height(12.dp))
             }
             item {
@@ -106,7 +107,7 @@ fun HomeScreen(
             }
 
             item {
-                SectionTitle("Añadido recientemente", "Ver todo") { onViewAll("added") }
+                SectionTitle("Recently added", "See all") { onViewAll("added") }
                 Spacer(Modifier.height(12.dp))
             }
             items(added.take(8).chunked(2)) { pair ->
@@ -155,7 +156,7 @@ private fun Header(onHeartClick: () -> Unit) {
         )
         Icon(
             imageVector = Icons.Rounded.Favorite,
-            contentDescription = "Favoritos",
+            contentDescription = "Favorites",
             tint = HeartRed,
             modifier = Modifier
                 .size(40.dp)
@@ -186,13 +187,13 @@ private fun FavoritesOverlay(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "Favoritos",
+                text = "Favorites",
                 color = Color.White,
                 fontFamily = HomeFont,
                 fontSize = 24.sp,
             )
             Text(
-                text = "Cerrar",
+                text = "Close",
                 color = Muted,
                 fontFamily = HomeFont,
                 fontSize = 14.sp,
@@ -201,7 +202,7 @@ private fun FavoritesOverlay(
         }
         if (favorites.isEmpty()) {
             Text(
-                text = "Aún no tienes canciones favoritas",
+                text = "You have no favorite songs yet",
                 color = Muted,
                 fontFamily = HomeFont,
                 fontSize = 15.sp,

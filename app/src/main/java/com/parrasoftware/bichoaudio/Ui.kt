@@ -271,8 +271,9 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     val currentId = state.item?.mediaId
     LaunchedEffect(currentId) {
         val id = currentId?.toLongOrNull() ?: return@LaunchedEffect
+        recentPlays.record(id)
         delay(10_000)
-        if (state.isPlaying) { playCounts.increment(id); recentPlays.record(id) }
+        if (state.isPlaying) playCounts.increment(id)
     }
 
     val favIds = favs.ids

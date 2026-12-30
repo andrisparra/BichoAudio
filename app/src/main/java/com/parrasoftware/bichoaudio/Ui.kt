@@ -265,10 +265,6 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
     val favs = remember { Favorites(ctx) }
     val playCounts = remember { PlayCounts(ctx) }
     val recentPlays = remember { RecentPlays(ctx) }
-    val recentesList = remember(songs, recentPlays.times) { songs.filter { recentPlays.times.containsKey(it.id) }.sortedByDescending { recentPlays.times[it.id] ?: 0L }.take(20) }
-    val addedList = remember(songs) { songs.sortedByDescending { it.dateAddedSec }.take(20) }
-    var quickList by remember(songs) { mutableStateOf(songs.shuffled().take(5)) }
-    LaunchedEffect(songs) { while (true) { delay(5_000); quickList = songs.shuffled().take(5) } }
     // El reproductor tiene su propio botón de favorito: al volver a la lista se relee.
     LaunchedEffect(screen) { if (screen == Screen.SONGS) favs.reload() }
     // Cuenta una reproducción cuando una canción suena al menos 10 segundos.
@@ -291,6 +287,10 @@ fun HiFiApp(state: PlayerState, tracks: List<Track>, granted: Boolean, onRequest
             )
         }
     }
+val recentesList = remember(songs, recentPlays.times) { songs.filter { recentPlays.times.containsKey(it.id) }.sortedByDescending { recentPlays.times[it.id] ?: 0L }.take(20) }
+val addedList = remember(songs) { songs.sortedByDescending { it.dateAddedSec }.take(20) }
+var quickList by remember(songs) { mutableStateOf<List<UiSong>>(songs.shuffled().take(5)) }
+LaunchedEffect(songs) { while (true) { delay(5_000); quickList = songs.shuffled().take(5) } }
     val listState = rememberSongListState(songs)
 
     val playQueue: (List<Long>, Int) -> Unit = { ids, start ->

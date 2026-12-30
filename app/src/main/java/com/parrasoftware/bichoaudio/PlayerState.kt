@@ -125,7 +125,7 @@ class PlayerState {
         val c = controller ?: return
         val start = {
             setVol(c, 0f)
-            c.setMediaItems(tracks.map { it.toMediaItem() }, index, 0L)
+            c.shuffleModeEnabled = false; c.setMediaItems(tracks.map { it.toMediaItem() }, index, 0L)
             c.prepare()
             c.play()
             fadeTo(1f, 450)

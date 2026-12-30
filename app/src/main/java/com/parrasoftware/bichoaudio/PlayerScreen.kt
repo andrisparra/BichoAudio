@@ -703,6 +703,7 @@ internal fun PlayerScreen(
             Column(Modifier.fillMaxWidth()) {
                 // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
                 StyleTwoInfo(
+                    if (suggestion != null) Text("Suggestion: " + suggestion!!.title, color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp)
                     text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: ""),
                     mediaId = mediaId,
                     forward = forward,

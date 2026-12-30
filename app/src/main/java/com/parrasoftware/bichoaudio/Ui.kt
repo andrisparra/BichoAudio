@@ -343,7 +343,11 @@ LaunchedEffect(songs) { while (true) { delay(5_000); quickList = songs.shuffled(
                         onMiniPlayerClick = { go(Screen.PLAYER) },
                         onPlayPauseClick = { state.togglePlay() },
                         onNextClick = { state.next() },
-                        onSongClick = { id, queue -> playQueue(queue, queue.indexOf(id)) },
+                        onSongClick = { id, _ ->
+                            val ordered = songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }).map { it.id }
+                            val list = if (state.shuffle) listOf(id) + ordered.filter { it != id }.shuffled() else ordered
+                            playQueue(list, list.indexOf(id))
+                        },
                         onViewAll = { _ -> },
                         onShuffle = { quickList = songs.shuffled().take(5) },
                         modifier = Modifier,

@@ -294,7 +294,7 @@ internal fun PlayerScreen(
     val displayCovers = remember(covers, suggestion, frontIdx) { val s = suggestion; if (s == null || covers.size < 2 || frontIdx < 0) covers else covers.toMutableList().also { it[frontIdx] = s.toMediaItem() } }
     var commanded by remember { mutableIntStateOf(state.index) }
     var forward by remember { mutableStateOf(true) }
-    val focusItem by remember(covers) {
+    val focusItem by remember(displayCovers, suggestion) {
         derivedStateOf { displayCovers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), displayCovers.size.coerceAtLeast(1))) }
     }
     // Subir controles: solo queda la portada (carrusel oculto, predeterminado)
@@ -318,7 +318,7 @@ internal fun PlayerScreen(
         label = "rise"
     )
     val riseT by riseS
-    val shownMd = if (browse) focusItem?.mediaMetadata ?: md else md
+    val shownMd = if (browse || suggestion != null) focusItem?.mediaMetadata ?: md else md
 
     // Cambios que no vienen del dedo (termina una canción, notificación...): el carrusel se mueve solo
     LaunchedEffect(state.index, n) {

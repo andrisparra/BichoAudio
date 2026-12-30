@@ -1,2 +1,6 @@
 *.bak*
 *.bak*
+
+# Archivos generados
+__pycache__/
+*.zip

@@ -294,7 +294,7 @@ internal fun PlayerScreen(
     var commanded by remember { mutableIntStateOf(state.index) }
     var forward by remember { mutableStateOf(true) }
     val focusItem by remember(covers) {
-        derivedStateOf { covers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), covers.size.coerceAtLeast(1))) }
+        derivedStateOf { displayCovers.getOrNull(Math.floorMod(round(carousel.pos).toInt(), displayCovers.size.coerceAtLeast(1))) }
     }
     // Subir controles: solo queda la portada (carrusel oculto, predeterminado)
     var awakeR by remember { mutableStateOf(true) }

@@ -350,7 +350,7 @@ internal fun PlayerScreen(
             forward = targetAbs >= round(carousel.pos).toInt()
             if (idx != state.index) {
                 commanded = idx
-                if (state.queue.isNotEmpty()) state.jumpTo(idx) else state.play(tracks, idx)
+                state.play(tracks, idx)
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
         }

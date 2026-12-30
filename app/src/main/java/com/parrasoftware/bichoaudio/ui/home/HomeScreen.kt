@@ -1,5 +1,6 @@
 package com.parrasoftware.bichoaudio.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,10 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +40,6 @@ import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.parrasoftware.bichoaudio.R
@@ -48,78 +52,87 @@ private val HeartRed = Color(0xFFE53935)
 private val Muted = Color(0xFF8E8E93)
 private val Surface = Color(0xFF151517)
 
-/**
- * Pantalla de inicio: encabezado (logo y corazón de favoritos) y tres secciones.
- * Reproducción rápida y las secciones usan los datos que recibe; no decide nada por sí misma.
- */
 @Composable
 fun HomeScreen(
     recent: List<UiSong>,
     quick: List<UiSong>,
     added: List<UiSong>,
+    favorites: List<UiSong>,
     onSongClick: (songId: Long, queue: List<Long>) -> Unit,
-    onHeartClick: () -> Unit,
     onViewAll: (section: String) -> Unit,
     onShuffle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
-    ) {
-        item { Header(onHeartClick) }
+    var showFavs by remember { mutableStateOf(false) }
+    Box(modifier.fillMaxSize().background(Color.Black)) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp),
+        ) {
+            item { Header { showFavs = true } }
 
-        item {
-            SectionTitle("Reproducido recientemente", "Ver todo") { onViewAll("recent") }
-            Spacer(Modifier.height(12.dp))
-        }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(recent, key = { it.id }) { song ->
-                    CoverCard(song, Modifier.width(160.dp)) {
-                        onSongClick(song.id, recent.map { it.id })
-                    }
-                }
+            item {
+                SectionTitle("Reproducido recientemente", "Ver todo") { onViewAll("recent") }
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(28.dp))
-        }
-
-        item {
-            SectionTitle("Reproducción rápida", "Aleatorio", onShuffle)
-            Spacer(Modifier.height(12.dp))
-        }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                items(quick.chunked(5)) { column ->
-                    Column(Modifier.width(300.dp)) {
-                        column.forEach { song ->
-                            QuickRow(song) { onSongClick(song.id, quick.map { it.id }) }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(recent, key = { it.id }) { song ->
+                        CoverCard(song, Modifier.width(160.dp)) {
+                            onSongClick(song.id, recent.map { it.id })
                         }
                     }
                 }
+                Spacer(Modifier.height(28.dp))
             }
-            Spacer(Modifier.height(28.dp))
-        }
 
-        item {
-            SectionTitle("Añadido recientemente", "Ver todo") { onViewAll("added") }
-            Spacer(Modifier.height(12.dp))
-        }
-        items(added.take(8).chunked(2)) { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { song ->
-                    CoverCard(song, Modifier.weight(1f)) {
-                        onSongClick(song.id, added.map { it.id })
+            item {
+                SectionTitle("Reproducción rápida", "Aleatorio", onShuffle)
+                Spacer(Modifier.height(12.dp))
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    items(quick.chunked(5)) { column ->
+                        Column(Modifier.width(300.dp)) {
+                            column.forEach { song ->
+                                QuickRow(song) { onSongClick(song.id, quick.map { it.id }) }
+                            }
+                        }
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(28.dp))
             }
-            Spacer(Modifier.height(16.dp))
+
+            item {
+                SectionTitle("Añadido recientemente", "Ver todo") { onViewAll("added") }
+                Spacer(Modifier.height(12.dp))
+            }
+            items(added.take(8).chunked(2)) { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { song ->
+                        CoverCard(song, Modifier.weight(1f)) {
+                            onSongClick(song.id, added.map { it.id })
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+            item { Spacer(Modifier.height(24.dp)) }
         }
-        item { Spacer(Modifier.height(24.dp)) }
+
+        if (showFavs) {
+            FavoritesOverlay(
+                favorites = favorites,
+                onClose = { showFavs = false },
+                onSongClick = { id, queue ->
+                    showFavs = false
+                    onSongClick(id, queue)
+                },
+            )
+        }
     }
 }
 
@@ -133,9 +146,12 @@ private fun Header(onHeartClick: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Image(
-            painter = painterResource(R.drawable.bicho_logo),
+            painter = painterResource(R.drawable.bichoaudio_hq),
             contentDescription = "BichoAudio",
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier
+                .height(44.dp)
+                .aspectRatio(1920f / 709f),
+            contentScale = ContentScale.Fit,
         )
         Icon(
             imageVector = Icons.Rounded.Favorite,
@@ -145,6 +161,58 @@ private fun Header(onHeartClick: () -> Unit) {
                 .size(40.dp)
                 .clickable(onClick = onHeartClick),
         )
+    }
+}
+
+@Composable
+private fun FavoritesOverlay(
+    favorites: List<UiSong>,
+    onClose: () -> Unit,
+    onSongClick: (songId: Long, queue: List<Long>) -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Favoritos",
+                color = Color.White,
+                fontFamily = HomeFont,
+                fontSize = 24.sp,
+            )
+            Text(
+                text = "Cerrar",
+                color = Muted,
+                fontFamily = HomeFont,
+                fontSize = 14.sp,
+                modifier = Modifier.clickable(onClick = onClose),
+            )
+        }
+        if (favorites.isEmpty()) {
+            Text(
+                text = "Aún no tienes canciones favoritas",
+                color = Muted,
+                fontFamily = HomeFont,
+                fontSize = 15.sp,
+            )
+        } else {
+            LazyColumn {
+                items(favorites, key = { it.id }) { song ->
+                    QuickRow(song) { onSongClick(song.id, favorites.map { it.id }) }
+                }
+            }
+        }
     }
 }
 

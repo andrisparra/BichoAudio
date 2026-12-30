@@ -18,7 +18,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#define TAG "FidelidacUsb"
+#define TAG "BichoAudioUsb"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
 
@@ -265,7 +265,7 @@ void bucle() {
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd, jint endpoint, jint rate,
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd, jint endpoint, jint rate,
                                                       jint intf, jint alt) {
     if (gUsb.running.load()) return JNI_FALSE;
     if (gUsb.th.joinable()) gUsb.th.join();
@@ -316,13 +316,13 @@ Java_com_parraanimation_parraamp_NativeEngine_usbOpen(JNIEnv*, jobject, jint fd,
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbClose(JNIEnv*, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbClose(JNIEnv*, jobject) {
     gUsb.running.store(false);
     if (gUsb.th.joinable()) gUsb.th.join();
 }
 
 JNIEXPORT jint JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbWrite(JNIEnv* env, jobject, jbyteArray data, jint len) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbWrite(JNIEnv* env, jobject, jbyteArray data, jint len) {
     if (!gUsb.running.load() || len <= 0) return 0;
     const uint64_t w = gUsb.wpos.load(std::memory_order_relaxed);
     const uint64_t r = gUsb.rpos.load(std::memory_order_acquire);
@@ -341,7 +341,7 @@ Java_com_parraanimation_parraamp_NativeEngine_usbWrite(JNIEnv* env, jobject, jby
 }
 
 JNIEXPORT jint JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbFree(JNIEnv*, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbFree(JNIEnv*, jobject) {
     if (!gUsb.running.load()) return 0;
     const uint64_t w = gUsb.wpos.load(std::memory_order_relaxed);
     const uint64_t r = gUsb.rpos.load(std::memory_order_acquire);
@@ -349,29 +349,29 @@ Java_com_parraanimation_parraamp_NativeEngine_usbFree(JNIEnv*, jobject) {
 }
 
 JNIEXPORT jint JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbPending(JNIEnv*, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbPending(JNIEnv*, jobject) {
     const uint64_t w = gUsb.wpos.load(std::memory_order_acquire);
     const uint64_t r = gUsb.rpos.load(std::memory_order_acquire);
     return static_cast<jint>(w - r);
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbFlush(JNIEnv*, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbFlush(JNIEnv*, jobject) {
     gUsb.flushPending.store(true);
 }
 
 JNIEXPORT void JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbPause(JNIEnv*, jobject, jboolean paused) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbPause(JNIEnv*, jobject, jboolean paused) {
     gUsb.paused.store(paused == JNI_TRUE);
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbActive(JNIEnv*, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbActive(JNIEnv*, jobject) {
     return gUsb.running.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbStatus(JNIEnv* env, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbStatus(JNIEnv* env, jobject) {
     std::string err;
     {
         std::lock_guard<std::mutex> lk(gErrMu);
@@ -396,7 +396,7 @@ Java_com_parraanimation_parraamp_NativeEngine_usbStatus(JNIEnv* env, jobject) {
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_parraanimation_parraamp_NativeEngine_usbFrames(JNIEnv*, jobject) {
+Java_com_parrasoftware_bichoaudio_NativeEngine_usbFrames(JNIEnv*, jobject) {
     return static_cast<jlong>(gUsb.rpos.load() / kBytesPerFrame);
 }
 

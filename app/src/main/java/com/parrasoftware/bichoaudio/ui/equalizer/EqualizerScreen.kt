@@ -1,6 +1,6 @@
 package com.parrasoftware.bichoaudio.ui.equalizer
 
-import com.parraanimation.parraamp.R
+import com.parrasoftware.bichoaudio.R
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.animation.animateColorAsState
@@ -78,15 +78,15 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.AudioDeviceInfo
 import androidx.compose.ui.window.Dialog
-import com.parraanimation.parraamp.AutoEqLibrary
-import com.parraanimation.parraamp.AutoEqPreset
-import com.parraanimation.parraamp.BichoFX
-import com.parraanimation.parraamp.biquadMagnitudeDb
+import com.parrasoftware.bichoaudio.AutoEqLibrary
+import com.parrasoftware.bichoaudio.AutoEqPreset
+import com.parrasoftware.bichoaudio.BichoFX
+import com.parrasoftware.bichoaudio.biquadMagnitudeDb
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import com.parraanimation.parraamp.SpectrumView
-import com.parraanimation.parraamp.VizLive
+import com.parrasoftware.bichoaudio.SpectrumView
+import com.parrasoftware.bichoaudio.VizLive
 import kotlin.math.log10
 import kotlin.math.exp
 import androidx.compose.animation.core.infiniteRepeatable
@@ -113,9 +113,6 @@ private val AccentOff = Color(0xFF5A5A5A)
 private val Muted = Color(0xFF8A8A8A)
 private val SwitchOn = Color(0xFF2E8BE6)
 private val SwitchOff = Color(0xFF3A3A3A)
-private val LedCyan = Color(0xFF00E5FF)
-private val LedBlue = Color(0xFF2E8BE6)
-private val LedOff = Color(0xFF2A2A2A)
 
 private const val BANNER_RATIO = 1920f / 822f // proporción original de la imagen, sin estirar
 

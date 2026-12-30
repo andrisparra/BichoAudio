@@ -292,6 +292,7 @@ internal fun PlayerScreen(
     val carousel = remember { CarouselState(state.index.coerceAtLeast(0).toFloat()) }
     val frontIdx by remember { derivedStateOf { if (covers.isEmpty()) -1 else Math.floorMod(round(carousel.pos).toInt(), covers.size) } }
     val displayCovers = remember(covers, suggestion, frontIdx) { val s = suggestion; if (s == null || covers.size < 2 || frontIdx < 0) covers else covers.toMutableList().also { it[frontIdx] = s.toMediaItem() } }
+    LaunchedEffect(suggestion) { if (covers.size > 1) { val base = round(carousel.pos); carousel.settle(scope, base + 1f, 0f); kotlinx.coroutines.delay(260); carousel.settle(scope, base - 1f, 0f); kotlinx.coroutines.delay(260); carousel.settle(scope, base, 0f) } }
     var commanded by remember { mutableIntStateOf(state.index) }
     var forward by remember { mutableStateOf(true) }
     val focusItem by remember(displayCovers, suggestion) {

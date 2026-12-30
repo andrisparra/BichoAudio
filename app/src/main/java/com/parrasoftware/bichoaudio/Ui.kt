@@ -348,16 +348,6 @@ LaunchedEffect(songs) { while (true) { delay(5_000); quickList = songs.shuffled(
                         onShuffle = { quickList = songs.shuffled().take(5) },
                         modifier = Modifier,
                     )
-                    SongListScreen(
-                        listState = listState,
-                        nowPlaying = nowPlaying,
-                        playbackProgress = progress,
-                        onSongClick = { id, queue -> playQueue(queue, queue.indexOf(id)) },
-                        onGroupClick = { tab, key -> playQueue(songsInGroup(tab, key, songs).map { it.id }, 0) },
-                        onMiniPlayerClick = { go(Screen.PLAYER) },
-                        onPlayPauseClick = { state.togglePlay() },
-                        onNextClick = { state.next() },
-                    )
                 } else {
                     PermissionScreen(onRequestPermission)
                 }

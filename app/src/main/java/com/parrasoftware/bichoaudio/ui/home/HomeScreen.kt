@@ -184,7 +184,6 @@ private fun Header(onHeartClick: () -> Unit) {
 @Composable
 private fun FavoritesOverlay(
     favorites: List<UiSong>,
-    onNextClick: () -> Unit,
     onClose: () -> Unit,
     onSongClick: (songId: Long, queue: List<Long>) -> Unit,
 ) {

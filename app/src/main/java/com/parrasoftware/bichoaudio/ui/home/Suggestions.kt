@@ -20,7 +20,7 @@ fun rememberSuggestion(state: PlayerState, tracks: List<Track>): State<Track?> {
             if (!state.isPlaying) break
             val current = state.item?.mediaId
             result.value = tracks.filter { it.id.toString() != current }.randomOrNull()
-            delay(5_000)
+            delay(7_000)
             result.value = null
         }
     }

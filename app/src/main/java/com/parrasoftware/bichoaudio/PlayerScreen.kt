@@ -240,7 +240,7 @@ internal fun PlayerScreen(
         }
     }
     val covers = remember(browse, query, state.queue, tracks) {
-        val base = tracks.map { it.toMediaItem() }
+        val base = if (state.queue.isNotEmpty()) state.queue else tracks.map { it.toMediaItem() }
         if (!browse || query.isBlank()) base else base.filter { matchesQuery(it, query) }
     }
     val n = covers.size

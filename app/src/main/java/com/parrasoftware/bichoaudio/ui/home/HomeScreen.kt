@@ -184,10 +184,6 @@ private fun Header(onHeartClick: () -> Unit) {
 @Composable
 private fun FavoritesOverlay(
     favorites: List<UiSong>,
-    nowPlaying: com.parrasoftware.bichoaudio.ui.songlist.NowPlayingUi?,
-    playbackProgress: () -> Float,
-    onMiniPlayerClick: () -> Unit,
-    onPlayPauseClick: () -> Unit,
     onNextClick: () -> Unit,
     onClose: () -> Unit,
     onSongClick: (songId: Long, queue: List<Long>) -> Unit,

@@ -209,7 +209,7 @@ class BitnampAudio(sink: AudioSink) : ForwardingAudioSink(sink) {
     private val fx = FxAudioProcessor()
 
     init {
-        beat.onBeat = { f -> NativeAudioBridge.log("golpe fuerza=${"%.2f".format(f)}") }
+        beat.onBeat = { f -> BeatLevel.hit(f); NativeAudioBridge.log("golpe fuerza=${"%.2f".format(f)}") }
     }
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {

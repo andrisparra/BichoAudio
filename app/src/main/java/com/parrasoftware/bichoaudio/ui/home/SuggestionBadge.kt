@@ -18,7 +18,7 @@ fun SuggestionBadge(visible: Boolean) {
         Image(
             painter = painterResource(R.drawable.sugerencia_logo),
             contentDescription = "Suggestion",
-            modifier = Modifier.height(30.dp),
+            modifier = Modifier.height(44.dp),
         )
     }
 }

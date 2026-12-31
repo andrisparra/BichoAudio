@@ -636,6 +636,7 @@ internal fun StyleTwoInfo(
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         MiniClipSlot(mediaId = mediaId)
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = clipShift(), end = 100.dp)) {
+            com.parrasoftware.bichoaudio.ui.home.SuggestionBadge(visible = suggestion != null)
             AnimatedContent(
                 targetState = text,
                 modifier = Modifier.fillMaxWidth(),

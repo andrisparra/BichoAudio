@@ -716,6 +716,7 @@ internal fun PlayerScreen(
             Box(Modifier.fillMaxWidth().offset { IntOffset(0, -(riseT * riseDistPx).roundToInt()) }) {
             Column(Modifier.fillMaxWidth()) {
                 // Estilo 2: calidad y títulos a la izquierda, logo Hi-Res a la derecha
+                com.parrasoftware.bichoaudio.ui.home.SuggestionBadge(visible = suggestion != null)
                 StyleTwoInfo(
                     text = TrackText(shownMd?.title?.toString() ?: "", shownMd?.artist?.toString() ?: "", shownMd?.albumTitle?.toString() ?: ""),
                     mediaId = mediaId,

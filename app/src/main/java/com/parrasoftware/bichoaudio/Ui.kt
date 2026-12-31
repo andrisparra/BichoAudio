@@ -631,12 +631,13 @@ internal fun StyleTwoInfo(
     isFav: Boolean,
     onFav: () -> Unit,
     vizStyle: SpectrumStyle,
-    vizChanged: Int
+    vizChanged: Int,
+    suggesting: Boolean
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
         MiniClipSlot(mediaId = mediaId)
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = clipShift(), end = 100.dp)) {
-            com.parrasoftware.bichoaudio.ui.home.SuggestionBadge(visible = suggestion != null)
+            com.parrasoftware.bichoaudio.ui.home.SuggestionBadge(visible = suggesting)
             AnimatedContent(
                 targetState = text,
                 modifier = Modifier.fillMaxWidth(),

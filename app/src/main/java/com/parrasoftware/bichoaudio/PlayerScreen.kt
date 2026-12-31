@@ -726,7 +726,8 @@ internal fun PlayerScreen(
                     isFav = isFav,
                     onFav = { favs.toggle(mediaId) },
                     vizStyle = viz.style,
-                    vizChanged = viz.changed
+                    vizChanged = viz.changed,
+                    suggesting = suggestion != null
                 )
             Spacer(Modifier.height(18.dp))
             SlimProgressBar(state)
